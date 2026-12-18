@@ -7,9 +7,27 @@
 //! `audio_helper` test into a tone player: it renders a quiet sine (at most -30 dBFS) through a
 //! shared-mode WASAPI render client on the default output, optionally after spawning a child of
 //! itself. Helpers run inside a kill-on-close job object, so they are killed and reaped at the end
-//! of every test, also on failure.
+//! of every test, also on failure. One role adds a quiet stand-in for other sound to the tone
+//! (noise around the tone's frequency and three unrelated sines, every part at or below
+//! -45 dBFS, -42.6 dBFS in all, 2 s).
 //!
-//! Captured audio is analysed in memory only; only numbers are printed.
+//! Captured audio is analysed in memory only; only levels at the test frequencies and their
+//! neighbours are printed.
+//!
+//! # Outputs in use
+//!
+//! The per-app tests (process loopback) hear only the helpers. The device-mode tests
+//! (`hw_endpoint_*`) record an output through endpoint loopback, which carries everything played
+//! there, and the person at the machine may be using it while they run: these tests assume
+//! nothing about other sound on the outputs. Every level and isolation check reads the tone as
+//! the median over 0.5 s windows wholly inside it, estimates the other sound at the tone's
+//! frequency from neighbouring frequencies in the same windows and from the tone's frequency
+//! in windows before and after it, and widens its tolerance by the largest error sound of that
+//! level can cause; see [`crate::tone_check`] for the arithmetic. When the other sound is too
+//! strong for a check to mean anything, the test tries again after 3 s, at most 3 tries, then
+//! prints `SKIPPED the <check> check ...` with the measured level and does not fail; on a quiet
+//! output a check always runs and asserts. `hw_endpoint_default_level_other_sound` plays its own
+//! other sound with the tone to exercise that path on the real hardware.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -41,6 +59,7 @@ use crate::com::{enumerator, friendly_name};
 use crate::feed::{Capture, float_format};
 use crate::router::{TREE_REACH, TreeReach};
 use crate::timeline::LAG;
+use crate::tone_check::{self, Interference, Verdict};
 use crate::{AudioEngine, PcmSink, RoutingPolicy, devices, sessions};
 
 // ---------------------------------------------------------------------------------------------
@@ -171,24 +190,7 @@ impl PcmSink for Collector {
 /// Level of `freq` in the left channel, in dBFS of a sine's amplitude (a full-scale sine reads
 /// 0 dB), with a Hann window (Goertzel).
 fn tone_db(pcm: &[i16], freq: f64) -> f64 {
-    let n = pcm.len() / 2;
-    if n < 2 {
-        return -200.0;
-    }
-    let w = 2.0 * std::f64::consts::PI * freq / 48_000.0;
-    let coeff = 2.0 * w.cos();
-    let (mut s1, mut s2, mut wsum) = (0.0f64, 0.0f64, 0.0f64);
-    for i in 0..n {
-        let win = 0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / (n - 1) as f64).cos();
-        let x = pcm[2 * i] as f64 / 32767.0 * win;
-        let s0 = x + coeff * s1 - s2;
-        s2 = s1;
-        s1 = s0;
-        wsum += win;
-    }
-    let power = (s1 * s1 + s2 * s2 - coeff * s1 * s2).max(0.0);
-    let amp = 2.0 * power.sqrt() / wsum;
-    20.0 * amp.max(1e-10).log10()
+    tone_check::level_db(pcm.len() / 2, |i| pcm[2 * i] as f64 / 32767.0, freq)
 }
 
 fn peak_db(pcm: &[i16]) -> f64 {
@@ -460,8 +462,9 @@ fn audio_helper() {
             .ok();
     }
     match role.as_str() {
-        "tone" => render(false, freq, dbfs, secs).expect("render"),
-        "burst" => render(true, freq, dbfs, secs).expect("render"),
+        "tone" => render(Sound::Tone, freq, dbfs, secs).expect("render"),
+        "burst" => render(Sound::Bursts, freq, dbfs, secs).expect("render"),
+        "tone+other" => render(Sound::ToneAndOther, freq, dbfs, secs.min(2.0)).expect("render"),
         _ => sleep_s(secs),
     }
     if let Some(mut c) = child {
@@ -470,9 +473,79 @@ fn audio_helper() {
     }
 }
 
-/// Renders a sine (or 20 ms bursts of one every 400 ms) for `secs` on the output named by
-/// `YOINK_HELPER_DEVICE`, or on the default output.
-fn render(bursts: bool, freq: f64, dbfs: f64, secs: f64) -> windows::core::Result<()> {
+/// What a helper renders.
+#[derive(Clone, Copy, PartialEq)]
+enum Sound {
+    /// A steady sine.
+    Tone,
+    /// 20 ms bursts of the sine every 400 ms.
+    Bursts,
+    /// The sine plus [`other_sound`], standing in for someone's music on the same output.
+    ToneAndOther,
+}
+
+/// Level of the noise band of [`other_sound`], as the amplitude of a sine of the same power.
+const OTHER_NOISE_DBFS: f64 = -46.0;
+/// The unrelated sines of [`other_sound`] and their level each.
+const OTHER_SINES_HZ: [f64; 3] = [523.0, 1871.0, 2311.0];
+const OTHER_SINE_DBFS: f64 = -50.0;
+
+/// A quiet, broadband-ish stand-in for other sound on an output: noise in a band around `freq`
+/// (white noise through a band-pass of Q 4, about 300 Hz wide, so it is as strong at the tone's
+/// frequency as at its neighbours) at -46 dBFS, plus sines at 523, 1871 and 2311 Hz at -50 dBFS
+/// each: every component at or below -45 dBFS, -42.6 dBFS in all. `n` samples (mono, the same
+/// on both channels).
+fn other_sound(freq: f64, n: usize) -> Vec<f64> {
+    const { assert!(OTHER_NOISE_DBFS <= -45.0 && OTHER_SINE_DBFS <= -45.0) };
+    // Deterministic white noise (xorshift64*), uniform in [-1, 1).
+    let mut s = 0x9E37_79B9_7F4A_7C15u64;
+    let mut white = || {
+        s ^= s >> 12;
+        s ^= s << 25;
+        s ^= s >> 27;
+        (s.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+    };
+    // RBJ band-pass (constant 0 dB peak gain).
+    let w0 = 2.0 * std::f64::consts::PI * freq / 48_000.0;
+    let alpha = w0.sin() / (2.0 * 4.0);
+    let a0 = 1.0 + alpha;
+    let (b0, b2, a1, a2) = (
+        alpha / a0,
+        -alpha / a0,
+        -2.0 * w0.cos() / a0,
+        (1.0 - alpha) / a0,
+    );
+    let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+    let mut band: Vec<f64> = (0..n + 4_800)
+        .map(|_| {
+            let x = white();
+            let y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
+            (x2, x1, y2, y1) = (x1, x, y1, y);
+            y
+        })
+        .skip(4_800)
+        .collect();
+    let rms = (band.iter().map(|v| v * v).sum::<f64>() / n.max(1) as f64).sqrt();
+    let target = 10f64.powf(OTHER_NOISE_DBFS / 20.0) / 2f64.sqrt();
+    let a = 10f64.powf(OTHER_SINE_DBFS / 20.0);
+    for (i, v) in band.iter_mut().enumerate() {
+        *v *= target / rms.max(1e-12);
+        for f in OTHER_SINES_HZ {
+            *v += a * (2.0 * std::f64::consts::PI * f * i as f64 / 48_000.0).sin();
+        }
+    }
+    band
+}
+
+/// Renders a sine (or 20 ms bursts of one every 400 ms, or a sine with [`other_sound`]) for
+/// `secs` on the output named by `YOINK_HELPER_DEVICE`, or on the default output.
+fn render(sound: Sound, freq: f64, dbfs: f64, secs: f64) -> windows::core::Result<()> {
+    let bursts = sound == Sound::Bursts;
+    let other = if sound == Sound::ToneAndOther {
+        other_sound(freq, ((secs + 0.5) * 48_000.0) as usize)
+    } else {
+        Vec::new()
+    };
     let _com = ComGuard::init_mta().expect("COM");
     let en = enumerator().expect("enumerator");
     let device = std::env::var(HELPER_DEVICE_ENV).ok();
@@ -509,7 +582,8 @@ fn render(bursts: bool, freq: f64, dbfs: f64, secs: f64) -> windows::core::Resul
                 let k = (n - FIRST) % EVERY;
                 (amp * (2.0 * std::f64::consts::PI * freq * k as f64 / 48_000.0).sin()) as f32
             } else {
-                (amp * (2.0 * std::f64::consts::PI * freq * n as f64 / 48_000.0).sin()) as f32
+                let o = other.get(n as usize).copied().unwrap_or(0.0);
+                (amp * (2.0 * std::f64::consts::PI * freq * n as f64 / 48_000.0).sin() + o) as f32
             }
         };
         let mut n: u64 = 0;
@@ -1205,11 +1279,123 @@ fn playing_at(h: &Helpers, clock: &QpcClock) -> Hns {
     clock.boot_hns_to_hns(h.values("PLAYING ")[0])
 }
 
-/// Level of `freq` in `track` from `from` to `to` seconds after `t0`.
-fn level_after(col: &Collector, track: TrackId, t0: Hns, from: f64, to: f64, freq: f64) -> f64 {
+/// `s` seconds after `t0`.
+fn at(t0: Hns, s: f64) -> Hns {
+    t0 + (s * HNS_PER_SEC as f64) as Hns
+}
+
+/// Expected level of every test tone.
+const TONE_DBFS: f64 = -30.0;
+/// Length of every test tone, s.
+const TONE_S: f64 = 2.0;
+/// Starts and ends (s after the helper's start) of the reading windows wholly inside the tone,
+/// with 0.25 s to spare at either end for its onset (within +-100 ms) and end.
+const INSIDE: (f64, f64) = (0.25, 1.75);
+/// The same for the windows without the tone, before and after it.
+const BEFORE: (f64, f64) = (-1.0, -0.25);
+const AFTER: (f64, f64) = (2.25, 3.25);
+/// Wait before another try when the other sound was too strong.
+const RETRY_WAIT_S: f64 = 3.0;
+
+/// Starts of the 0.5 s windows, in steps of 0.1 s, that lie wholly in `span`.
+fn starts(span: (f64, f64)) -> Vec<f64> {
+    let win = tone_check::WINDOW as f64 / 48_000.0;
+    let step = tone_check::STEP as f64 / 48_000.0;
+    (0..)
+        .map(|k| span.0 + k as f64 * step)
+        .take_while(|s| s + win <= span.1 + 1e-9)
+        .collect()
+}
+
+/// Levels of `freq` and of its neighbours in the 0.5 s window of `track` from `from`; `None`
+/// when that window was not wholly collected.
+fn window_levels(c: &Collected, track: TrackId, from: Hns, freq: f64) -> Option<(f64, f64)> {
+    let t = track.index();
+    let s0 = pts_to_sample(*c.pts[t].first()?);
+    let a = usize::try_from(pts_to_sample(from) - s0).ok()?;
+    let x = c.pcm[t].get(2 * a..2 * (a + tone_check::WINDOW))?;
+    let s = |i: usize| x[2 * i] as f64 / 32767.0;
+    Some((
+        tone_check::level_db(tone_check::WINDOW, s, freq),
+        tone_check::neighbours_db(tone_check::WINDOW, s, freq),
+    ))
+}
+
+/// What one track shows of one tone.
+struct Readings {
+    /// Median level of the tone's frequency over the windows inside the tone.
+    tone_db: f64,
+    /// Lowest and highest of those.
+    spread: (f64, f64),
+    /// Number of windows inside and without the tone.
+    windows: (usize, usize),
+    interference: Interference,
+}
+
+/// Reads `track` around the tone at `freq` that the helper started at `t0`.
+fn read(col: &Collector, track: TrackId, t0: Hns, freq: f64) -> Readings {
     let c = col.lock();
-    let s = |x: f64| t0 + (x * HNS_PER_SEC as f64) as Hns;
-    tone_db(c.window(track, s(from), s(to)), freq)
+    let (mut inside, mut around) = (Vec::new(), Vec::new());
+    for s in starts(INSIDE) {
+        let (l, n) = window_levels(&c, track, at(t0, s), freq)
+            .unwrap_or_else(|| panic!("{} track: window at {s:.2} s not collected", track.name()));
+        inside.push(l);
+        around.push(n);
+    }
+    let without: Vec<f64> = starts(BEFORE)
+        .into_iter()
+        .chain(starts(AFTER))
+        .map(|s| {
+            window_levels(&c, track, at(t0, s), freq)
+                .unwrap_or_else(|| {
+                    panic!("{} track: window at {s:.2} s not collected", track.name())
+                })
+                .0
+        })
+        .collect();
+    Readings {
+        tone_db: tone_check::median(&inside),
+        spread: (
+            inside.iter().copied().fold(200.0, f64::min),
+            tone_check::max(&inside),
+        ),
+        windows: (inside.len(), without.len()),
+        interference: Interference {
+            neighbours_db: tone_check::max(&around),
+            without_tone_db: tone_check::max(&without),
+        },
+    }
+}
+
+/// Waits until `tracks` hold everything [`read`] needs of the tone started at `t0`.
+fn wait_for_after(col: &Collector, tracks: &[TrackId], t0: Hns) {
+    let end = at(t0, AFTER.1 + 0.05);
+    let ok = wait_until(Duration::from_secs(8), || {
+        let c = col.lock();
+        tracks.iter().all(|&t| c.end(t) >= end)
+    });
+    assert!(ok.is_some(), "the tracks stopped filling");
+}
+
+impl std::fmt::Display for Readings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let i = &self.interference;
+        write!(
+            f,
+            "{:.2} dBFS (median of {} windows of 0.5 s, {:.2} to {:.2}); other sound: \
+             neighbours up to {:.1}, without the tone up to {:.1} ({} windows), estimate {:.1} \
+             dBFS{}",
+            self.tone_db,
+            self.windows.0,
+            self.spread.0,
+            self.spread.1,
+            i.neighbours_db,
+            i.without_tone_db,
+            self.windows.1,
+            i.level_db(),
+            if i.quiet(TONE_DBFS) { " (quiet)" } else { "" }
+        )
+    }
 }
 
 /// Time of the tone's onset in `track` relative to `t0`, in ms: the start of the first 10 ms
@@ -1224,10 +1410,45 @@ fn onset_ms(col: &Collector, track: TrackId, t0: Hns, freq: f64) -> Option<f64> 
     })
 }
 
-#[test]
-#[ignore = "hardware"]
-fn hw_endpoint_default_level() {
-    let _g = hw_lock();
+/// Highest level of `freq` in the 20 ms windows (10 ms steps) of `track` from `from` to `to`
+/// seconds after `t0`: what the onset search would see of other sound.
+fn short_max(col: &Collector, track: TrackId, t0: Hns, from: f64, to: f64, freq: f64) -> f64 {
+    let c = col.lock();
+    let step = HNS_PER_SEC / 100;
+    let (a, b) = ((from * 100.0) as i64, (to * 100.0) as i64 - 2);
+    (a..=b)
+        .map(|k| tone_db(c.window(track, t0 + k * step, t0 + (k + 2) * step), freq))
+        .fold(-200.0, f64::max)
+}
+
+/// The onset check: the tone appears within 100 ms of the helper's start. The search (20 ms
+/// windows above -40 dBFS) only means something when other sound before the tone stays 6 dB
+/// under its threshold; on a quiet output, sound there is the tone itself, too early.
+fn judge_onset(onset: Option<f64>, before_db: f64, quiet: bool) -> Verdict {
+    const LIMIT: f64 = -46.0;
+    if before_db >= LIMIT {
+        return if quiet {
+            Verdict::Fail(format!(
+                "the tone's frequency at {before_db:.1} dBFS before the tone was played"
+            ))
+        } else {
+            Verdict::NotJudgeable(format!(
+                "other sound at {before_db:.1} dBFS in 20 ms windows before the tone, above \
+                 {LIMIT} dBFS"
+            ))
+        };
+    }
+    match onset {
+        Some(o) if o.abs() <= 100.0 => Verdict::Pass(o),
+        Some(o) => Verdict::Fail(format!("onset {o} ms")),
+        None => Verdict::Fail("tone onset not found".into()),
+    }
+}
+
+/// A tone (and with `with_other`, the helper's stand-in for someone's music, see
+/// [`other_sound`]) on the default output, recorded by Game in device mode: level, onset and
+/// time stamps.
+fn endpoint_default_level(with_other: bool) {
     const FREQ: f64 = 1187.0;
     let devs = devices::list_render_devices().expect("list_render_devices");
     let def = devs
@@ -1240,7 +1461,7 @@ fn hw_endpoint_default_level() {
         mic_enabled: false,
         ..RoutingPolicy::default()
     };
-    let (clock, col, engine) = start(policy, 20);
+    let (clock, col, engine) = start(policy, 45);
     let open = wait_until(Duration::from_secs(5), || engine.stats()[0].feeds == 1);
     let desc = engine.stats()[0].description.clone();
     println!(
@@ -1249,32 +1470,77 @@ fn hw_endpoint_default_level() {
     );
     assert!(open.is_some(), "the endpoint feed never opened");
     assert_eq!(desc, def.name);
-    sleep_s(0.5);
-    let mut h = Helpers::new();
-    h.spawn_on(Some(&def.id), None, "tone", FREQ, -30.0, 2.0, true);
-    let t0 = playing_at(&h, &clock);
-    sleep_s(2.5);
+    sleep_s(1.5);
+    let role = if with_other { "tone+other" } else { "tone" };
+    let mut checks = tone_check::Checks::new(&["level", "onset"]);
+    for attempt in 1..=tone_check::MAX_TRIES {
+        if attempt > 1 {
+            sleep_s(RETRY_WAIT_S);
+        }
+        let mut h = Helpers::new();
+        h.spawn_on(Some(&def.id), None, role, FREQ, TONE_DBFS, TONE_S, true);
+        let t0 = playing_at(&h, &clock);
+        wait_for_after(&col, &[TrackId::Game], t0);
+        drop(h);
+        let r = read(&col, TrackId::Game, t0, FREQ);
+        let onset = onset_ms(&col, TrackId::Game, t0, FREQ);
+        let before = short_max(&col, TrackId::Game, t0, -1.0, -0.15, FREQ);
+        let quiet = r.interference.quiet(TONE_DBFS);
+        let level = tone_check::judge_level(TONE_DBFS, r.tone_db, &r.interference, 0.5);
+        let on = judge_onset(onset, before, quiet);
+        println!(
+            "try {attempt}: tone at -30.00 dBFS{} on \"{}\": captured {r}; level check {level:?}; \
+             onset {onset:?} ms after the helper's start (20 ms windows before it up to \
+             {before:.1} dBFS): {on:?}",
+            if with_other {
+                " with the helper's other sound (-42.6 dBFS)"
+            } else {
+                ""
+            },
+            def.name
+        );
+        if with_other {
+            assert!(
+                !quiet,
+                "the helper's other sound is not in the neighbour readings"
+            );
+        }
+        if quiet {
+            // Nothing else on the output: the tone stands 20 dB above what came before it.
+            assert!(
+                r.tone_db - r.interference.without_tone_db >= 20.0,
+                "the tone's frequency without the tone: {}",
+                r.interference.without_tone_db
+            );
+        }
+        checks.record("level", &level);
+        checks.record("onset", &on);
+        if checks.done() {
+            break;
+        }
+    }
+    checks.finish();
     let st = engine.stats();
     print_stats(&engine);
     engine.stop();
-    drop(h);
-    let during = level_after(&col, TrackId::Game, t0, 0.5, 1.5, FREQ);
-    let before = level_after(&col, TrackId::Game, t0, -1.0, -0.1, FREQ);
-    let onset = onset_ms(&col, TrackId::Game, t0, FREQ);
-    println!(
-        "tone played at -30.00 dBFS on \"{}\": captured {during:.2} dBFS (1 s window), \
-         {before:.1} dBFS at {FREQ} Hz in the second before; onset {onset:?} ms after the \
-         helper's start; untrusted stamps {}",
-        def.name, st[0].untrusted_stamps
-    );
-    assert!((during + 30.0).abs() <= 0.5, "level {during}");
-    assert!(
-        during - before >= 20.0,
-        "tone before it was played: {before}"
-    );
+    println!("untrusted stamps {}", st[0].untrusted_stamps);
     assert_eq!(st[0].untrusted_stamps, 0, "untrusted time stamps");
-    let onset = onset.expect("tone onset not found");
-    assert!(onset.abs() <= 100.0, "onset {onset} ms");
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_endpoint_default_level() {
+    let _g = hw_lock();
+    endpoint_default_level(false);
+}
+
+/// [`hw_endpoint_default_level`] with other sound on the output that the test plays itself, so
+/// the path for an output in use runs whatever the person at the machine is listening to.
+#[test]
+#[ignore = "hardware"]
+fn hw_endpoint_default_level_other_sound() {
+    let _g = hw_lock();
+    endpoint_default_level(true);
 }
 
 #[test]
@@ -1300,7 +1566,7 @@ fn hw_endpoint_isolation() {
         mic_enabled: false,
         ..RoutingPolicy::default()
     };
-    let (clock, col, engine) = start(policy, 20);
+    let (clock, col, engine) = start(policy, 45);
     let open = wait_until(Duration::from_secs(5), || {
         let s = engine.stats();
         s[0].feeds == 1 && s[1].feeds == 1
@@ -1309,23 +1575,37 @@ fn hw_endpoint_isolation() {
     let st = engine.stats();
     assert_eq!(st[0].description, a.name);
     assert_eq!(st[1].description, b.name);
-    sleep_s(0.5);
-    let mut h = Helpers::new();
-    h.spawn_on(Some(&b.id), None, "tone", FREQ, -30.0, 2.0, true);
-    let t0 = playing_at(&h, &clock);
-    sleep_s(2.5);
+    sleep_s(1.5);
+    let mut checks = tone_check::Checks::new(&["level on B", "isolation of A"]);
+    for attempt in 1..=tone_check::MAX_TRIES {
+        if attempt > 1 {
+            sleep_s(RETRY_WAIT_S);
+        }
+        let mut h = Helpers::new();
+        h.spawn_on(Some(&b.id), None, "tone", FREQ, TONE_DBFS, TONE_S, true);
+        let t0 = playing_at(&h, &clock);
+        wait_for_after(&col, &[TrackId::Game, TrackId::Comms], t0);
+        drop(h);
+        let on_b = read(&col, TrackId::Comms, t0, FREQ);
+        let on_a = read(&col, TrackId::Game, t0, FREQ);
+        let level = tone_check::judge_level(TONE_DBFS, on_b.tone_db, &on_b.interference, 0.5);
+        let iso = tone_check::judge_isolation(TONE_DBFS, on_a.tone_db, &on_a.interference, 60.0);
+        println!(
+            "try {attempt}: tone at -30 dBFS on B: feed on B {on_b}; level check {level:?}. Feed \
+             on A at {FREQ} Hz: {on_a}; {:.1} dB below the tone; isolation check (60 dB, or \
+             within {} dB of A's own sound) {iso:?}",
+            TONE_DBFS - on_a.tone_db,
+            tone_check::ISOLATION_MARGIN_DB
+        );
+        checks.record("level on B", &level);
+        checks.record("isolation of A", &iso);
+        if checks.done() {
+            break;
+        }
+    }
+    checks.finish();
     print_stats(&engine);
     engine.stop();
-    drop(h);
-    let on_b = level_after(&col, TrackId::Comms, t0, 0.5, 1.5, FREQ);
-    let on_a = level_after(&col, TrackId::Game, t0, 0.5, 1.5, FREQ);
-    println!(
-        "tone at -30 dBFS on B: {on_b:.2} dBFS in the feed on B, {on_a:.1} dBFS in the feed on A \
-         ({:.1} dB down)",
-        on_b - on_a
-    );
-    assert!((on_b + 30.0).abs() <= 0.5, "level on B {on_b}");
-    assert!(on_b - on_a >= 60.0, "isolation {on_b} vs {on_a}");
 }
 
 #[test]

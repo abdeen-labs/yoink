@@ -25,6 +25,10 @@ pub mod timeline;
 
 #[cfg(test)]
 mod hw_tests;
+/// Judging test tones on outputs in use; tests only (also included by `yoink-daemon`'s hardware
+/// test).
+#[cfg(test)]
+mod tone_check;
 
 pub use engine::{AudioEngine, ThreadTimes};
 pub use error::AudioError;

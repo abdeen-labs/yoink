@@ -7,7 +7,9 @@
 //!
 //! Every child runs with `YOINK_PROFILE=t24` and `YOINK_DATA_DIR` pointing at a fresh folder
 //! under `%TEMP%`, which is deleted at the end of each test (clips included). Clips are only
-//! inspected for container structure; no picture or sound is decoded or kept.
+//! inspected for container structure, except in `device_mode`, which decodes the audio of its
+//! own clip into memory and computes levels at its test tone's frequency and neighbours only;
+//! no picture or sound is kept.
 //!
 //! The real foreground window never enters a test: every child gets
 //! `YOINK_TEST_FOREGROUND_FILE` pointing at `foreground.txt` in its data folder (empty: no
@@ -40,6 +42,11 @@ mod quit;
 mod recovery;
 #[path = "hardware/shell.rs"]
 mod shell;
+/// Judging a test tone on an output in use: the test-support module of `yoink-audio`, shared as a
+/// file so the recorder gains no public item. Not every item is used here.
+#[allow(dead_code)]
+#[path = "../../yoink-audio/src/tone_check.rs"]
+mod tone_check;
 
 /// A test data folder, deleted on drop.
 struct DataDir(PathBuf);

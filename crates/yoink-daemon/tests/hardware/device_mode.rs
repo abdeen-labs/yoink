@@ -5,9 +5,24 @@
 //!
 //! The test tone (at most -30 dBFS, 2 s) is rendered by this test process through its own
 //! shared-mode render client on the default output; no system setting changes. The saved clip
-//! stays in the test's data folder, which is deleted at the end; its audio tracks are decoded by
-//! FFmpeg into memory, and only the level at the test tone's frequency is computed and printed.
-//! The Mic track is off.
+//! stays in the test's data folder and is deleted once read (the folder at the end); its audio
+//! tracks are decoded by FFmpeg into memory, and only levels at the test tone's frequency and its
+//! neighbours are computed and printed. The Mic track is off.
+//!
+//! # Outputs in use
+//!
+//! The tracks record the outputs through endpoint loopback, which carries everything played
+//! there, and the person at the machine may be using them (music, a game, a call) while the test
+//! runs; the test assumes nothing about other sound on them. The tone is found in the Game track
+//! (the 2 s stretch with the most of its frequency) and read as the median over the 0.5 s
+//! windows wholly inside it; the other sound on each track is estimated from neighbouring
+//! frequencies in the same windows and from the tone's frequency in windows up to 3 s before
+//! and after it. The level check (1 dB) widens by the largest error sound of that level can
+//! cause; Comms passes isolation when it reads 40 dB below the tone or no more than 3 dB above
+//! its own sound; the arithmetic is in `yoink-audio`'s `tone_check` module. When other sound is
+//! too strong for a check to mean anything, the test plays the tone again after 5 s, at most 3
+//! times, then prints `SKIPPED the <check> check ...` with the measured level instead of
+//! failing; on a quiet output every check runs and asserts.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -28,10 +43,13 @@ use yoink_proto::status::{ClipSaved, RecorderState, RecorderStatus};
 
 use super::ipc::{settings_file, shutdown, test_settings};
 use super::pipe_client::*;
+use super::tone_check::{self, Interference};
 use super::*;
 
 /// The test tone's frequency.
 const FREQ: f64 = 1187.0;
+/// The test tone's level.
+const TONE_DBFS: f64 = -30.0;
 
 /// The driver part of an output's name: the text in its last parentheses.
 fn driver_of(name: &str) -> &str {
@@ -140,39 +158,68 @@ fn play_tone(endpoint: &str, freq: f64, dbfs: f64, secs: f64) {
     .expect("tone thread");
 }
 
-/// Level of `freq` in dBFS of a sine's amplitude, Hann window (Goertzel), mono samples.
-fn tone_db(x: &[i16], freq: f64) -> f64 {
-    let n = x.len();
-    if n < 2 {
-        return -200.0;
+/// Level of `freq` and of its neighbours in every 0.5 s window of `x` (48 kHz mono), in steps of
+/// 0.1 s.
+fn series(x: &[i16], freq: f64) -> Vec<(f64, f64)> {
+    if x.len() < WIN {
+        return Vec::new();
     }
-    let w = 2.0 * std::f64::consts::PI * freq / 48_000.0;
-    let coeff = 2.0 * w.cos();
-    let (mut s1, mut s2, mut wsum) = (0.0f64, 0.0f64, 0.0f64);
-    for (i, &v) in x.iter().enumerate() {
-        let win = 0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / (n - 1) as f64).cos();
-        let s0 = v as f64 / 32767.0 * win + coeff * s1 - s2;
-        s2 = s1;
-        s1 = s0;
-        wsum += win;
-    }
-    let power = (s1 * s1 + s2 * s2 - coeff * s1 * s2).max(0.0);
-    20.0 * (2.0 * power.sqrt() / wsum).max(1e-10).log10()
+    (0..=(x.len() - WIN) / STEP)
+        .map(|k| {
+            let w = &x[k * STEP..k * STEP + WIN];
+            let s = |i: usize| w[i] as f64 / 32767.0;
+            (
+                tone_check::level_db(WIN, s, freq),
+                tone_check::neighbours_db(WIN, s, freq),
+            )
+        })
+        .collect()
 }
 
 /// Window of the level series: 0.5 s.
-const WIN: usize = 24_000;
+const WIN: usize = tone_check::WINDOW;
 /// Step of the level series: 0.1 s.
-const STEP: usize = 4_800;
+const STEP: usize = tone_check::STEP;
+/// Windows of one step wholly inside a 2 s tone.
+const RUN: usize = (96_000 - WIN) / STEP + 1;
 
-/// The level of `freq` in every 0.5 s window of `x`, in steps of 0.1 s.
-fn levels(x: &[i16], freq: f64) -> Vec<f64> {
-    if x.len() < WIN {
-        return vec![tone_db(x, freq)];
-    }
-    (0..=(x.len() - WIN) / STEP)
-        .map(|k| tone_db(&x[k * STEP..k * STEP + WIN], freq))
-        .collect()
+/// Where the 2 s tone is in a track: the first of the [`RUN`] consecutive windows whose
+/// amplitudes at the tone's frequency add up to the most.
+fn locate(levels: &[(f64, f64)]) -> Option<usize> {
+    let amp: Vec<f64> = levels.iter().map(|l| 10f64.powf(l.0 / 20.0)).collect();
+    (0..=amp.len().checked_sub(RUN)?).max_by(|&a, &b| {
+        let s = |k: usize| amp[k..k + RUN].iter().sum::<f64>();
+        s(a).total_cmp(&s(b))
+    })
+}
+
+/// Windows (indices) wholly inside the tone that starts with window `k0`, 0.2 s spare at either
+/// end, and windows without it: wholly 0.25 s to 3 s before its start or after its end.
+fn split(k0: usize, n: usize) -> (Vec<usize>, Vec<usize>) {
+    let inside = (k0 + 2..k0 + RUN - 2).collect();
+    let start = k0 * STEP;
+    let end = start + 96_000;
+    let without = (0..n)
+        .filter(|&k| {
+            let (a, b) = (k * STEP, k * STEP + WIN);
+            (b + 12_000 <= start && a + 144_000 >= start)
+                || (a >= end + 12_000 && b <= end + 144_000)
+        })
+        .collect();
+    (inside, without)
+}
+
+/// What one track shows of the tone: its median reading over `inside`, and its other sound.
+fn readings(levels: &[(f64, f64)], inside: &[usize], without: &[usize]) -> (f64, Interference) {
+    let at = |idx: &[usize]| idx.iter().map(|&k| levels[k].0).collect::<Vec<f64>>();
+    let around: Vec<f64> = inside.iter().map(|&k| levels[k].1).collect();
+    (
+        tone_check::median(&at(inside)),
+        Interference {
+            neighbours_db: tone_check::max(&around),
+            without_tone_db: tone_check::max(&at(without)),
+        },
+    )
 }
 
 /// Audio stream `index` of `clip` as 48 kHz mono 16-bit samples, decoded by FFmpeg into memory.
@@ -290,49 +337,82 @@ fn hw_device_mode_tracks() {
     );
     assert!(took.is_some(), "the status does not show the outputs");
 
-    // The tone on the default output, then a clip.
+    // The tone on the default output, then a clip; again after a wait while other sound on the
+    // outputs is too strong to judge (see the module notes).
     std::thread::sleep(Duration::from_secs(2));
-    play_tone(&a.id, FREQ, -30.0, 2.0);
-    std::thread::sleep(Duration::from_secs(2));
-    let clip: ClipSaved =
-        serde_json::from_value(c.call("clip.save", json!({"seconds": 8})).unwrap()).unwrap();
-    println!("clip.save: {:.2} s", clip.duration_s);
-    let clip_path = PathBuf::from(&clip.path);
-    match (decode_track(&clip_path, 0), decode_track(&clip_path, 1)) {
-        (Some(game), Some(comms)) => {
-            let (gl, cl) = (levels(&game, FREQ), levels(&comms, FREQ));
-            let n = gl.len().min(cl.len());
-            let g = gl[..n].iter().copied().fold(-200.0, f64::max);
-            // Windows wholly inside the tone, and windows without it.
-            let inside: Vec<usize> = (0..n).filter(|&k| gl[k] > g - 1.0).collect();
-            let outside: Vec<usize> = (0..n).filter(|&k| gl[k] < -70.0).collect();
-            let stat = |idx: &[usize]| {
-                let mut v: Vec<f64> = idx.iter().map(|&k| cl[k]).collect();
-                v.sort_by(f64::total_cmp);
-                match v.len() {
-                    0 => (-200.0, -200.0, -200.0),
-                    m => (v[0], v[m / 2], v[m - 1]),
-                }
-            };
-            let (in_min, in_med, in_max) = stat(&inside);
-            let (out_min, out_med, out_max) = stat(&outside);
-            println!(
-                "tone at -30.00 dBFS on \"{}\": Game track {g:.2} dBFS at {FREQ} Hz; Comms track \
-                 at {FREQ} Hz while the tone plays ({} windows of 0.5 s): min {in_min:.1}, median \
-                 {in_med:.1}, max {in_max:.1} dBFS; without the tone ({} windows): min \
-                 {out_min:.1}, median {out_med:.1}, max {out_max:.1} dBFS",
-                a.name,
-                inside.len(),
-                outside.len()
-            );
-            assert!((g + 30.0).abs() <= 1.0, "Game level {g}");
-            assert!(!inside.is_empty());
-            // A leak would be a steady copy of the tone in every window while it plays.
-            assert!(g - in_min >= 40.0, "the tone is in Comms too: {in_min}");
+    let mut checks = tone_check::Checks::new(&["Game level", "Comms isolation"]);
+    let mut ffmpeg = true;
+    for attempt in 1..=tone_check::MAX_TRIES {
+        if attempt > 1 {
+            std::thread::sleep(Duration::from_secs(5));
         }
-        _ => println!("SKIPPED the clip levels: FFmpeg is not on PATH"),
+        play_tone(&a.id, FREQ, TONE_DBFS, 2.0);
+        std::thread::sleep(Duration::from_secs(2));
+        let clip: ClipSaved =
+            serde_json::from_value(c.call("clip.save", json!({"seconds": 8})).unwrap()).unwrap();
+        println!("try {attempt}: clip.save: {:.2} s", clip.duration_s);
+        let clip_path = PathBuf::from(&clip.path);
+        let tracks = (decode_track(&clip_path, 0), decode_track(&clip_path, 1));
+        let _ = std::fs::remove_file(&clip_path);
+        let (Some(game), Some(comms)) = tracks else {
+            println!("SKIPPED the clip levels: FFmpeg is not on PATH");
+            ffmpeg = false;
+            break;
+        };
+        let (gl, cl) = (series(&game, FREQ), series(&comms, FREQ));
+        let n = gl.len().min(cl.len());
+        let k0 = locate(&gl[..n]).expect("the clip is shorter than the tone");
+        let (inside, without) = split(k0, n);
+        assert!(
+            without.len() >= 3,
+            "only {} windows without the tone in the clip",
+            without.len()
+        );
+        let (g, gi) = readings(&gl, &inside, &without);
+        let (cm, ci) = readings(&cl, &inside, &without);
+        let level = tone_check::judge_level(TONE_DBFS, g, &gi, 1.0);
+        let iso = tone_check::judge_isolation(TONE_DBFS, cm, &ci, 40.0);
+        let show = |i: &Interference| {
+            format!(
+                "neighbours up to {:.1}, without the tone up to {:.1}, estimate {:.1} dBFS{}",
+                i.neighbours_db,
+                i.without_tone_db,
+                i.level_db(),
+                if i.quiet(TONE_DBFS) { " (quiet)" } else { "" }
+            )
+        };
+        println!(
+            "try {attempt}: tone at -30.00 dBFS on \"{}\", found at {:.1} s of the clip: Game \
+             track {g:.2} dBFS at {FREQ} Hz (median of {} windows of 0.5 s; {} windows without \
+             the tone); Game's other sound: {}; level check {level:?}. Comms track at {FREQ} Hz \
+             while the tone plays: {cm:.1} dBFS ({:.1} dB below the tone); Comms' other sound: \
+             {}; isolation check (40 dB, or within {} dB of its own sound) {iso:?}",
+            a.name,
+            (k0 * STEP) as f64 / 48_000.0,
+            inside.len(),
+            without.len(),
+            show(&gi),
+            TONE_DBFS - cm,
+            show(&ci),
+            tone_check::ISOLATION_MARGIN_DB
+        );
+        if gi.quiet(TONE_DBFS) {
+            // Nothing else on the output: the tone stands well above what surrounds it.
+            assert!(
+                g - gi.without_tone_db >= 20.0,
+                "the tone's frequency without the tone: {}",
+                gi.without_tone_db
+            );
+        }
+        checks.record("Game level", &level);
+        checks.record("Comms isolation", &iso);
+        if checks.done() {
+            break;
+        }
     }
-    let _ = std::fs::remove_file(&clip_path);
+    if ffmpeg {
+        checks.finish();
+    }
 
     // Back to app mode, live: the buffer keeps filling.
     let before = c.status();
@@ -364,4 +444,40 @@ fn hw_device_mode_tracks() {
     assert_eq!(on_disk.audio.game.source, GameAudioSource::AllOther);
     assert_eq!(on_disk.audio.comms.device, b.as_ref().map(|b| b.id.clone()));
     shutdown(&mut d, &mut c);
+}
+
+/// The tone is found in a synthetic track and read at its level; the windows without it lie
+/// outside it.
+#[test]
+fn locate_a_tone_in_a_track() {
+    let a = 10f64.powf(TONE_DBFS / 20.0) * 32767.0;
+    let start = 150_000; // 3.125 s
+    let x: Vec<i16> = (0..8 * 48_000)
+        .map(|i| {
+            let other = 30.0 * ((i * 7919 % 1000) as f64 / 500.0 - 1.0);
+            let tone = if (start..start + 96_000).contains(&i) {
+                a * (2.0 * std::f64::consts::PI * FREQ * i as f64 / 48_000.0).sin()
+            } else {
+                0.0
+            };
+            (tone + other) as i16
+        })
+        .collect();
+    let l = series(&x, FREQ);
+    let k0 = locate(&l).unwrap();
+    assert!((k0 * STEP).abs_diff(start) <= STEP, "{k0}");
+    let (inside, without) = split(k0, l.len());
+    assert_eq!(inside.len(), 12);
+    assert!(without.len() >= 20, "{}", without.len());
+    for &k in &without {
+        let (a, b) = (k * STEP, k * STEP + WIN);
+        assert!(
+            b <= start || a >= start + 96_000,
+            "window {k} overlaps the tone"
+        );
+    }
+    let (g, i) = readings(&l, &inside, &without);
+    assert!((g - TONE_DBFS).abs() < 0.05, "{g}");
+    assert!(i.level_db() < TONE_DBFS - 40.0, "{i:?}");
+    assert!(tone_check::judge_level(TONE_DBFS, g, &i, 1.0).is_pass());
 }
