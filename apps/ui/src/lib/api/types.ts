@@ -48,6 +48,8 @@ export type LibraryErrorCode =
   | 'over_target'
   | 'busy'
   | 'dir_not_allowed'
+  // Settings page (src-tauri/src/settings).
+  | 'invalid_hotkey'
   // Mock backend only: the editor's synthetic media has not been generated.
   | 'dev_media_missing';
 
@@ -301,6 +303,12 @@ export interface EncoderInfo {
   name: string;
   vendor: string;
   hardware: boolean;
+  /**
+   * False when the encoder is listed but cannot be used, with `reason`. The recorder does not
+   * send these yet (every listed encoder counts as usable); the mock does.
+   */
+  usable?: boolean;
+  reason?: string;
 }
 
 export interface SettingsSetResult {
@@ -421,6 +429,38 @@ export interface FfmpegStatus {
   source: string | null;
   encoders: string[];
   error: string | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Settings page commands (apps/ui/src-tauri/src/settings)
+
+/** `settings_estimate(settings)`: the recorder's own buffer figures. */
+export interface BufferEstimate {
+  typical_bytes: number;
+  limit_bytes: number;
+}
+
+/** `hotkey_check(text)`; a refused combination rejects with `invalid_hotkey` and a sentence. */
+export interface HotkeyChecked {
+  /** `Ctrl+Shift+F9`. */
+  canonical: string;
+  /** Keycap labels: `["Ctrl", "Shift", "F9"]`. */
+  parts: string[];
+}
+
+/** A file type of `pick_file`: `{ name: 'FFmpeg', pattern: 'ffmpeg.exe' }`. */
+export interface FileFilter {
+  name: string;
+  pattern: string;
+}
+
+/** `settings_info()`. */
+export interface SettingsInfo {
+  /** The clips folder used when `general.clips_dir` is not set. */
+  default_clips_dir: string;
+  logs_dir: string;
+  /** A licence file is next to the program. */
+  notices: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------

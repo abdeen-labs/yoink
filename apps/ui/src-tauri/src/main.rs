@@ -13,6 +13,7 @@ mod export;
 mod launch;
 mod library;
 mod logger;
+mod settings;
 mod window_state;
 
 use std::sync::{Arc, OnceLock};
@@ -136,6 +137,16 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             export::commands::export_pick_folder,
             export::commands::export_start,
             export::commands::export_cancel,
+            // The settings page (settings/commands.rs).
+            settings::commands::settings_estimate,
+            settings::commands::hotkey_check,
+            settings::commands::pick_folder,
+            settings::commands::pick_file,
+            settings::commands::ffmpeg_recheck,
+            settings::commands::settings_info,
+            settings::commands::open_logs_folder,
+            settings::commands::export_open_folder,
+            settings::commands::open_notices,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

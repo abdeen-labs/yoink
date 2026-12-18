@@ -8,6 +8,7 @@ import type {
   AppInfo,
   BackendEvent,
   BackendEvents,
+  BufferEstimate,
   ClipEntry,
   ClipOpen,
   ConnectionInfo,
@@ -20,7 +21,9 @@ import type {
   ExportStartArgs,
   ExportStarted,
   FfmpegStatus,
+  FileFilter,
   FilmstripInfo,
+  HotkeyChecked,
   IpcError,
   LaunchArgs,
   LibraryListing,
@@ -28,6 +31,8 @@ import type {
   ParamsOf,
   PeaksDto,
   ResultOf,
+  Settings,
+  SettingsInfo,
   Topic,
 } from './types';
 
@@ -95,6 +100,26 @@ export interface Backend {
   exportStart(args: ExportStartArgs): Promise<ExportStarted>;
   /** Asks a job to stop; it ends with a `cancelled` finished event. */
   exportCancel(job: number): Promise<void>;
+
+  // The settings page (architecture 14.3). None of these talks to the recorder.
+  /** The recorder's buffer figures for settings as edited (sanitised first). */
+  settingsEstimate(settings: Settings): Promise<BufferEstimate>;
+  /** Checks a captured combination; rejects with `invalid_hotkey` and a sentence. */
+  hotkeyCheck(text: string): Promise<HotkeyChecked>;
+  /** The folder dialog opened at `start`; null when cancelled. */
+  pickFolder(start: string | null, title: string): Promise<string | null>;
+  /** The file dialog for one kind of file; null when cancelled. */
+  pickFile(start: string | null, filter: FileFilter, title: string): Promise<string | null>;
+  /** Forgets the FFmpeg detection (also a failure) and detects again. */
+  ffmpegRecheck(): Promise<FfmpegStatus>;
+  /** Default clips folder, logs folder, whether the licence file is there. */
+  settingsInfo(): Promise<SettingsInfo>;
+  /** Opens the logs folder in Explorer. */
+  openLogsFolder(): Promise<void>;
+  /** Opens the export folder in Explorer; rejects with `missing` if it does not exist. */
+  exportOpenFolder(): Promise<void>;
+  /** Opens the licence file; rejects with `not_found` when it is not there. */
+  openNotices(): Promise<void>;
   /** A line for the UI log (debug builds, or with YOINK_UI_LOG set). Never rejects. */
   uiLog(level: 'info' | 'warn' | 'error', message: string): void;
 }

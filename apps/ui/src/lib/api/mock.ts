@@ -8,7 +8,8 @@
 // `?mock=editor|editor-noffmpeg|editor-silent|editor-long|editor-edited|editor-missing` opens the
 // editor on real test media (npm run dev:media). See mock-editor.ts. `?mock=editor-export` opens it
 // with the export panel open; `&export=normal|retry|fail|clipboard|collide` picks how the next
-// export ends. See mock-export.ts.
+// export ends. See mock-export.ts. `?mock=settings` opens the Settings view; `&settings=...` adds
+// switches (nodaemon, refuse, hotkey-taken, noffmpeg, long-path). See mock-settings.ts.
 // The stats (1 Hz) and meters (10 Hz) streams run only while something subscribes to them,
 // like the real daemon.
 
@@ -16,6 +17,8 @@ import { BackendError, TopicSet, type Backend, type Unsubscribe } from './backen
 import { createMockEditor, editorScenarios, type EditorScenario } from './mock-editor';
 import { createMockExport, exportOutcomes, type ExportOutcome } from './mock-export';
 import { createMockLibrary, libraryScenarios, mockClipPath, mockFileUrl, type LibraryScenario } from './mock-library';
+import { createMockSettings, pickSettingsSwitches } from './mock-settings';
+import { defaultSettings } from '../settings-defaults';
 import type {
   AppInfo,
   BackendEvent,
@@ -52,55 +55,6 @@ const LATENCY_MS = 30;
 const SAVE_MS = 200;
 const STATS_PERIOD_MS = 1000;
 const METERS_PERIOD_MS = 100;
-
-export function defaultSettings(): Settings {
-  return {
-    version: 1,
-    general: { start_with_windows: true, clips_dir: null, save_toast: true, save_sound: false },
-    replay: { seconds: 30, hotkey: 'Alt+F8', hotkey_mode: 'register' },
-    capture: { when: 'always', display: 'auto', cursor: true, mode: 'display' },
-    video: {
-      resolution: '1080p',
-      fps: 60,
-      bitrate_kbps: 20000,
-      rate_control: 'vbr',
-      encoder: 'auto',
-      preset: 'balanced',
-      hdr_tonemap: true,
-    },
-    audio: {
-      bitrate_kbps: 160,
-      mic: { enabled: true, device: null, gain_db: 0 },
-      comms: {
-        enabled: true,
-        apps: [
-          'discord.exe',
-          'discordptb.exe',
-          'discordcanary.exe',
-          'ts3client_win64.exe',
-          'teamspeak.exe',
-          'mumble.exe',
-        ],
-      },
-      game: {
-        enabled: true,
-        source: 'game_only',
-        exclude: [
-          'steelseriessonar.exe',
-          'steelseriesgg.exe',
-          'voicemeeter.exe',
-          'voicemeeterpro.exe',
-          'voicemeeter8.exe',
-          'wavelink.exe',
-          'audiorelay.exe',
-        ],
-      },
-    },
-    games: { always: [], never: [] },
-    performance: { gpu_priority: 'low' },
-    export: { ffmpeg_path: null, dir: null, copy_to_clipboard: true, last_preset: '20mb' },
-  };
-}
 
 const CLIPS_DIR = 'C:\\Users\\me\\Videos\\Yoink';
 
@@ -195,13 +149,20 @@ export function statsFixture(): Stats {
   };
 }
 
+/** `?mock=settings`: the Settings view (see mock-settings.ts for its switches). */
+function isSettingsMock(search: string): boolean {
+  return new URLSearchParams(search).get('mock') === 'settings';
+}
+
 function pickScenario(search: string): MockScenario {
   const v = new URLSearchParams(search).get('mock');
+  if (isSettingsMock(search)) return pickSettingsSwitches(search).has('nodaemon') ? 'nodaemon' : 'game';
   return (mockScenarios as readonly string[]).includes(v ?? '') ? (v as MockScenario) : 'buffering';
 }
 
 function pickLibraryScenario(search: string): LibraryScenario | null {
   const v = new URLSearchParams(search).get('mock');
+  if (isSettingsMock(search)) return 'library';
   return (libraryScenarios as readonly string[]).includes(v ?? '') ? (v as LibraryScenario) : null;
 }
 
@@ -217,6 +178,7 @@ function pickExportOutcome(search: string): ExportOutcome {
 
 function pickLaunch(search: string, editorClip: string | null): LaunchArgs {
   if (editorClip) return { view: 'editor', clip: editorClip };
+  if (isSettingsMock(search)) return { view: 'settings', clip: null };
   const q = new URLSearchParams(search);
   const view = q.get('view');
   const views: readonly LaunchView[] = ['clips', 'settings', 'editor'];
@@ -275,6 +237,11 @@ export function createMockBackend(search: string): Backend {
     progress: (p) => emit('export.progress', p),
     finished: (f) => emit('export.finished', f),
   });
+  const settingsMock = createMockSettings(pickSettingsSwitches(isSettingsMock(search) ? search : ''), {
+    settings,
+    status: () => status,
+    setStatus: (s) => setStatus(s),
+  });
   const walks: Record<TrackRole, LevelWalk> = {
     game: new LevelWalk(-16, 6, 0.01),
     comms: new LevelWalk(-30, 10),
@@ -306,7 +273,10 @@ export function createMockBackend(search: string): Backend {
       stats.cpu_core_percent = stats.cpu_total_percent * 16;
       stats.encode_ms_avg = 1.3 + Math.random() * 0.2;
       stats.encode_ms_max = 2.8 + Math.random() * 0.6;
-      stats.gpu_encode_percent = 5 + Math.random() * 2;
+      stats.gpu_encode_percent = 14 + Math.random() * 3;
+      stats.gpu_3d_percent = Math.random() * 0.8;
+      stats.working_set_bytes = 121e6 + Math.round(Math.random() * 3e6);
+      if (Math.random() < 0.3) stats.frames_repeated += 1;
       stats.ring_bytes = status.buffer.bytes;
     } else {
       stats.cpu_total_percent = 0.01;
@@ -322,6 +292,12 @@ export function createMockBackend(search: string): Backend {
   /** Starts and stops the streams to match the subscription, like the daemon does. */
   function applyTopics(topics: Topic[]): void {
     subscribed = topics;
+    // For checks from the console: what the page holds now, and every change.
+    const m = window.__yoinkMock;
+    if (m) {
+      m.topics = [...topics];
+      (m.topicLog ??= []).push(topics.join(','));
+    }
     const live = connection.connected;
     const wantStats = live && topics.includes('stats');
     const wantMeters = live && topics.includes('meters');
@@ -363,12 +339,10 @@ export function createMockBackend(search: string): Backend {
         return tickStats();
       case 'settings.get':
         return settings;
-      case 'settings.set': {
-        const p = params as ParamsOf<'settings.set'>;
-        Object.assign(settings, p.settings);
-        return { settings, restarted: false };
-      }
+      case 'settings.set':
+        return settingsMock.set((params as ParamsOf<'settings.set'>).settings);
       case 'hotkey.suspend':
+        settingsMock.suspend((params as ParamsOf<'hotkey.suspend'>).suspended);
         return {};
       case 'clip.save': {
         if (current.state !== 'buffering') {
@@ -417,23 +391,13 @@ export function createMockBackend(search: string): Backend {
         return next;
       }
       case 'audio.capture_devices':
-        return [
-          { id: '{0.0.1.00000000}.{a}', name: 'Microphone (USB Audio)', is_default: true },
-          { id: '{0.0.1.00000000}.{b}', name: 'Headset Microphone (Arctis Nova)', is_default: false },
-        ];
+        return settingsMock.devices();
       case 'audio.sessions':
-        return [
-          { pid: 1234, exe: 'cs2.exe', name: 'Counter-Strike 2', track: 'game' },
-          { pid: 2345, exe: 'discord.exe', name: 'Discord', track: 'comms' },
-          { pid: 3456, exe: 'spotify.exe', name: 'Spotify', track: 'game' },
-        ];
+        return settingsMock.sessions();
       case 'displays.list':
-        return [
-          { id: 'disp-1', name: 'Display 1', width: 3840, height: 2160, refresh_hz: 240, hdr: true, primary: true },
-          { id: 'disp-2', name: 'Display 2', width: 2560, height: 1440, refresh_hz: 143.98, hdr: false, primary: false },
-        ];
+        return settingsMock.displays();
       case 'encoders.list':
-        return [{ name: 'NVIDIA H.264 Encoder MFT', vendor: 'nvidia', hardware: true }];
+        return settingsMock.encoders();
       case 'daemon.shutdown':
         setTimeout(disconnect, 0);
         return {};
@@ -516,7 +480,7 @@ export function createMockBackend(search: string): Backend {
     clipReveal: (path) => library.reveal(path),
     clipCopyToClipboard: (paths) => library.copy(paths),
     libraryOpenFolder: () => library.openFolder(),
-    ffmpegStatus: () => library.ffmpegStatus(),
+    ffmpegStatus: () => (isSettingsMock(search) ? settingsMock.ffmpegStatus() : library.ffmpegStatus()),
     fileUrl: (path) => editor.url(path) ?? mockFileUrl(path),
 
     clipOpen: (path) => editor.clipOpen(path),
@@ -532,5 +496,15 @@ export function createMockBackend(search: string): Backend {
     exportPickFolder: () => exporter.pickFolder(),
     exportStart: (args) => exporter.start(args),
     exportCancel: (job) => exporter.cancel(job),
+
+    settingsEstimate: (s) => settingsMock.estimate(s),
+    hotkeyCheck: (text) => settingsMock.hotkeyCheck(text),
+    pickFolder: () => settingsMock.pickFolder(),
+    pickFile: () => settingsMock.pickFile(),
+    ffmpegRecheck: () => settingsMock.ffmpegRecheck(),
+    settingsInfo: () => settingsMock.info(),
+    openLogsFolder: () => delay(LATENCY_MS),
+    exportOpenFolder: () => delay(LATENCY_MS),
+    openNotices: () => delay(LATENCY_MS),
   };
 }

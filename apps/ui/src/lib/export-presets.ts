@@ -187,13 +187,3 @@ export function fileNameOf(path: string): string {
   return path.slice(Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')) + 1);
 }
 
-/**
- * A folder path split for middle ellipsis: the head may be cut with `…`, the tail (the last two
- * components) stays whole, so `C:\Users\me\Vid…\Yoink\Exports` keeps the part that matters.
- */
-export function splitForEllipsis(path: string): [string, string] {
-  const parts = path.split(/(?=[\\/])/);
-  if (parts.length <= 2) return ['', path];
-  const tail = parts.slice(-2).join('');
-  return [path.slice(0, path.length - tail.length), tail];
-}

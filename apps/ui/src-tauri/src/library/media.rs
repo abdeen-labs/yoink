@@ -3,7 +3,8 @@
 
 //! Thumbnails and filmstrips made with FFmpeg, cached under `cache\thumbs` and `cache\strips`.
 //!
-//! FFmpeg is detected once. At most two FFmpeg children run at a time for thumbnails and
+//! FFmpeg is detected once and the result (also a failure) is kept until `ffmpeg_recheck` asks
+//! for a new detection. At most two FFmpeg children run at a time for thumbnails and
 //! filmstrips together, and a request for an image that is already being made waits for that job
 //! instead of starting another.
 
@@ -85,11 +86,51 @@ impl<K: Eq + Hash + Clone, T: Clone> InFlight<K, T> {
     }
 }
 
+/// A value made once on first use and kept until [`Detection::forget`]. Callers that were
+/// already waiting for a detection when it was forgotten still get that detection's result.
+pub(crate) struct Detection<T> {
+    cell: Mutex<Arc<OnceCell<T>>>,
+}
+
+impl<T> Default for Detection<T> {
+    fn default() -> Self {
+        Detection {
+            cell: Mutex::new(Arc::new(OnceCell::new())),
+        }
+    }
+}
+
+impl<T: Clone> Detection<T> {
+    fn current(&self) -> Arc<OnceCell<T>> {
+        Arc::clone(&self.cell.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// The kept value, made by `make` if there is none.
+    pub(crate) async fn get_or_init<F, Fut>(&self, make: F) -> T
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = T>,
+    {
+        self.current().get_or_init(make).await.clone()
+    }
+
+    /// The kept value, if one was made.
+    #[cfg(test)]
+    pub(crate) fn cached(&self) -> Option<T> {
+        self.current().get().cloned()
+    }
+
+    /// Drops the kept value; the next use makes a new one.
+    pub(crate) fn forget(&self) {
+        *self.cell.lock().unwrap_or_else(|e| e.into_inner()) = Arc::new(OnceCell::new());
+    }
+}
+
 /// FFmpeg state of the library.
 #[derive(Default)]
 pub struct Media {
     pub(crate) permits: FfmpegPermits,
-    ffmpeg: OnceCell<Result<FfmpegCaps, IpcErrorDto>>,
+    pub(crate) ffmpeg: Detection<Result<FfmpegCaps, IpcErrorDto>>,
     thumbs: InFlight<PathBuf, PathBuf>,
     strips: InFlight<PathBuf, FilmstripInfo>,
     /// FFmpeg tool runs since start (tests check that cached images are reused).
@@ -128,7 +169,7 @@ impl Media {
 }
 
 impl Library {
-    /// The detected FFmpeg (detected on first use, then cached for the life of the window).
+    /// The detected FFmpeg (detected on first use, then kept until [`Library::forget_ffmpeg`]).
     pub(crate) async fn ffmpeg(&self) -> Result<FfmpegCaps, IpcErrorDto> {
         self.media
             .ffmpeg
@@ -152,7 +193,13 @@ impl Library {
                 r
             })
             .await
-            .clone()
+    }
+
+    /// Forgets the detected FFmpeg, also a failed detection: the next use reads the settings
+    /// again and searches anew (`ffmpeg_recheck`, after `Locate…` or installing FFmpeg).
+    pub(crate) fn forget_ffmpeg(&self) {
+        self.media.ffmpeg.forget();
+        log::info!("ffmpeg: detection forgotten");
     }
 
     /// `ffmpeg_status()`.

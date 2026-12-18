@@ -16,7 +16,6 @@ import {
   presetFor,
   presetString,
   PRESET_ROWS,
-  splitForEllipsis,
   stageText,
   trackMixes,
 } from './export-presets.ts';
@@ -169,7 +168,5 @@ eq(
 // FFmpeg output tail and folder display.
 eq(lastLines('a\nb\nc\n\n', 2), 'b\nc', 'last lines');
 eq(lastLines('x\r\ny', 12), 'x\ny', 'crlf');
-eq(splitForEllipsis('C:\\Users\\me\\Videos\\Yoink\\Exports'), ['C:\\Users\\me\\Videos', '\\Yoink\\Exports'], 'split');
-eq(splitForEllipsis('D:\\Exports'), ['', 'D:\\Exports'], 'short split');
 
 console.log(`export-presets: ${checks} checks passed`);

@@ -15,7 +15,6 @@
 //! logic is tested without either.
 
 pub mod commands;
-mod folder;
 mod job;
 
 #[cfg(test)]

@@ -11,11 +11,13 @@ use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use super::{
     Copier, ExportDefaults, ExportEvents, Exporter, FINISHED_EVENT, FinishedEvent, PROGRESS_EVENT,
-    PlanRow, PlansArgs, ProgressEvent, StartArgs, Started, ffmpeg_runner, folder,
+    PlanRow, PlansArgs, ProgressEvent, StartArgs, Started, ffmpeg_runner,
 };
 use crate::daemon::IpcErrorDto;
 use crate::library::media::join_error;
 use crate::library::{code, err, shell};
+use crate::settings::commands::show_dialog;
+use crate::settings::dialog::{self, DialogKind, DialogRequest};
 
 /// Job events as Tauri events.
 struct TauriEvents(AppHandle);
@@ -66,14 +68,14 @@ pub async fn export_plans(
         .map_err(join_error)?
 }
 
-/// The folder dialog, owned by the window, opened at the current export folder. The folder
-/// returned is allowed as an export folder for the rest of this run; `null` when cancelled.
+/// The folder dialog (`settings::dialog`, shared with `pick_folder`), owned by the window,
+/// opened at the current export folder. The folder returned is allowed as an export folder for
+/// the rest of this run; `null` when cancelled.
 #[tauri::command]
 pub async fn export_pick_folder(
     window: WebviewWindow,
     exporter: State<'_, Arc<Exporter>>,
 ) -> Result<Option<String>, IpcErrorDto> {
-    let owner = hwnd(&window)?;
     let ex = Arc::clone(&exporter);
     let start = tokio::task::spawn_blocking({
         let ex = Arc::clone(&ex);
@@ -81,16 +83,15 @@ pub async fn export_pick_folder(
     })
     .await
     .map_err(join_error)?;
-    let picked = tokio::task::spawn_blocking(move || {
-        shell::on_sta_thread(move || folder::pick_folder(owner, &start)).and_then(|r| r)
-    })
-    .await
-    .map_err(join_error)?
-    .map_err(|m| err(code::IO, m))?;
-    Ok(picked.map(|dir: PathBuf| {
-        log::info!("export folder picked: {}", dir.display());
-        ex.allow_dir(&dir);
-        dir.to_string_lossy().into_owned()
+    let request = DialogRequest {
+        kind: DialogKind::Folder,
+        title: "Export folder".to_owned(),
+        start: dialog::existing_folder(&start),
+    };
+    let picked = show_dialog(&window, request).await?;
+    Ok(picked.inspect(|dir| {
+        log::info!("export folder picked: {dir}");
+        ex.allow_dir(&PathBuf::from(dir));
     }))
 }
 

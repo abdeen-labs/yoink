@@ -6,6 +6,8 @@ export interface Option<V> {
   value: V;
   label: string;
   disabled?: boolean;
+  /** Tooltip of the option (a Select shows it on hover), such as why it is disabled. */
+  title?: string;
 }
 
 /** One entry of a Menu: an item or a separator. */

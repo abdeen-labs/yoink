@@ -13,6 +13,8 @@
     label: string;
     /** Move focus to the first control inside when opened. */
     autofocus?: boolean;
+    /** Tab and Shift+Tab cycle inside the popover instead of leaving it (a form in a popover). */
+    trap?: boolean;
     onclose?: () => void;
     children: Snippet;
   }
@@ -23,6 +25,7 @@
     placement = 'bottom-end',
     label,
     autofocus = true,
+    trap = false,
     onclose,
     children,
   }: Props = $props();
@@ -45,8 +48,25 @@
     reposition();
     if (autofocus) (focusables(node)[0] ?? node).focus({ preventScroll: true });
     const cleanup = dismissable(node, at, close, reposition);
+    const onTab = (e: KeyboardEvent) => {
+      if (!trap || e.key !== 'Tab') return;
+      const list = focusables(node);
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === node)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    node.addEventListener('keydown', onTab);
     return () => {
       cleanup();
+      node.removeEventListener('keydown', onTab);
       const hadFocus = node.contains(document.activeElement);
       if (node.matches(':popover-open')) node.hidePopover();
       if (hadFocus) restoreFocus(undefined, at);

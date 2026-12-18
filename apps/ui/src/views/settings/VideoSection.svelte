@@ -1,0 +1,255 @@
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright 2026 Abdeen Industries -->
+<!-- Settings, Video (ui-spec 8, 8.1). Every row here restarts the buffer. -->
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { backend } from '../../lib/api';
+  import type {
+    BufferEstimate,
+    DisplayInfo,
+    EncoderInfo,
+    EncoderPreset,
+    RateControl,
+    Resolution,
+  } from '../../lib/api/types';
+  import {
+    approxMb,
+    bitrateAt,
+    bitratePosition,
+    BITRATE_STOPS,
+    captureDisplay,
+    encoderOptions,
+    outputHeight,
+    RESOLUTIONS,
+    suggestedBitrateMbps,
+  } from '../../lib/settings-format';
+  import { recorder } from '../../lib/stores/recorder.svelte';
+  import { settingsStore } from '../../lib/stores/settings.svelte';
+  import Button from '../../lib/ui/Button.svelte';
+  import NumberField from '../../lib/ui/NumberField.svelte';
+  import Segmented from '../../lib/ui/Segmented.svelte';
+  import Select from '../../lib/ui/Select.svelte';
+  import Slider from '../../lib/ui/Slider.svelte';
+  import Toggle from '../../lib/ui/Toggle.svelte';
+  import Row from './Row.svelte';
+
+  interface Props {
+    displays: DisplayInfo[];
+  }
+
+  let { displays }: Props = $props();
+
+  const s = $derived(settingsStore.view);
+  const off = $derived(!settingsStore.ready);
+
+  // The recorder's own buffer figures for the settings as edited.
+  let estimate: BufferEstimate | null = $state(null);
+  let estimateSeq = 0;
+  $effect(() => {
+    const snapshot = $state.snapshot(s);
+    const mine = ++estimateSeq;
+    backend.settingsEstimate(snapshot).then(
+      (e) => {
+        if (mine === estimateSeq) estimate = e;
+      },
+      () => {},
+    );
+  });
+
+  const display = $derived(captureDisplay(displays, s.capture.display));
+  const displayHeight = $derived(display?.height ?? null);
+  const resolutionOptions = $derived(
+    RESOLUTIONS.map((r) => ({
+      value: r.value,
+      label: r.label,
+      disabled: r.height !== null && displayHeight !== null && r.height > displayHeight,
+    })),
+  );
+
+  const fpsOptions = [30, 60, 120].map((f) => ({ value: f, label: String(f) }));
+  const rateOptions: { value: RateControl; label: string }[] = [
+    { value: 'vbr', label: 'VBR' },
+    { value: 'cbr', label: 'CBR' },
+  ];
+  const presetOptions: { value: EncoderPreset; label: string }[] = [
+    { value: 'performance', label: 'Performance' },
+    { value: 'balanced', label: 'Balanced' },
+    { value: 'quality', label: 'Quality' },
+  ];
+
+  const height = $derived(outputHeight(s.video.resolution, displayHeight) ?? 1080);
+  const suggested = $derived(suggestedBitrateMbps(height, s.video.fps));
+  const mbps = $derived(Math.round(s.video.bitrate_kbps / 1000));
+
+  let encoders: EncoderInfo[] = $state([]);
+  const encoderList = $derived(encoderOptions(encoders, recorder.status?.video?.encoder ?? null, s.video.encoder));
+
+  function setBitrate(kbps: number) {
+    settingsStore.change((x) => (x.video.bitrate_kbps = kbps));
+  }
+
+  onMount(() => {
+    backend.request('encoders.list').then(
+      (list) => (encoders = list),
+      () => {},
+    );
+  });
+</script>
+
+<p class="small note">Changing video settings restarts the buffer.</p>
+
+<Row label="Buffer memory">
+  {#snippet children()}
+    <span class="estimate">
+      <span class="num">{estimate ? `${approxMb(estimate.typical_bytes)} for ${s.replay.seconds} s` : '–'}</span>
+      {#if estimate}<span class="small limit">at most {Math.round(estimate.limit_bytes / 1e6)} MB</span>{/if}
+    </span>
+  {/snippet}
+</Row>
+
+<Row label="Resolution" paths={['video.resolution']}>
+  {#snippet children(id)}
+    <Select
+      options={resolutionOptions}
+      value={s.video.resolution}
+      aria-labelledby={id}
+      disabled={off}
+      onchange={(v: Resolution) => settingsStore.change((x) => (x.video.resolution = v))}
+    />
+  {/snippet}
+</Row>
+
+<Row label="Frame rate" paths={['video.fps']}>
+  {#snippet children()}
+    <Segmented
+      options={fpsOptions}
+      value={s.video.fps}
+      label="Frame rate"
+      disabled={off}
+      onchange={(v) => settingsStore.change((x) => (x.video.fps = v))}
+    />
+  {/snippet}
+</Row>
+
+<Row label="Bitrate" paths={['video.bitrate_kbps']}>
+  {#snippet children(id)}
+    <span class="slider">
+      <Slider
+        value={bitratePosition(s.video.bitrate_kbps)}
+        min={0}
+        max={BITRATE_STOPS.length - 1}
+        step={1}
+        aria-labelledby={id}
+        valueText={(p) => `${bitrateAt(p) / 1000} megabits per second`}
+        disabled={off}
+        oninput={(p) => setBitrate(bitrateAt(p))}
+      />
+    </span>
+    <span class="number">
+      <NumberField
+        value={mbps}
+        min={2}
+        max={150}
+        unit="Mbps"
+        label="Bitrate in megabits per second"
+        disabled={off}
+        onchange={(v) => setBitrate(v * 1000)}
+      />
+    </span>
+  {/snippet}
+  {#snippet below()}
+    {#if mbps !== suggested}
+      <Button variant="ghost" disabled={off} onclick={() => setBitrate(suggested * 1000)}>
+        Use suggested ({suggested} Mbps)
+      </Button>
+    {/if}
+  {/snippet}
+</Row>
+
+<Row label="Rate control" paths={['video.rate_control']}>
+  {#snippet children()}
+    <Segmented
+      options={rateOptions}
+      value={s.video.rate_control}
+      label="Rate control"
+      disabled={off}
+      onchange={(v) => settingsStore.change((x) => (x.video.rate_control = v))}
+    />
+  {/snippet}
+</Row>
+
+<Row label="Encoder" paths={['video.encoder']}>
+  {#snippet children(id)}
+    <Select
+      options={encoderList}
+      value={s.video.encoder}
+      aria-labelledby={id}
+      disabled={off}
+      onchange={(v) => settingsStore.change((x) => (x.video.encoder = v))}
+    />
+  {/snippet}
+</Row>
+
+<Row label="Encoder preset" paths={['video.preset']}>
+  {#snippet children()}
+    <Segmented
+      options={presetOptions}
+      value={s.video.preset}
+      label="Encoder preset"
+      disabled={off}
+      onchange={(v) => settingsStore.change((x) => (x.video.preset = v))}
+    />
+  {/snippet}
+</Row>
+
+<Row label="HDR" paths={['video.hdr_tonemap']}>
+  {#snippet children()}
+    <label class="toggle-text">
+      <Toggle
+        checked={s.video.hdr_tonemap}
+        aria-label="Tone-map HDR to SDR"
+        disabled={off}
+        onchange={(on) => settingsStore.change((x) => (x.video.hdr_tonemap = on))}
+      />
+      <span class="body" class:muted={off}>Tone-map HDR to SDR</span>
+    </label>
+  {/snippet}
+</Row>
+
+<style>
+  .note {
+    margin-top: calc(var(--s-8) - var(--s-16));
+    color: var(--fg-1);
+  }
+
+  .estimate {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--s-8);
+    min-height: var(--control-h);
+    padding-top: calc((var(--control-h) - var(--lh-num)) / 2);
+  }
+
+  .limit {
+    color: var(--fg-1);
+  }
+
+  .slider {
+    flex: none;
+    width: var(--settings-slider-w);
+  }
+
+  .number {
+    width: var(--settings-number-w);
+  }
+
+  .toggle-text {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-8);
+  }
+
+  .muted {
+    color: var(--fg-3);
+  }
+</style>

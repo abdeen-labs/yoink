@@ -18,7 +18,8 @@
   }
 
   let { message }: Props = $props();
-  let visible: StatusMessage | null = $state(null);
+  // Raw: a deep proxy of a plain message would never equal it, and the timer would not clear it.
+  let visible: StatusMessage | null = $state.raw(null);
 
   $effect(() => {
     const m = message;

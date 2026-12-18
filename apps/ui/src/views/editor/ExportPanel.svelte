@@ -6,12 +6,12 @@
      playhead, and the progress is read only by the action area. -->
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
-  import { splitForEllipsis } from '../../lib/export-presets';
   import { formatDb } from '../../lib/format';
   import { editor, GAIN_MIN_DB } from '../../lib/stores/editor.svelte';
   import { exportPanel } from '../../lib/stores/export.svelte';
   import Button from '../../lib/ui/Button.svelte';
   import Checkbox from '../../lib/ui/Checkbox.svelte';
+  import PathText from '../../lib/ui/PathText.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
   import ExportActions from './ExportActions.svelte';
   import PresetList from './PresetList.svelte';
@@ -23,7 +23,6 @@
   const tracks = $derived(editor.open?.tracks ?? []);
   const lanes = $derived(editor.model.lanes);
   const anySolo = $derived(lanes.some((l) => l.solo));
-  const folder = $derived(splitForEllipsis(exportPanel.dir));
 
   // Opening: read the preferences, then focus the selected row.
   void exportPanel.opened().then(async () => {
@@ -111,9 +110,7 @@
         <span class="ext body">.mp4</span>
       </div>
       <div class="folder-row">
-        <span class="folder small" title={exportPanel.dir}>
-          <span class="head-part">{folder[0]}</span><span class="tail-part">{folder[1]}</span>
-        </span>
+        <span class="folder"><PathText path={exportPanel.dir} size="small" muted /></span>
         <Button disabled={busy} onclick={() => void exportPanel.pickFolder()}>Change…</Button>
       </div>
       <Checkbox bind:checked={exportPanel.copyToClipboard} disabled={busy}>Copy the file to the clipboard when done</Checkbox>
@@ -247,25 +244,10 @@
     gap: var(--s-8);
   }
 
-  /* Middle ellipsis: the head is cut, the last two folders stay whole. */
+  /* Middle ellipsis (PathText): the root and the last folder stay. */
   .folder {
     display: flex;
     flex: 1;
     min-width: 0;
-    color: var(--fg-1);
-    white-space: nowrap;
-  }
-
-  .head-part {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .tail-part {
-    flex: none;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 </style>

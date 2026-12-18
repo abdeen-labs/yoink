@@ -75,6 +75,14 @@ declare global {
       exportOutcome?: string;
       pickFolder?: string | null;
       exports?: string[];
+      // Settings switches and the subscription log (mock-settings.ts, mock.ts).
+      refuse?: boolean;
+      hotkeyTaken?: boolean;
+      pickFile?: string | null;
+      /** The daemon topics subscribed to now. */
+      topics?: string[];
+      /** Every change of the subscribed topics, oldest first (`stats,status`). */
+      topicLog?: string[];
     };
   }
 }

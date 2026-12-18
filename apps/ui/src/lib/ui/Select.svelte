@@ -12,6 +12,8 @@
     'aria-labelledby'?: string | undefined;
     disabled?: boolean;
     onchange?: (value: T) => void;
+    /** The control got focus (it is about to open): a chance to refresh the options. */
+    onfocus?: () => void;
     /** Gallery only: forced visual state. */
     'data-state'?: string | undefined;
   }
@@ -23,6 +25,7 @@
     'aria-labelledby': labelledBy,
     disabled = false,
     onchange,
+    onfocus,
     'data-state': dataState,
   }: Props = $props();
 
@@ -45,9 +48,10 @@
     aria-labelledby={labelledBy}
     data-state={dataState}
     onchange={change}
+    {onfocus}
   >
     {#each options as o, i (o.value)}
-      <option value={String(i)} disabled={o.disabled}>{o.label}</option>
+      <option value={String(i)} disabled={o.disabled} title={o.title}>{o.label}</option>
     {/each}
   </select>
   <span class="chevron" aria-hidden="true"><Icon name="chevron-down" /></span>

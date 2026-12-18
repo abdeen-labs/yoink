@@ -146,6 +146,20 @@
   --t-filmstrip-delay: 300ms;
   --settings-index-w: 200px;
   --settings-content-max: 720px;
+  /* 8 Settings: the label column of a row, the track meters (Audio), the Add app… popover
+     (8.1). */
+  --settings-label-w: 240px;
+  --settings-meter-w: 96px;
+  --add-app-w: 320px;
+  /* 8 Settings, chosen where the spec gives no size: the number fields beside a Segmented or a
+     Slider, the Bitrate and Gain sliders (one fixed width, so a status or text button appearing
+     never resizes them), the hotkey field, the Performance value column (fixed so nothing
+     shifts), the longest the Add app… list grows before it scrolls. */
+  --settings-number-w: 96px;
+  --settings-slider-w: 200px;
+  --hotkey-field-w: 200px;
+  --readout-value-w: 280px;
+  --add-app-list-max-h: 200px;
   /* 6 Editor: layout heights and the lane header column (6.1, 6.2). */
   --editor-preview-min: 240px;
   --transport-h: 40px;

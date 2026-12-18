@@ -11,6 +11,7 @@ import type {
   AppInfo,
   BackendEvent,
   BackendEvents,
+  BufferEstimate,
   ClipEntry,
   ClipOpen,
   ConnectionInfo,
@@ -21,12 +22,14 @@ import type {
   ExportStarted,
   FfmpegStatus,
   FilmstripInfo,
+  HotkeyChecked,
   LaunchArgs,
   LibraryListing,
   Method,
   ParamsOf,
   PeaksDto,
   ResultOf,
+  SettingsInfo,
   Topic,
 } from './types';
 
@@ -126,6 +129,16 @@ export function createTauriBackend(): Backend {
     exportPickFolder: () => command<string | null>('export_pick_folder'),
     exportStart: (args) => command<ExportStarted>('export_start', { args }),
     exportCancel: (job) => command<void>('export_cancel', { job }),
+
+    settingsEstimate: (settings) => command<BufferEstimate>('settings_estimate', { settings }),
+    hotkeyCheck: (text) => command<HotkeyChecked>('hotkey_check', { text }),
+    pickFolder: (start, title) => command<string | null>('pick_folder', { start, title }),
+    pickFile: (start, filter, title) => command<string | null>('pick_file', { start, filter, title }),
+    ffmpegRecheck: () => command<FfmpegStatus>('ffmpeg_recheck'),
+    settingsInfo: () => command<SettingsInfo>('settings_info'),
+    openLogsFolder: () => command<void>('open_logs_folder'),
+    exportOpenFolder: () => command<void>('export_open_folder'),
+    openNotices: () => command<void>('open_notices'),
   };
 }
 
