@@ -1,0 +1,1042 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Abdeen Industries
+
+//! Tests on the real machine (`#[ignore = "hardware"]`, run with `--test-threads=1`).
+//!
+//! Tone sources are this test binary re-executed with `YOINK_AUDIO_HELPER` set, which turns the
+//! `audio_helper` test into a tone player: it renders a quiet sine (at most -30 dBFS) through a
+//! shared-mode WASAPI render client on the default output, optionally after spawning a child of
+//! itself. Helpers run inside a kill-on-close job object, so they are killed and reaped at the end
+//! of every test, also on failure.
+//!
+//! Captured audio is analysed in memory only; only numbers are printed.
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+use std::io::{BufRead, BufReader};
+use std::os::windows::io::AsRawHandle;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Media::Audio::{
+    AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
+    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioClient, IAudioClock, IAudioRenderClient,
+    eConsole, eRender,
+};
+use windows::Win32::System::Com::CLSCTX_ALL;
+use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+    SetInformationJobObject, TerminateJobObject,
+};
+use windows::core::PCWSTR;
+use yoink_media::{HNS_PER_SEC, Hns, TRACK_COUNT, TrackId, pts_to_sample, sample_pts};
+use yoink_win::{ComGuard, QpcClock};
+
+use crate::com::{enumerator, friendly_name};
+use crate::feed::{Capture, float_format};
+use crate::router::{TREE_REACH, TreeReach};
+use crate::timeline::LAG;
+use crate::{AudioEngine, PcmSink, RoutingPolicy, devices, sessions};
+
+// ---------------------------------------------------------------------------------------------
+// Allocation counting on the audio thread
+// ---------------------------------------------------------------------------------------------
+
+thread_local! {
+    /// Set on the audio thread by the test sink's first call.
+    static COUNT_HERE: Cell<bool> = const { Cell::new(false) };
+}
+static AUDIO_ALLOCS: AtomicU64 = AtomicU64::new(0);
+
+struct CountingAlloc;
+
+impl CountingAlloc {
+    #[inline]
+    fn note(&self) {
+        if COUNT_HERE.with(|c| c.get()) {
+            AUDIO_ALLOCS.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+// SAFETY: every method forwards to the system allocator with the same arguments; counting has no
+// effect on the memory returned.
+unsafe impl GlobalAlloc for CountingAlloc {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        self.note();
+        // SAFETY: forwarded unchanged.
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        self.note();
+        // SAFETY: forwarded unchanged.
+        unsafe { System.alloc_zeroed(layout) }
+    }
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        self.note();
+        // SAFETY: forwarded unchanged.
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: forwarded unchanged.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+}
+
+#[global_allocator]
+static GLOBAL: CountingAlloc = CountingAlloc;
+
+/// Hardware tests share the machine's audio devices; never run two at once.
+static HW_LOCK: Mutex<()> = Mutex::new(());
+
+fn hw_lock() -> MutexGuard<'static, ()> {
+    HW_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Collecting sink and analysis
+// ---------------------------------------------------------------------------------------------
+
+struct Collected {
+    pts: [Vec<Hns>; TRACK_COUNT],
+    pcm: [Vec<i16>; TRACK_COUNT],
+    overflow: u64,
+}
+
+impl Collected {
+    fn with_seconds(secs: usize) -> Self {
+        let blocks = secs * 48_000 / 1024 + 16;
+        Self {
+            pts: std::array::from_fn(|_| Vec::with_capacity(blocks)),
+            pcm: std::array::from_fn(|_| Vec::with_capacity(blocks * 2048)),
+            overflow: 0,
+        }
+    }
+
+    /// Interleaved samples of `track` from `from` (inclusive) to `to` (exclusive), clipped to what
+    /// was collected.
+    fn window(&self, track: TrackId, from: Hns, to: Hns) -> &[i16] {
+        let t = track.index();
+        let Some(&p0) = self.pts[t].first() else {
+            return &[];
+        };
+        let s0 = pts_to_sample(p0);
+        let n = (self.pcm[t].len() / 2) as i64;
+        let a = (pts_to_sample(from) - s0).clamp(0, n) as usize;
+        let b = (pts_to_sample(to) - s0).clamp(0, n) as usize;
+        &self.pcm[t][2 * a..2 * b.max(a)]
+    }
+
+    /// End time of the last block of `track`.
+    fn end(&self, track: TrackId) -> Hns {
+        self.pts[track.index()]
+            .last()
+            .map(|&p| sample_pts(pts_to_sample(p) + 1024))
+            .unwrap_or(0)
+    }
+}
+
+#[derive(Clone)]
+struct Collector(Arc<Mutex<Collected>>);
+
+impl Collector {
+    fn new(secs: usize) -> Self {
+        Self(Arc::new(Mutex::new(Collected::with_seconds(secs))))
+    }
+    fn lock(&self) -> MutexGuard<'_, Collected> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl PcmSink for Collector {
+    fn on_block(&mut self, track: TrackId, pts: Hns, pcm: &[i16]) {
+        COUNT_HERE.with(|c| c.set(true));
+        assert_eq!(pcm.len(), 2048);
+        let mut c = self.lock();
+        let t = track.index();
+        if c.pts[t].len() < c.pts[t].capacity() && c.pcm[t].len() + 2048 <= c.pcm[t].capacity() {
+            c.pts[t].push(pts);
+            c.pcm[t].extend_from_slice(pcm);
+        } else {
+            c.overflow += 1;
+        }
+    }
+}
+
+/// Level of `freq` in the left channel, in dBFS of a sine's amplitude (a full-scale sine reads
+/// 0 dB), with a Hann window (Goertzel).
+fn tone_db(pcm: &[i16], freq: f64) -> f64 {
+    let n = pcm.len() / 2;
+    if n < 2 {
+        return -200.0;
+    }
+    let w = 2.0 * std::f64::consts::PI * freq / 48_000.0;
+    let coeff = 2.0 * w.cos();
+    let (mut s1, mut s2, mut wsum) = (0.0f64, 0.0f64, 0.0f64);
+    for i in 0..n {
+        let win = 0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / (n - 1) as f64).cos();
+        let x = pcm[2 * i] as f64 / 32767.0 * win;
+        let s0 = x + coeff * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+        wsum += win;
+    }
+    let power = (s1 * s1 + s2 * s2 - coeff * s1 * s2).max(0.0);
+    let amp = 2.0 * power.sqrt() / wsum;
+    20.0 * amp.max(1e-10).log10()
+}
+
+fn peak_db(pcm: &[i16]) -> f64 {
+    let p = pcm.iter().map(|&x| (x as i32).abs()).max().unwrap_or(0);
+    if p == 0 {
+        -120.0
+    } else {
+        20.0 * (p as f64 / 32767.0).log10()
+    }
+}
+
+/// Checks the blocks of every track are contiguous, block-aligned on the absolute sample index,
+/// and cover the same block range. Returns (first block number, block count).
+fn check_aligned(c: &Collected) -> (i64, usize) {
+    let mut first = None;
+    for t in TrackId::ALL {
+        let pts = &c.pts[t.index()];
+        assert!(!pts.is_empty(), "{} track has no blocks", t.name());
+        let s0 = pts_to_sample(pts[0]);
+        assert_eq!(s0 % 1024, 0, "{} track not block aligned", t.name());
+        let k0 = s0 / 1024;
+        for (j, &p) in pts.iter().enumerate() {
+            assert_eq!(
+                p,
+                sample_pts((k0 + j as i64) * 1024),
+                "{} block {j}",
+                t.name()
+            );
+        }
+        match first {
+            None => first = Some((k0, pts.len())),
+            Some(f) => assert_eq!(f, (k0, pts.len()), "{} track differs", t.name()),
+        }
+    }
+    first.unwrap()
+}
+
+fn wait_until(timeout: Duration, mut f: impl FnMut() -> bool) -> Option<Duration> {
+    let t0 = Instant::now();
+    while t0.elapsed() < timeout {
+        if f() {
+            return Some(t0.elapsed());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
+}
+
+fn sleep_s(s: f64) {
+    std::thread::sleep(Duration::from_secs_f64(s));
+}
+
+fn quiet_policy() -> RoutingPolicy {
+    RoutingPolicy {
+        comms_enabled: false,
+        game_enabled: false,
+        mic_enabled: false,
+        ..RoutingPolicy::default()
+    }
+}
+
+fn print_stats(engine: &AudioEngine) {
+    for (t, s) in TrackId::ALL.iter().zip(engine.stats()) {
+        println!(
+            "  {:5}: feeds {}, gaps {}, overlaps {}, late {}, untrusted stamps {}, resampling {}, \
+             peak {:.1}/{:.1} dBFS",
+            t.name(),
+            s.feeds,
+            s.gaps,
+            s.overlaps,
+            s.late,
+            s.untrusted_stamps,
+            s.resample_active,
+            s.peak_dbfs[0],
+            s.peak_dbfs[1]
+        );
+    }
+}
+
+fn own_exe_name() -> String {
+    std::env::current_exe()
+        .unwrap()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .to_lowercase()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Helper processes
+// ---------------------------------------------------------------------------------------------
+
+const HELPER_ENV: &str = "YOINK_AUDIO_HELPER";
+const HELPER_ARGS: [&str; 6] = [
+    "--exact",
+    "hw_tests::audio_helper",
+    "--ignored",
+    "--nocapture",
+    "--test-threads=1",
+    "-q",
+];
+
+/// Owns a kill-on-close job object; every helper (and every process a helper starts) is in it.
+struct Helpers {
+    job: HANDLE,
+    children: Vec<Child>,
+    /// Lines the helpers printed (when started with `capture`).
+    lines: Arc<Mutex<Vec<String>>>,
+}
+
+impl Helpers {
+    fn new() -> Self {
+        // SAFETY: no security attributes and no name; the handle is owned by `Helpers` and closed
+        // in Drop.
+        let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.expect("CreateJobObjectW");
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        // SAFETY: `info` is a valid JOBOBJECT_EXTENDED_LIMIT_INFORMATION and the size matches.
+        unsafe {
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const _,
+                size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            )
+        }
+        .expect("SetInformationJobObject");
+        Self {
+            job,
+            children: Vec::new(),
+            lines: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    /// Starts a helper. `chain` lists roles from the started process down ("silent,silent,tone").
+    /// Returns the pid.
+    fn spawn(
+        &mut self,
+        exe: Option<&PathBuf>,
+        chain: &str,
+        freq: f64,
+        dbfs: f64,
+        secs: f64,
+        capture: bool,
+    ) -> u32 {
+        assert!(dbfs <= -30.0, "test tones stay at or below -30 dBFS");
+        let exe = exe
+            .cloned()
+            .unwrap_or_else(|| std::env::current_exe().unwrap());
+        let mut cmd = Command::new(exe);
+        cmd.args(HELPER_ARGS)
+            .env(HELPER_ENV, chain)
+            .env("YOINK_HELPER_FREQ", freq.to_string())
+            .env("YOINK_HELPER_DBFS", dbfs.to_string())
+            .env("YOINK_HELPER_SECS", secs.to_string())
+            .stdin(Stdio::null());
+        if capture {
+            cmd.stdout(Stdio::piped());
+        } else {
+            cmd.stdout(Stdio::null());
+        }
+        let mut child = cmd.spawn().expect("spawn helper");
+        // SAFETY: the job handle is live; the process handle belongs to `child`, which is alive.
+        unsafe { AssignProcessToJobObject(self.job, HANDLE(child.as_raw_handle())) }
+            .expect("AssignProcessToJobObject");
+        if let Some(out) = child.stdout.take() {
+            let lines = self.lines.clone();
+            std::thread::spawn(move || {
+                for l in BufReader::new(out).lines().map_while(Result::ok) {
+                    lines.lock().unwrap().push(l);
+                }
+            });
+        }
+        let pid = child.id();
+        self.children.push(child);
+        pid
+    }
+
+    fn kill(&mut self, pid: u32) {
+        if let Some(pos) = self.children.iter().position(|c| c.id() == pid) {
+            let mut c = self.children.swap_remove(pos);
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+
+    /// Values of lines `"<tag> <i64>"`.
+    fn values(&self, tag: &str) -> Vec<i64> {
+        self.lines
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|l| l.strip_prefix(tag)?.trim().parse().ok())
+            .collect()
+    }
+}
+
+impl Drop for Helpers {
+    fn drop(&mut self) {
+        // SAFETY: the job handle is owned by `self` and live; terminating kills every helper and
+        // every process they started.
+        let _ = unsafe { TerminateJobObject(self.job, 1) };
+        for c in &mut self.children {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        // SAFETY: closed exactly once.
+        let _ = unsafe { CloseHandle(self.job) };
+    }
+}
+
+/// 100 ns units since boot, now (the unit of WASAPI QPC positions).
+fn boot_hns_now() -> i64 {
+    let c = QpcClock::new();
+    let epoch = (c.epoch_qpc() as i128 * HNS_PER_SEC as i128).div_euclid(c.frequency() as i128);
+    c.now() + epoch as i64
+}
+
+/// The tone player. Does nothing unless the binary was started as a helper.
+#[test]
+#[ignore = "hardware"]
+fn audio_helper() {
+    let Ok(chain) = std::env::var(HELPER_ENV) else {
+        return;
+    };
+    let num = |k: &str, d: f64| {
+        std::env::var(k)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(d)
+    };
+    let freq = num("YOINK_HELPER_FREQ", 440.0);
+    let dbfs = num("YOINK_HELPER_DBFS", -30.0).min(-30.0);
+    let secs = num("YOINK_HELPER_SECS", 10.0).min(120.0);
+    let mut roles = chain.split(',');
+    let role = roles.next().unwrap_or("silent").to_string();
+    let rest: Vec<&str> = roles.collect();
+    let mut child = None;
+    if !rest.is_empty() {
+        // Give the test time to put this process into its job before it has children.
+        sleep_s(0.3);
+        child = Command::new(std::env::current_exe().unwrap())
+            .args(HELPER_ARGS)
+            .env(HELPER_ENV, rest.join(","))
+            .stdin(Stdio::null())
+            .spawn()
+            .ok();
+    }
+    match role.as_str() {
+        "tone" => render(false, freq, dbfs, secs).expect("render"),
+        "burst" => render(true, freq, dbfs, secs).expect("render"),
+        _ => sleep_s(secs),
+    }
+    if let Some(mut c) = child {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+}
+
+/// Renders a sine (or 20 ms bursts of one every 400 ms) on the default output for `secs`.
+fn render(bursts: bool, freq: f64, dbfs: f64, secs: f64) -> windows::core::Result<()> {
+    let _com = ComGuard::init_mta().expect("COM");
+    let en = enumerator().expect("enumerator");
+    // SAFETY: plain COM calls on live objects; `fmt` outlives Initialize; buffers returned by
+    // GetBuffer are written within the requested frame count before ReleaseBuffer.
+    unsafe {
+        let dev = en.GetDefaultAudioEndpoint(eRender, eConsole)?;
+        let client: IAudioClient = dev.Activate(CLSCTX_ALL, None)?;
+        let fmt = float_format();
+        client.Initialize(
+            AUDCLNT_SHAREMODE_SHARED,
+            AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+            2_000_000,
+            0,
+            &fmt,
+            None,
+        )?;
+        let size = client.GetBufferSize()?;
+        let rc: IAudioRenderClient = client.GetService()?;
+        let ac: IAudioClock = client.GetService()?;
+        let cf = ac.GetFrequency()? as f64;
+        let amp = 10f64.powf(dbfs / 20.0);
+        const FIRST: u64 = 24_000; // first burst after 0.5 s
+        const EVERY: u64 = 19_200; // every 400 ms
+        const LEN: u64 = 960; // 20 ms
+        let sample = |n: u64| -> f32 {
+            if bursts {
+                if n < FIRST || (n - FIRST) % EVERY >= LEN {
+                    return 0.0;
+                }
+                let k = (n - FIRST) % EVERY;
+                (amp * (2.0 * std::f64::consts::PI * freq * k as f64 / 48_000.0).sin()) as f32
+            } else {
+                (amp * (2.0 * std::f64::consts::PI * freq * n as f64 / 48_000.0).sin()) as f32
+            }
+        };
+        let mut n: u64 = 0;
+        let write = |count: u32, n: &mut u64| -> windows::core::Result<()> {
+            let p = rc.GetBuffer(count)? as *mut f32;
+            for i in 0..count as usize {
+                let v = sample(*n + i as u64);
+                *p.add(2 * i) = v;
+                *p.add(2 * i + 1) = v;
+            }
+            *n += count as u64;
+            rc.ReleaseBuffer(count, 0)
+        };
+        write(size, &mut n)?;
+        client.Start()?;
+        println!("PLAYING {}", boot_hns_now());
+        let end = Instant::now() + Duration::from_secs_f64(secs);
+        let mut next_burst = FIRST;
+        while Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(5));
+            let pad = client.GetCurrentPadding()?;
+            if size > pad {
+                write(size - pad, &mut n)?;
+            }
+            if bursts {
+                while next_burst < n {
+                    let mut pos = 0u64;
+                    let mut qpc = 0u64;
+                    ac.GetPosition(&mut pos, Some(&mut qpc))?;
+                    let played = pos as f64 / cf;
+                    let t = qpc as f64 + (next_burst as f64 / 48_000.0 - played) * 1e7;
+                    println!("BURST {}", t as i64);
+                    next_burst += EVERY;
+                }
+            }
+        }
+        client.Stop()?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+#[ignore = "hardware"]
+fn hw_devices_and_sessions() {
+    let _g = hw_lock();
+    let devs = devices::list_capture_devices().expect("list_capture_devices");
+    println!(
+        "capture devices: {} (default present: {})",
+        devs.len(),
+        devs.iter().any(|d| d.is_default)
+    );
+    let s = sessions::list_session_processes().expect("list_session_processes");
+    let mut exes: Vec<&str> = s.iter().map(|p| p.exe.as_str()).collect();
+    exes.sort_unstable();
+    exes.dedup();
+    println!(
+        "session processes: {} ({} distinct exe names)",
+        s.len(),
+        exes.len()
+    );
+    let _com = ComGuard::init_mta().unwrap();
+    let en = enumerator().unwrap();
+    // SAFETY: plain COM call.
+    if let Ok(d) = unsafe { en.GetDefaultAudioEndpoint(eRender, eConsole) } {
+        println!(
+            "default render endpoint: {}",
+            friendly_name(&d).unwrap_or_default()
+        );
+    }
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_mic_blocks_aligned() {
+    let _g = hw_lock();
+    let have_mic = devices::list_capture_devices()
+        .map(|d| d.iter().any(|x| x.is_default))
+        .unwrap_or(false);
+    let clock = Arc::new(QpcClock::new());
+    let col = Collector::new(10);
+    let policy = RoutingPolicy {
+        mic_enabled: true,
+        ..quiet_policy()
+    };
+    let engine = AudioEngine::start(clock.clone(), policy, Box::new(col.clone())).unwrap();
+    sleep_s(3.0);
+    let (lag_ms, mic_peak) = {
+        let c = col.lock();
+        let now = clock.now();
+        let lag = (now - c.end(TrackId::Mic)) as f64 / 10_000.0;
+        (lag, peak_db(&c.pcm[TrackId::Mic.index()]))
+    };
+    let stats = engine.stats();
+    print_stats(&engine);
+    engine.stop();
+    let c = col.lock();
+    let (k0, n) = check_aligned(&c);
+    println!(
+        "blocks per track {n} from block {k0}; last block ended {lag_ms:.1} ms before now; \
+         mic description '{}' (default mic present: {have_mic}); mic peak {mic_peak:.1} dBFS",
+        if have_mic {
+            "<endpoint name>"
+        } else {
+            &stats[2].description
+        }
+    );
+    assert!(n >= 100, "only {n} blocks in 3 s");
+    let lag_hns = sample_pts(LAG);
+    assert!(lag_ms * 10_000.0 >= lag_hns as f64 - 1.0, "{lag_ms} ms");
+    assert!(lag_ms <= (lag_hns as f64 / 10_000.0) + 60.0, "{lag_ms} ms");
+    if have_mic {
+        assert_eq!(stats[2].feeds, 1, "mic feed open");
+    } else {
+        println!("no capture device: the Mic track is silence");
+        assert!(c.pcm[2].iter().all(|&x| x == 0));
+    }
+    assert_eq!(c.overflow, 0);
+}
+
+/// Starts the engine with `policy` and returns it with its collector.
+fn start(policy: RoutingPolicy, secs: usize) -> (Arc<QpcClock>, Collector, AudioEngine) {
+    let clock = Arc::new(QpcClock::new());
+    let col = Collector::new(secs);
+    let engine = AudioEngine::start(clock.clone(), policy, Box::new(col.clone())).unwrap();
+    (clock, col, engine)
+}
+
+/// Last `secs` seconds of `track`.
+fn last(col: &Collector, track: TrackId, secs: f64) -> Vec<i16> {
+    let c = col.lock();
+    let end = c.end(track);
+    c.window(track, end - (secs * HNS_PER_SEC as f64) as Hns, end)
+        .to_vec()
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_isolation() {
+    let _g = hw_lock();
+    let mut h = Helpers::new();
+    let a = h.spawn(None, "tone", 440.0, -30.0, 40.0, false);
+    let b = h.spawn(None, "tone", 1000.0, -30.0, 40.0, false);
+    sleep_s(1.0);
+    let policy = RoutingPolicy {
+        game_pid: Some(a),
+        game_all_other: false,
+        comms_apps: vec![],
+        mic_enabled: false,
+        ..RoutingPolicy::default()
+    };
+    let (clock, col, engine) = start(policy.clone(), 30);
+    sleep_s(3.5);
+    let x = last(&col, TrackId::Game, 2.0);
+    let (a440, a1000) = (tone_db(&x, 440.0), tone_db(&x, 1000.0));
+    println!("game = A (440 Hz): 440 Hz at {a440:.2} dBFS, 1000 Hz at {a1000:.2} dBFS");
+    print_stats(&engine);
+
+    let switch = clock.now();
+    engine.set_policy(RoutingPolicy {
+        game_pid: Some(b),
+        ..policy
+    });
+    sleep_s(3.0 + 0.15);
+    let x = {
+        let c = col.lock();
+        c.window(
+            TrackId::Game,
+            switch + HNS_PER_SEC,
+            switch + 3 * HNS_PER_SEC,
+        )
+        .to_vec()
+    };
+    let (b440, b1000) = (tone_db(&x, 440.0), tone_db(&x, 1000.0));
+    println!(
+        "game = B (1000 Hz), window 1-3 s after set_policy: 1000 Hz at {b1000:.2} dBFS, \
+         440 Hz at {b440:.2} dBFS ({} samples)",
+        x.len() / 2
+    );
+    print_stats(&engine);
+    engine.stop();
+    drop(h);
+    assert!((a440 + 30.0).abs() <= 2.0, "440 Hz level {a440}");
+    assert!(a440 - a1000 >= 50.0, "isolation {a440} vs {a1000}");
+    assert!((b1000 + 30.0).abs() <= 2.0, "1000 Hz level {b1000}");
+    assert!(b1000 - b440 >= 50.0, "isolation {b1000} vs {b440}");
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_comms_split() {
+    let _g = hw_lock();
+    let mut h = Helpers::new();
+    h.spawn(None, "tone", 700.0, -30.0, 20.0, false);
+    sleep_s(1.0);
+    let policy = RoutingPolicy {
+        comms_apps: vec![own_exe_name()],
+        game_all_other: true,
+        mic_enabled: false,
+        ..RoutingPolicy::default()
+    };
+    let (_clock, col, engine) = start(policy, 20);
+    sleep_s(4.0);
+    let comms = tone_db(&last(&col, TrackId::Comms, 2.0), 700.0);
+    let game = tone_db(&last(&col, TrackId::Game, 2.0), 700.0);
+    let st = engine.stats();
+    println!(
+        "700 Hz: Comms {comms:.2} dBFS, Game {game:.2} dBFS; comms feeds {}, game feeds {}",
+        st[1].feeds, st[0].feeds
+    );
+    print_stats(&engine);
+    engine.stop();
+    assert!((comms + 30.0).abs() <= 2.0, "comms level {comms}");
+    assert!(comms - game >= 40.0, "tone leaked into Game: {game}");
+}
+
+/// Captures process loopback on `pid` directly for `secs` and returns the left channel level of
+/// `freq`.
+fn capture_direct(pid: u32, freq: f64, secs: f64) -> f64 {
+    let _com = ComGuard::init_mta().unwrap();
+    let mut cap = Capture::open_process_loopback(pid).expect("process loopback");
+    let mut pcm: Vec<i16> = Vec::new();
+    let end = Instant::now() + Duration::from_secs_f64(secs);
+    while Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+        cap.poll(&mut |pk| match pk.data {
+            Some(d) => pcm.extend(d.iter().map(|&x| (x * 32767.0) as i16)),
+            None => pcm.extend(std::iter::repeat_n(0i16, 2 * pk.frames)),
+        })
+        .expect("poll");
+    }
+    cap.stop();
+    let skip = (pcm.len() / 4) & !1;
+    tone_db(&pcm[skip..], freq)
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_tree_reach() {
+    let _g = hw_lock();
+    // Tone in the grandchild.
+    let mut h = Helpers::new();
+    let p = h.spawn(None, "silent,silent,tone", 523.0, -30.0, 10.0, false);
+    sleep_s(1.5);
+    let g_level = capture_direct(p, 523.0, 2.5);
+    // Control: the grandchild really plays (a feed on G itself hears it).
+    let table = yoink_win::ProcessTable::snapshot().unwrap();
+    let c_pid = table.children(p).first().map(|e| e.pid).expect("child C");
+    let g_pid = table
+        .children(c_pid)
+        .first()
+        .map(|e| e.pid)
+        .expect("grandchild G");
+    let g_self = capture_direct(g_pid, 523.0, 2.0);
+    println!("control: feed on G itself hears its tone at {g_self:.1} dBFS");
+    assert!((g_self + 30.0).abs() <= 2.0, "grandchild not playing");
+    drop(h);
+    // Tone in the child.
+    let mut h = Helpers::new();
+    let p = h.spawn(None, "silent,tone", 523.0, -30.0, 8.0, false);
+    sleep_s(1.2);
+    let c_level = capture_direct(p, 523.0, 2.5);
+    drop(h);
+    let g = g_level > -50.0;
+    let c = c_level > -50.0;
+    println!(
+        "feed on P: child's tone {c_level:.1} dBFS (captured: {c}), grandchild's tone \
+         {g_level:.1} dBFS (captured: {g})"
+    );
+    let measured = match (c, g) {
+        (true, true) => TreeReach::AllDescendants,
+        (true, false) => TreeReach::DirectChildren,
+        _ => panic!("process loopback did not capture the child's tone"),
+    };
+    println!("measured tree reach: {measured:?}; TREE_REACH = {TREE_REACH:?}");
+    assert_eq!(
+        measured, TREE_REACH,
+        "router::TREE_REACH does not match this build"
+    );
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_level_all_other() {
+    let _g = hw_lock();
+    let mut h = Helpers::new();
+    // The tone plays in a grandchild of this process: this process holds a render session too
+    // (process-loopback capture clients register one), so in "all other" mode it gets a feed of
+    // its own that reaches its direct children; the grandchild needs its own feed, and the two
+    // must not record the tone twice.
+    h.spawn(None, "silent,tone", 600.0, -30.0, 20.0, false);
+    sleep_s(1.5);
+    let policy = RoutingPolicy {
+        game_all_other: true,
+        mic_enabled: false,
+        comms_enabled: false,
+        ..RoutingPolicy::default()
+    };
+    let (_clock, col, engine) = start(policy, 20);
+    sleep_s(4.5);
+    let lvl = tone_db(&last(&col, TrackId::Game, 2.0), 600.0);
+    let routes = engine.routes();
+    let recorded = routes.iter().filter(|r| r.1 == Some(TrackId::Game)).count();
+    println!(
+        "all other mode, one helper at -30 dBFS: Game shows 600 Hz at {lvl:.2} dBFS; {} audio \
+         processes, {recorded} recorded on Game",
+        routes.len()
+    );
+    print_stats(&engine);
+    engine.stop();
+    assert!(
+        (lvl + 30.0).abs() <= 2.0,
+        "level {lvl} (doubled capture would read about -24)"
+    );
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_timing() {
+    let _g = hw_lock();
+    let mut h = Helpers::new();
+    let pid = h.spawn(None, "burst", 1000.0, -30.0, 9.0, true);
+    let policy = RoutingPolicy {
+        game_pid: Some(pid),
+        mic_enabled: false,
+        comms_enabled: false,
+        ..RoutingPolicy::default()
+    };
+    let (clock, col, engine) = start(policy, 20);
+    let t_start = clock.now();
+    sleep_s(8.0);
+    print_stats(&engine);
+    let untrusted = engine.stats()[0].untrusted_stamps;
+    engine.stop();
+    h_stdout_wait(&h);
+    let bursts: Vec<Hns> = h
+        .values("BURST ")
+        .into_iter()
+        .map(|b| clock.boot_hns_to_hns(b))
+        .collect();
+    let c = col.lock();
+    let end = c.end(TrackId::Game);
+    let mut offsets = Vec::new();
+    let mut missing = 0;
+    for &t in &bursts {
+        if t < t_start + 15 * HNS_PER_SEC / 10 || t > end - 2 * HNS_PER_SEC / 10 {
+            continue;
+        }
+        let from = t - HNS_PER_SEC / 10;
+        let x = c.window(TrackId::Game, from, t + HNS_PER_SEC / 10);
+        match x.chunks(2).position(|f| (f[0] as i32).abs() > 300) {
+            Some(i) => offsets.push((sample_pts(i as i64) + from - t) as f64 / 10_000.0),
+            None => missing += 1,
+        }
+    }
+    let list: Vec<String> = offsets.iter().map(|o| format!("{o:+.1}")).collect();
+    println!(
+        "burst onset in Game minus the helper's predicted play time (ms): [{}]; {missing} not \
+         found; untrusted stamps {untrusted}",
+        list.join(", ")
+    );
+    assert!(!offsets.is_empty(), "no bursts analysed");
+    assert_eq!(missing, 0);
+    for o in &offsets {
+        assert!(o.abs() <= 30.0, "burst offset {o} ms");
+    }
+}
+
+/// The current thread's cycle rate, measured over a 300 ms busy loop.
+fn cycles_per_second() -> f64 {
+    use windows::Win32::System::Threading::GetCurrentThread;
+    use windows::Win32::System::WindowsProgramming::QueryThreadCycleTime;
+    let cyc = || {
+        let mut c = 0u64;
+        // SAFETY: pseudo handle of the current thread; `c` is a writable local.
+        let _ = unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut c) };
+        c
+    };
+    let (c0, t0) = (cyc(), Instant::now());
+    let mut x = 0u64;
+    while t0.elapsed() < Duration::from_millis(300) {
+        x = std::hint::black_box(x.wrapping_add(1));
+    }
+    (cyc() - c0) as f64 / t0.elapsed().as_secs_f64()
+}
+
+/// Gives the stdout reader threads a moment to collect the last lines.
+fn h_stdout_wait(_h: &Helpers) {
+    sleep_s(0.2);
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_cost() {
+    let _g = hw_lock();
+    let mut h = Helpers::new();
+    let pid = h.spawn(None, "tone", 440.0, -30.0, 30.0, false);
+    sleep_s(0.5);
+    let policy = RoutingPolicy {
+        game_pid: Some(pid),
+        mic_enabled: true,
+        comms_enabled: false,
+        ..RoutingPolicy::default()
+    };
+    let (_clock, _col, engine) = start(policy, 25);
+    sleep_s(10.0);
+    let t1 = engine.thread_times();
+    let a1 = AUDIO_ALLOCS.load(Ordering::Relaxed);
+    let w1 = Instant::now();
+    sleep_s(10.0);
+    let t2 = engine.thread_times();
+    let a2 = AUDIO_ALLOCS.load(Ordering::Relaxed);
+    let wall = w1.elapsed().as_secs_f64() * 1e7;
+    print_stats(&engine);
+    engine.stop();
+    let hz = cycles_per_second();
+    let audio_q = (t2.audio - t1.audio) as f64 / wall * 100.0;
+    let sup_q = (t2.supervisor - t1.supervisor) as f64 / wall * 100.0;
+    let audio = (t2.audio_cycles - t1.audio_cycles) as f64 / hz / (wall / 1e7) * 100.0;
+    let sup = (t2.supervisor_cycles - t1.supervisor_cycles) as f64 / hz / (wall / 1e7) * 100.0;
+    println!(
+        "last 10 s, from cycle counts ({:.2} GHz): audio thread {audio:.3} % of one core, \
+         supervisor {sup:.3} %; from GetThreadTimes (15.6 ms quanta): audio {audio_q:.3} %, \
+         supervisor {sup_q:.3} %; allocations on the audio thread: {} in the last 10 s ({a2} \
+         since the start of the test binary)",
+        hz / 1e9,
+        a2 - a1
+    );
+    assert_eq!(
+        a2 - a1,
+        0,
+        "allocations on the audio thread in steady state"
+    );
+    assert!(audio < 2.0, "audio thread {audio} %");
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_lifecycle() {
+    let _g = hw_lock();
+    // 1. Start and stop five times.
+    for i in 0..5 {
+        let col = Collector::new(5);
+        let engine = AudioEngine::start(
+            Arc::new(QpcClock::new()),
+            RoutingPolicy {
+                mic_enabled: true,
+                ..RoutingPolicy::default()
+            },
+            Box::new(col.clone()),
+        )
+        .unwrap();
+        let got = wait_until(Duration::from_secs(3), || {
+            col.lock().pts.iter().all(|p| !p.is_empty())
+        });
+        let t1 = Instant::now();
+        engine.stop();
+        println!(
+            "cycle {i}: first blocks after {:?}, stop took {:?}",
+            got,
+            t1.elapsed()
+        );
+        assert!(got.is_some());
+        check_aligned(&col.lock());
+    }
+
+    // 2. Kill a helper while its feed is open. The helper runs as a copy of this binary with
+    // its own exe name, so it is a comms root and the only process on the Comms track.
+    let exe = std::env::current_exe().unwrap();
+    let copy = exe.with_file_name("yoink-tone-helper.exe");
+    std::fs::copy(&exe, &copy).expect("copy helper exe");
+    let mut h = Helpers::new();
+    let pid = h.spawn(Some(&copy), "tone", 800.0, -30.0, 30.0, false);
+    sleep_s(0.5);
+    let policy = RoutingPolicy {
+        comms_apps: vec!["yoink-tone-helper.exe".into()],
+        game_enabled: false,
+        mic_enabled: false,
+        ..RoutingPolicy::default()
+    };
+    let (clock, col, engine) = start(policy, 30);
+    let open = wait_until(Duration::from_secs(5), || engine.stats()[1].feeds == 1);
+    assert!(open.is_some(), "comms feed never opened");
+    sleep_s(2.0);
+    let before = tone_db(&last(&col, TrackId::Comms, 1.0), 800.0);
+    let killed_at = clock.now();
+    h.kill(pid);
+    let gone = wait_until(Duration::from_secs(8), || engine.stats()[1].feeds == 0);
+    sleep_s(0.5);
+    let after = {
+        let c = col.lock();
+        let end = c.end(TrackId::Comms);
+        peak_db(c.window(TrackId::Comms, killed_at + HNS_PER_SEC / 2, end))
+    };
+    let st = engine.stats();
+    println!(
+        "helper killed: tone before {before:.1} dBFS; feed gone after {gone:?}; Comms peak \
+         after the kill {after:.1} dBFS; description '{}'",
+        st[1].description
+    );
+    let blocks_before = col.lock().pts[1].len();
+    sleep_s(0.5);
+    assert!(col.lock().pts[1].len() > blocks_before, "engine stopped");
+    engine.stop();
+    drop(h);
+    let _ = std::fs::remove_file(&copy);
+    assert!((before + 30.0).abs() <= 2.0, "{before}");
+    assert!(gone.is_some(), "feed still open");
+    assert_eq!(after, -120.0, "Comms not silent after the kill");
+
+    // 3. A helper started after the engine, in "all other" mode, is picked up.
+    let policy = RoutingPolicy {
+        game_all_other: true,
+        comms_enabled: false,
+        mic_enabled: false,
+        ..RoutingPolicy::default()
+    };
+    let (clock, col, engine) = start(policy, 30);
+    sleep_s(2.5);
+    let mut h = Helpers::new();
+    // A grandchild, so that the feed this process gets on itself (see hw_level_all_other) does
+    // not reach it and the new-session path is what is measured.
+    h.spawn(None, "silent,tone", 880.0, -30.0, 15.0, true);
+    let found = wait_until(Duration::from_secs(8), || {
+        let c = col.lock();
+        let end = c.end(TrackId::Game);
+        let x = c.window(TrackId::Game, end - sample_pts(4096), end);
+        tone_db(x, 880.0) > -36.0
+    });
+    sleep_s(0.3);
+    let started = h.values("PLAYING ");
+    let first_sound = started.first().map(|&b| clock.boot_hns_to_hns(b));
+    // Find when the tone first appears in the track, block by block.
+    let c = col.lock();
+    let t = TrackId::Game.index();
+    let appear = c.pts[t].iter().enumerate().find_map(|(j, &p)| {
+        let x = &c.pcm[t][2048 * j..2048 * (j + 1)];
+        (tone_db(x, 880.0) > -40.0).then_some(p)
+    });
+    let latency = match (first_sound, appear) {
+        (Some(s), Some(a)) => Some((a - s) as f64 / 1e7),
+        _ => None,
+    };
+    println!(
+        "new app picked up: detected {found:?} after spawn; tone in the track {latency:?} s after \
+         its first sound"
+    );
+    drop(c);
+    print_stats(&engine);
+    engine.stop();
+    drop(h);
+    assert!(found.is_some(), "new helper never recorded");
+    assert!(latency.is_some_and(|l| l <= 4.0), "{latency:?}");
+}
