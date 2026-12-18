@@ -3,11 +3,13 @@
 
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { devMedia } from './scripts/dev-media-plugin.mjs';
 
 // Tauri expects a fixed port and its own console output. Loopback only: never listen on a
 // network address (no firewall prompt, nothing exposed).
 export default defineConfig({
-  plugins: [svelte()],
+  // devMedia serves .dev-media/ at /dev-media/ for the mock editor; dev server only.
+  plugins: [svelte(), devMedia(new URL('.dev-media/', import.meta.url))],
   clearScreen: false,
   server: {
     host: '127.0.0.1',

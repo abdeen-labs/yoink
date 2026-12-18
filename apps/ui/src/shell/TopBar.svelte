@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- The 44 px top bar: view tabs on the left, the recorder status on the right (ui-spec 4). -->
+<!-- The 44 px top bar: view tabs on the left (the editor header in the editor), the recorder
+     status on the right (ui-spec 4). -->
 <script lang="ts">
   import { nav } from '../lib/stores/nav.svelte';
+  import EditorHeader from '../views/editor/EditorHeader.svelte';
   import RecorderStatus from './RecorderStatus.svelte';
 
   const TABS = [
@@ -15,19 +17,23 @@
 </script>
 
 <header class="topbar">
-  <nav class="tabs" aria-label="Views">
-    {#each TABS as tab (tab.view)}
-      <button
-        type="button"
-        class="tab label"
-        aria-current={current === tab.view ? 'page' : undefined}
-        aria-keyshortcuts={tab.shortcut}
-        onclick={() => nav.go(tab.view)}
-      >
-        {tab.label}
-      </button>
-    {/each}
-  </nav>
+  {#if nav.view === 'editor'}
+    <EditorHeader />
+  {:else}
+    <nav class="tabs" aria-label="Views">
+      {#each TABS as tab (tab.view)}
+        <button
+          type="button"
+          class="tab label"
+          aria-current={current === tab.view ? 'page' : undefined}
+          aria-keyshortcuts={tab.shortcut}
+          onclick={() => nav.go(tab.view)}
+        >
+          {tab.label}
+        </button>
+      {/each}
+    </nav>
+  {/if}
   <div class="status">
     <RecorderStatus />
   </div>

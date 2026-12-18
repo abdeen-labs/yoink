@@ -197,10 +197,12 @@
   }
 
   function onwheel(e: WheelEvent) {
-    if (disabled || wheelStep === undefined || e.deltaY === 0) return;
+    // With Shift held, Chromium reports a vertical wheel as horizontal (deltaX).
+    const delta = e.deltaY !== 0 ? e.deltaY : e.shiftKey ? e.deltaX : 0;
+    if (disabled || wheelStep === undefined || delta === 0) return;
     e.preventDefault();
     const s = e.shiftKey ? (fineStep ?? wheelStep / 10) : wheelStep;
-    update(roundTo(value + (e.deltaY < 0 ? s : -s), s), true);
+    update(roundTo(value + (delta < 0 ? s : -s), s), true);
   }
 
   function ondblclick() {

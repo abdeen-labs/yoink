@@ -8,6 +8,7 @@
 
 mod commands;
 mod daemon;
+mod editor;
 mod launch;
 mod library;
 mod logger;
@@ -117,12 +118,20 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             library::commands::clip_copy_to_clipboard,
             library::commands::library_open_folder,
             library::commands::ffmpeg_status,
+            // The clip editor (editor/commands.rs).
+            editor::commands::clip_open,
+            editor::commands::clip_audio,
+            editor::commands::clip_peaks,
+            editor::commands::edit_save,
+            editor::commands::ui_log,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
 
             // The library: its state and the asset protocol scope.
             library::setup(app, paths.clone());
+            // The editor (shares the library's FFmpeg detection and permits).
+            editor::setup(app);
 
             // Daemon connection.
             let session = yoink_win::util::current_session_id();

@@ -26,6 +26,8 @@
     /** Called with every committed value (typing then Enter or blur, or a step). */
     onchange?: (value: number) => void;
     el?: HTMLInputElement | undefined;
+    /** Editor lane rows: 20 px high (--lane-row-h), num-s digits, no side padding. */
+    compact?: boolean;
     /** Gallery only: forced visual state. */
     'data-state'?: string | undefined;
   }
@@ -46,6 +48,7 @@
     valueText,
     onchange,
     el = $bindable(),
+    compact = false,
     'data-state': dataState,
   }: Props = $props();
 
@@ -105,7 +108,7 @@
   }
 </script>
 
-<span class="field" class:disabled data-state={dataState}>
+<span class="field" class:disabled class:compact data-state={dataState}>
   <input
     bind:this={el}
     bind:value={text}
@@ -146,6 +149,17 @@
     background: var(--bg-1);
     color: var(--fg-0);
     transition: border-color var(--t-fast) var(--ease);
+  }
+
+  /* Narrow fields: the digits get the whole width (`-12.0 dB` fills a 56 px field). */
+  .compact {
+    height: var(--lane-row-h);
+    padding: 0 var(--hairline);
+  }
+
+  .compact input {
+    font-size: var(--fs-num-s);
+    line-height: var(--lh-num-s);
   }
 
   .field:focus-within,

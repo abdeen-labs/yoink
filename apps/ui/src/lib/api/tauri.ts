@@ -12,14 +12,17 @@ import type {
   BackendEvent,
   BackendEvents,
   ClipEntry,
+  ClipOpen,
   ConnectionInfo,
   DeleteResult,
+  EditState,
   FfmpegStatus,
   FilmstripInfo,
   LaunchArgs,
   LibraryListing,
   Method,
   ParamsOf,
+  PeaksDto,
   ResultOf,
   Topic,
 } from './types';
@@ -104,6 +107,14 @@ export function createTauriBackend(): Backend {
     libraryOpenFolder: () => command<void>('library_open_folder'),
     ffmpegStatus: () => command<FfmpegStatus>('ffmpeg_status'),
     fileUrl: (path) => convertFileSrc(path),
+
+    clipOpen: (path) => command<ClipOpen>('clip_open', { path }),
+    clipAudio: (path, track) => command<string | null>('clip_audio', { path, track }),
+    clipPeaks: (path, track) => command<PeaksDto>('clip_peaks', { path, track }),
+    editSave: (clipId, state) => command<EditState>('edit_save', { clipId, state }),
+    uiLog: (level, message) => {
+      invoke('ui_log', { level, message }).catch(() => {});
+    },
   };
 }
 

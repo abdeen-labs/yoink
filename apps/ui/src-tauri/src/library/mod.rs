@@ -9,11 +9,11 @@
 //! `export.ffmpeg_path`; the daemon owns the file. Every command runs its work off the UI thread.
 
 pub mod commands;
-mod guard;
-mod media;
-mod names;
+pub(crate) mod guard;
+pub(crate) mod media;
+pub(crate) mod names;
 mod ops;
-mod scan;
+pub(crate) mod scan;
 mod shell;
 
 #[cfg(test)]
@@ -100,11 +100,11 @@ pub fn read_settings(file: &Path) -> Settings {
 
 /// The library's state, managed by Tauri for the life of the window.
 pub struct Library {
-    paths: Paths,
-    scan: scan::ScanCache,
-    media: media::Media,
+    pub(crate) paths: Paths,
+    pub(crate) scan: scan::ScanCache,
+    pub(crate) media: media::Media,
     /// Directories already added to the asset protocol scope.
-    allowed: Mutex<Vec<PathBuf>>,
+    pub(crate) allowed: Mutex<Vec<PathBuf>>,
 }
 
 impl Library {
@@ -119,18 +119,18 @@ impl Library {
     }
 
     /// The settings as the daemon last wrote them.
-    fn settings(&self) -> Settings {
+    pub(crate) fn settings(&self) -> Settings {
         read_settings(&self.paths.settings_file())
     }
 
     /// The current clips directory.
-    fn clips_dir(&self) -> PathBuf {
+    pub(crate) fn clips_dir(&self) -> PathBuf {
         self.paths.clips_dir(&self.settings())
     }
 
     /// Adds `dir` (recursively) to the asset protocol scope once, so the page can show its
     /// images. The static scope in `tauri.conf.json` stays empty.
-    fn allow_asset_dir<R: tauri::Runtime>(&self, app: &tauri::AppHandle<R>, dir: &Path) {
+    pub(crate) fn allow_asset_dir<R: tauri::Runtime>(&self, app: &tauri::AppHandle<R>, dir: &Path) {
         let mut allowed = self.allowed.lock().unwrap_or_else(|e| e.into_inner());
         if allowed.iter().any(|d| d == dir) {
             return;

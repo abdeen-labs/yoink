@@ -4421,6 +4421,7 @@ dependencies = [
  "tokio",
  "windows 0.101.0",
  "yoink-export",
+ "yoink-media",
  "yoink-mp4",
  "yoink-proto",
  "yoink-win",

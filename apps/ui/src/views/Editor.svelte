@@ -1,0 +1,356 @@
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright 2026 Abdeen Industries -->
+<!-- The clip editor (ui-spec 6): notices, the video preview, the transport, the timeline and the
+     footer; its header lives in the top bar (EditorHeader). Owns the preview engine, whose frame
+     callback writes the playhead, time and meters straight to the DOM. -->
+<script lang="ts">
+  import { onDestroy, untrack } from 'svelte';
+  import { backend } from '../lib/api';
+  import { editor } from '../lib/stores/editor.svelte';
+  import { nav } from '../lib/stores/nav.svelte';
+  import NoticeBar from '../lib/ui/NoticeBar.svelte';
+  import EditorFooter from './editor/EditorFooter.svelte';
+  import { PreviewEngine, type EngineLevels } from './editor/preview-engine';
+  import Timeline from './editor/Timeline.svelte';
+  import Transport from './editor/Transport.svelte';
+
+  let video: HTMLVideoElement | undefined = $state();
+  let previewEl: HTMLDivElement | undefined = $state();
+  let transport: Transport | undefined = $state();
+  let timeline: Timeline | undefined = $state();
+  let engine: PreviewEngine | null = $state.raw(null);
+  /** Last time shown, kept across an engine rebuild (rename). */
+  let lastT = 0;
+
+  // Open the clip the navigation asks for.
+  $effect(() => {
+    const path = nav.clip;
+    if (path) untrack(() => void editor.load(path));
+  });
+
+  onDestroy(() => {
+    void editor.close();
+  });
+
+  const open = $derived(editor.open);
+  const videoUrl = $derived(open ? `${backend.fileUrl(open.clip.path)}?v=${open.clip.bytes}` : null);
+  const audioUrls = $derived.by(() => {
+    if (!open) return null;
+    const urls: (string | null)[] = [];
+    for (const a of editor.audio) {
+      if (a.state === 'loading') return null;
+      urls.push(a.state === 'ready' && a.value ? `${backend.fileUrl(a.value)}?v=${open.clip.bytes}` : null);
+    }
+    return urls;
+  });
+  const engineKey = $derived(videoUrl && audioUrls ? `${videoUrl}\n${audioUrls.join('\n')}` : null);
+
+  function log(event: string, which: 'video' | number, detail: string) {
+    const name = which === 'video' ? 'video' : `audio ${which}`;
+    backend.uiLog(event === 'error' ? 'error' : 'info', `editor media ${name}: ${event} (${detail})`);
+  }
+
+  function onFrame(t: number, levels: EngineLevels | null) {
+    lastT = t;
+    transport?.setTime(t);
+    timeline?.setPlayhead(t);
+    if (levels) {
+      timeline?.setLevels(levels.tracks);
+      transport?.setLevels(levels.left, levels.right);
+    }
+    // Follow the playhead when it leaves the view (zoomed in, playing).
+    if (editor.pps !== null && engine && !engine.paused) {
+      const start = editor.viewStart;
+      if (t < start || t > start + editor.visibleSeconds) editor.scrollTo(t);
+    }
+  }
+
+  // The engine: built when the video and every track's audio file are known.
+  $effect(() => {
+    const key = engineKey;
+    const v = video;
+    if (!key || !v) return;
+    const e = untrack(() => {
+      const o = editor.open;
+      if (!o || !audioUrls) return null;
+      const made = new PreviewEngine(
+        v,
+        { fps: o.fps, duration: o.duration_s, tracks: o.tracks.map((t, i) => ({ index: t.index, url: audioUrls[i] ?? null })) },
+        {
+          frame: onFrame,
+          playing: (p) => (editor.playing = p),
+          fallback: () => {
+            editor.fallback = true;
+            backend.uiLog('warn', 'editor: Web Audio produced silence; using the volume fallback');
+          },
+          limiter: (active) => transport?.setLimiter(active),
+          mediaError: (which, message) => {
+            editor.mediaError = which === 'video' ? message : `${o.tracks[which]?.name ?? `Track ${which + 1}`}: ${message}`;
+          },
+          media: log,
+        },
+      );
+      if (lastT > 0) made.seek(lastT);
+      return made;
+    });
+    if (!e) return;
+    engine = e;
+    if (import.meta.env.DEV) (window as unknown as { __yoinkEditor?: unknown }).__yoinkEditor = { engine: e, editor };
+    return () => {
+      e.destroy();
+      if (engine === e) engine = null;
+      transport?.setLimiter(false);
+      transport?.resetLevels();
+      timeline?.setLevels(null);
+    };
+  });
+
+  // Edits reach the engine: gains and audibility, the range and loop, peaks for the watchdog.
+  $effect(() => {
+    const e = engine;
+    const o = editor.open;
+    if (!e || !o) return;
+    const audible = editor.audible;
+    editor.model.lanes.forEach((l, i) => {
+      const t = o.tracks[i];
+      if (t) e.setTrack(t.index, { gainDb: l.gain_db, audible: audible[i] ?? false });
+    });
+  });
+
+  $effect(() => {
+    const e = engine;
+    if (!e) return;
+    const r = editor.range;
+    e.setRange(r.in_s, r.out_s, editor.loop);
+  });
+
+  $effect(() => {
+    const e = engine;
+    const o = editor.open;
+    if (!e || !o) return;
+    editor.peaks.forEach((p, i) => {
+      const t = o.tracks[i];
+      if (t && p.state === 'ready') e.setPeaks(t.index, p.value.values, p.value.per_second);
+    });
+  });
+
+  // Video log lines when no engine is listening yet (it reports what happens after it starts).
+  function onVideoMeta() {
+    if (!engine && video) log('loadedmetadata', 'video', `${video.videoWidth}x${video.videoHeight} ${video.duration.toFixed(3)} s`);
+  }
+  function onVideoError() {
+    if (engine || !video) return;
+    const msg = video.error?.message || `media error ${video.error?.code ?? '?'}`;
+    log('error', 'video', msg);
+    editor.mediaError = msg;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Actions
+
+  const playheadTime = () => (engine ? engine.frame / editor.fps : lastT);
+  const seek = (t: number) => engine?.seek(t);
+  const pause = () => engine?.pause();
+
+  function seekBy(seconds: number) {
+    if (!engine) return;
+    seek(Math.max(0, Math.min(editor.duration, engine.currentTime + seconds)));
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void previewEl?.requestFullscreen().catch(() => {});
+  }
+
+  function nudgeGain(delta: number) {
+    const lane = editor.model.lanes[editor.focusLane];
+    if (lane) editor.setGain(editor.focusLane, lane.gain_db + delta);
+  }
+
+  function isTextField(el: EventTarget | null): boolean {
+    if (!(el instanceof HTMLElement)) return false;
+    if (el.isContentEditable || el instanceof HTMLTextAreaElement) return true;
+    return el instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(el.type);
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.altKey || e.metaKey) return;
+    const key = e.key;
+    const lower = key.length === 1 ? key.toLowerCase() : key;
+    const ctrl = e.ctrlKey;
+
+    if (key === 'Escape') {
+      e.preventDefault();
+      if (document.fullscreenElement) return;
+      if (editor.exportOpen) editor.exportOpen = false;
+      else nav.go('clips');
+      return;
+    }
+    if (ctrl && lower === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) editor.redo();
+      else editor.undo();
+      return;
+    }
+    if (isTextField(e.target)) return;
+    if (ctrl) {
+      if (lower === 'e' && !e.shiftKey) {
+        e.preventDefault();
+        if (editor.open) editor.exportOpen = true;
+      } else if (lower === 'y') {
+        e.preventDefault();
+        editor.redo();
+      }
+      return;
+    }
+    // Space and Enter on a focused button press the button.
+    const onButton = e.target instanceof HTMLButtonElement;
+    if ((key === ' ' || key === 'Enter') && onButton) return;
+    if (!editor.open) return;
+
+    let handled = true;
+    switch (lower) {
+      case ' ':
+      case 'k':
+        engine?.toggle();
+        break;
+      case 'ArrowLeft':
+        if (e.shiftKey) seekBy(-1);
+        else engine?.step(-1);
+        break;
+      case 'ArrowRight':
+        if (e.shiftKey) seekBy(1);
+        else engine?.step(1);
+        break;
+      case 'j':
+        seekBy(-5);
+        break;
+      case 'l':
+        seekBy(5);
+        break;
+      case 'Home':
+        seek(editor.range.in_s);
+        break;
+      case 'End':
+        seek(editor.range.out_s);
+        break;
+      case 'i':
+        editor.setIn(playheadTime());
+        break;
+      case 'o':
+        editor.setOut(playheadTime());
+        break;
+      case 'x':
+        editor.clearTrim();
+        break;
+      case '1':
+      case '2':
+      case '3': {
+        const lane = Number(lower) - 1;
+        if (lane < editor.model.lanes.length) editor.focusLane = lane;
+        break;
+      }
+      case 'm':
+        editor.toggleMute(editor.focusLane);
+        break;
+      case 's':
+        editor.toggleSolo(editor.focusLane);
+        break;
+      case 'ArrowUp':
+        nudgeGain(e.shiftKey ? 0.1 : 1);
+        break;
+      case 'ArrowDown':
+        nudgeGain(e.shiftKey ? -0.1 : -1);
+        break;
+      case '\\':
+        editor.fitClip();
+        break;
+      case 'z':
+        editor.fitSelection();
+        break;
+      case 'f':
+        toggleFullscreen();
+        break;
+      default:
+        handled = false;
+    }
+    if (handled) e.preventDefault();
+  }
+
+  const devMediaMissing = $derived(editor.error?.code === 'dev_media_missing');
+</script>
+
+<svelte:window {onkeydown} />
+
+<section class="editor" aria-label="Editor">
+  {#if devMediaMissing}
+    <NoticeBar tone="err" message="The editor's test media is missing: run npm run dev:media in apps/ui, then reload." />
+  {:else if editor.error}
+    <NoticeBar tone="err" message="This clip could not be opened: {editor.error.message}" />
+  {:else if editor.mediaError}
+    <NoticeBar tone="err" message="This clip could not be played: {editor.mediaError}" />
+  {:else if editor.ffmpegMissing}
+    <NoticeBar
+      message="FFmpeg was not found, so audio preview and export are unavailable."
+      action="Locate…"
+      onaction={() => nav.go('settings', 'general')}
+    />
+  {:else if editor.fallback}
+    <NoticeBar message="Preview is using basic audio: gains above 0 dB are not audible in the preview but are exported." />
+  {/if}
+
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions:
+       Space and K do the same from the keyboard. -->
+  <div class="preview" bind:this={previewEl} onclick={() => engine?.toggle()}>
+    {#if videoUrl}
+      <video
+        bind:this={video}
+        src={videoUrl}
+        preload="auto"
+        muted
+        playsinline
+        disablepictureinpicture
+        onloadedmetadata={onVideoMeta}
+        onerror={onVideoError}
+      ></video>
+    {/if}
+  </div>
+
+  <Transport
+    bind:this={transport}
+    disabled={!engine}
+    toIn={() => seek(editor.range.in_s)}
+    toOut={() => seek(editor.range.out_s)}
+    step={(n) => engine?.step(n)}
+    toggle={() => engine?.toggle()}
+  />
+  <Timeline bind:this={timeline} {seek} playhead={playheadTime} {pause} />
+  <EditorFooter />
+</section>
+
+<style>
+  .editor {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .preview {
+    position: relative;
+    flex: 1;
+    min-height: var(--editor-preview-min);
+    background: var(--bg-0);
+    border-bottom: var(--hairline) solid var(--line-1);
+    overflow: hidden;
+  }
+
+  video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: var(--bg-0);
+  }
+</style>

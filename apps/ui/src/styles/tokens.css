@@ -146,6 +146,35 @@
   --t-filmstrip-delay: 300ms;
   --settings-index-w: 200px;
   --settings-content-max: 720px;
+  /* 6 Editor: layout heights and the lane header column (6.1, 6.2). */
+  --editor-preview-min: 240px;
+  --transport-h: 40px;
+  --editor-footer-h: 28px;
+  --ruler-h: 24px;
+  --lane-video-h: 48px;
+  --lane-audio-h: 56px;
+  --lane-header-w: 216px;
+  /* 6.1 Transport: play button, master meter (two 96 x 3 bars, 2 apart), limiter dot. */
+  --play-button: 32px;
+  --mix-meter-w: 96px;
+  --mix-meter-h: 3px;
+  --mix-meter-gap: 2px;
+  --limiter-dot: 6px;
+  /* 6.2 Audio lane header: rows, M/S toggles, gain slider, dB field, focused-lane bar. */
+  --lane-row-h: 20px;
+  --lane-toggle: 22px;
+  --lane-slider-w: 124px;
+  --lane-db-w: 56px;
+  --lane-focus-bar: 2px;
+  /* 6.2 Playhead cap, trim tabs and their pointer hit area, zoom scroll bar. */
+  --playhead-cap-w: 9px;
+  --playhead-cap-h: 6px;
+  --trim-tab-w: 10px;
+  --trim-tab-h: 16px;
+  --trim-hit: 16px;
+  --timeline-scrollbar-h: 6px;
+  /* 6.2 Waveform bars in the track colour at this opacity. Read by scripts. */
+  --waveform-opacity: 0.85;
 }
 
 /* 1.7: prefers-reduced-motion removes transitions. */

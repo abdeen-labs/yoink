@@ -42,7 +42,9 @@ export type LibraryErrorCode =
   | 'invalid_request'
   | 'timed_out'
   | 'stalled'
-  | 'cancelled';
+  | 'cancelled'
+  // Mock backend only: the editor's synthetic media has not been generated.
+  | 'dev_media_missing';
 
 export type ErrorCode = DaemonErrorCode | ClientErrorCode | LibraryErrorCode;
 
@@ -414,6 +416,69 @@ export interface FfmpegStatus {
   source: string | null;
   encoders: string[];
   error: string | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Editor commands (apps/ui/src-tauri/src/editor)
+
+/** Role of an audio track in the editor; `other` for tracks beyond the three Yoink records. */
+export type EditorTrackRole = TrackRole | 'other';
+
+export interface EditorTrack {
+  /** Zero-based audio track index (`0:a:<index>`). */
+  index: number;
+  role: EditorTrackRole;
+  name: string;
+  channels: number;
+  sample_rate: number;
+  /** The track has no samples. */
+  empty: boolean;
+}
+
+/** `edits\<clip_id>.json` (yoink_proto::Trim). */
+export interface Trim {
+  in_s: number;
+  out_s: number;
+}
+
+/** yoink_proto::TrackEdit. A gain at or below -60 dB is silence. */
+export interface TrackEdit {
+  role: TrackRole;
+  gain_db: number;
+  muted: boolean;
+  solo: boolean;
+}
+
+/** yoink_proto::EditState. */
+export interface EditState {
+  version: number;
+  clip_id: string;
+  trim: Trim | null;
+  /** Game, Comms, Mic in that order. */
+  tracks: TrackEdit[];
+}
+
+/** `clip_open(path)`. */
+export interface ClipOpen {
+  clip: ClipEntry;
+  /** The file is a clip of the library (rename is offered only then). */
+  in_library: boolean;
+  duration_s: number;
+  fps: number;
+  width: number;
+  height: number;
+  /** `H.264`. */
+  video_codec: string;
+  tracks: EditorTrack[];
+  edit: EditState;
+  /** FFmpeg can be used (preview audio, peaks, filmstrip, export). */
+  ffmpeg: boolean;
+}
+
+/** `clip_peaks(path, track)`: 0..32767 per bucket, bucket 0 at time 0. */
+export interface PeaksDto {
+  per_second: number;
+  values: number[];
 }
 
 /** Events a Backend delivers, by name. Daemon events use the daemon's event names. */

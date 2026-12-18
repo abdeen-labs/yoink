@@ -5,10 +5,13 @@
 // `?mock=buffering|game|paused|waiting|starting|error|nodaemon` selects the recorder situation (with
 // an empty library); `?mock=library|library-1000|library-empty|library-missing|library-unreadable|
 // library-noffmpeg` selects a library situation (with a buffering recorder). See mock-library.ts.
+// `?mock=editor|editor-noffmpeg|editor-silent|editor-long|editor-edited|editor-missing` opens the
+// editor on real test media (npm run dev:media). See mock-editor.ts.
 // The stats (1 Hz) and meters (10 Hz) streams run only while something subscribes to them,
 // like the real daemon.
 
 import { BackendError, TopicSet, type Backend, type Unsubscribe } from './backend';
+import { createMockEditor, editorScenarios, type EditorScenario } from './mock-editor';
 import { createMockLibrary, libraryScenarios, mockClipPath, mockFileUrl, type LibraryScenario } from './mock-library';
 import type {
   AppInfo,
@@ -199,7 +202,13 @@ function pickLibraryScenario(search: string): LibraryScenario | null {
   return (libraryScenarios as readonly string[]).includes(v ?? '') ? (v as LibraryScenario) : null;
 }
 
-function pickLaunch(search: string): LaunchArgs {
+function pickEditorScenario(search: string): EditorScenario | null {
+  const v = new URLSearchParams(search).get('mock');
+  return (editorScenarios as readonly string[]).includes(v ?? '') ? (v as EditorScenario) : null;
+}
+
+function pickLaunch(search: string, editorClip: string | null): LaunchArgs {
+  if (editorClip) return { view: 'editor', clip: editorClip };
   const q = new URLSearchParams(search);
   const view = q.get('view');
   const views: readonly LaunchView[] = ['clips', 'settings', 'editor'];
@@ -237,6 +246,8 @@ class LevelWalk {
 export function createMockBackend(search: string): Backend {
   const scenario = pickScenario(search);
   const library = createMockLibrary(pickLibraryScenario(search));
+  const editorScenario = pickEditorScenario(search);
+  const editor = createMockEditor(editorScenario, library);
   let status = statusFixture(scenario);
   let connection: ConnectionInfo = status
     ? { connected: true, daemon_version: '0.1.0', profile: 'mock' }
@@ -474,18 +485,30 @@ export function createMockBackend(search: string): Backend {
     },
 
     async launchArgs(): Promise<LaunchArgs> {
-      return pickLaunch(search);
+      return pickLaunch(search, editorScenario ? editor.launchPath() : null);
     },
 
     libraryList: () => library.list(),
     libraryThumbnail: (path) => library.thumbnail(path),
-    libraryFilmstrip: (path) => library.filmstrip(path),
-    clipRename: (path, newName) => library.rename(path, newName),
+    libraryFilmstrip: (path) => (editor.owns(path) ? editor.filmstrip(path) : library.filmstrip(path)),
+    async clipRename(path, newName) {
+      const entry = await library.rename(path, newName);
+      editor.renamed(path, entry.path);
+      return entry;
+    },
     clipDelete: (paths) => library.remove(paths),
     clipReveal: (path) => library.reveal(path),
     clipCopyToClipboard: (paths) => library.copy(paths),
     libraryOpenFolder: () => library.openFolder(),
     ffmpegStatus: () => library.ffmpegStatus(),
-    fileUrl: (path) => mockFileUrl(path),
+    fileUrl: (path) => editor.url(path) ?? mockFileUrl(path),
+
+    clipOpen: (path) => editor.clipOpen(path),
+    clipAudio: (path, track) => editor.clipAudio(path, track),
+    clipPeaks: (path, track) => editor.clipPeaks(path, track),
+    editSave: (clipId, state) => editor.editSave(clipId, state),
+    uiLog: (level, message) => {
+      console[level](`[ui_log] ${message}`);
+    },
   };
 }

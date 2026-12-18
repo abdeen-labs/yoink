@@ -13,12 +13,14 @@
     icon?: IconName | undefined;
     type?: 'text' | 'search';
     el?: HTMLInputElement | undefined;
+    /** A 20 px field (--lane-row-h) that replaces a line of text, such as the editor title. */
+    compact?: boolean;
   }
 
-  let { value = $bindable(''), label, icon, type = 'text', el = $bindable(), ...rest }: Props = $props();
+  let { value = $bindable(''), label, icon, type = 'text', el = $bindable(), compact = false, ...rest }: Props = $props();
 </script>
 
-<span class="field" class:with-icon={icon !== undefined}>
+<span class="field" class:with-icon={icon !== undefined} class:compact>
   {#if icon}<span class="lead" aria-hidden="true"><Icon name={icon} /></span>{/if}
   <input bind:this={el} bind:value class="body" {type} aria-label={label} spellcheck="false" autocomplete="off" {...rest} />
 </span>
@@ -43,6 +45,10 @@
     background: var(--bg-1);
     color: var(--fg-0);
     transition: border-color var(--t-fast) var(--ease);
+  }
+
+  .compact input {
+    height: var(--lane-row-h);
   }
 
   .with-icon input {

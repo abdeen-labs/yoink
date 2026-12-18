@@ -9,8 +9,10 @@ import type {
   BackendEvent,
   BackendEvents,
   ClipEntry,
+  ClipOpen,
   ConnectionInfo,
   DeleteResult,
+  EditState,
   ErrorCode,
   FfmpegStatus,
   FilmstripInfo,
@@ -19,6 +21,7 @@ import type {
   LibraryListing,
   Method,
   ParamsOf,
+  PeaksDto,
   ResultOf,
   Topic,
 } from './types';
@@ -65,6 +68,18 @@ export interface Backend {
   ffmpegStatus(): Promise<FfmpegStatus>;
   /** URL the page can load a local file from (the asset protocol). */
   fileUrl(path: string): string;
+
+  // The editor. Each rejects with a BackendError.
+  /** Opens a clip anywhere on disk: entry, tracks, saved edit state. Runs no FFmpeg. */
+  clipOpen(path: string): Promise<ClipOpen>;
+  /** Path of the cached `.m4a` of one audio track, made if missing; null for an empty track. */
+  clipAudio(path: string, track: number): Promise<string | null>;
+  /** Waveform peaks of one audio track, made if missing. */
+  clipPeaks(path: string, track: number): Promise<PeaksDto>;
+  /** Stores a clip's edit state (the untouched state deletes it); returns what was stored. */
+  editSave(clipId: string, state: EditState): Promise<EditState>;
+  /** A line for the UI log (debug builds, or with YOINK_UI_LOG set). Never rejects. */
+  uiLog(level: 'info' | 'warn' | 'error', message: string): void;
 }
 
 /** A failed daemon request: the daemon's code and message, or a client code. */

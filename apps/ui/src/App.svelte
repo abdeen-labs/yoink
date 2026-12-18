@@ -10,6 +10,7 @@
   import Tooltip from './lib/ui/Tooltip.svelte';
   import TopBar from './shell/TopBar.svelte';
   import Clips from './views/Clips.svelte';
+  import Editor from './views/Editor.svelte';
   import Settings from './views/Settings.svelte';
 
   // Development builds only: the component gallery at #gallery. The import disappears from
@@ -64,12 +65,7 @@
       {#if nav.view === 'settings'}
         <Settings />
       {:else if nav.view === 'editor'}
-        <!-- The editor arrives with its own task; until then a frame that leads back. -->
-        <section class="editor-pending" aria-label="Editor">
-          <div><Button variant="ghost" icon="chevron-left" onclick={() => nav.go('clips')}>Clips</Button></div>
-          <p class="body pending">The editor is not built yet.</p>
-          <p class="small path selectable">{nav.clip}</p>
-        </section>
+        <Editor />
       {:else}
         <Clips />
       {/if}
@@ -89,17 +85,5 @@
   .view {
     flex: 1;
     min-height: 0;
-  }
-
-  .editor-pending {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-8);
-    padding: var(--s-8) var(--s-16);
-  }
-
-  .pending,
-  .path {
-    color: var(--fg-1);
   }
 </style>

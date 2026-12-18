@@ -52,7 +52,7 @@ pub struct FfmpegStatus {
 type Shared<T> = Arc<OnceCell<Result<T, IpcErrorDto>>>;
 
 /// Jobs in flight by output path; each runs once and every waiter gets its result.
-struct InFlight<K, T> {
+pub(crate) struct InFlight<K, T> {
     jobs: Mutex<HashMap<K, Shared<T>>>,
 }
 
@@ -67,7 +67,7 @@ impl<K, T> Default for InFlight<K, T> {
 impl<K: Eq + Hash + Clone, T: Clone> InFlight<K, T> {
     /// Runs `make` for `key` unless a job for `key` is already running, in which case its result
     /// is awaited instead.
-    async fn run<F, Fut>(&self, key: K, make: F) -> Result<T, IpcErrorDto>
+    pub(crate) async fn run<F, Fut>(&self, key: K, make: F) -> Result<T, IpcErrorDto>
     where
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<T, IpcErrorDto>>,
@@ -88,7 +88,7 @@ impl<K: Eq + Hash + Clone, T: Clone> InFlight<K, T> {
 /// FFmpeg state of the library.
 #[derive(Default)]
 pub struct Media {
-    permits: FfmpegPermits,
+    pub(crate) permits: FfmpegPermits,
     ffmpeg: OnceCell<Result<FfmpegCaps, IpcErrorDto>>,
     thumbs: InFlight<PathBuf, PathBuf>,
     strips: InFlight<PathBuf, FilmstripInfo>,
@@ -96,7 +96,7 @@ pub struct Media {
     runs: AtomicU64,
 }
 
-struct FfmpegPermits(Semaphore);
+pub(crate) struct FfmpegPermits(pub(crate) Semaphore);
 
 impl Default for FfmpegPermits {
     fn default() -> Self {
@@ -104,19 +104,19 @@ impl Default for FfmpegPermits {
     }
 }
 
-fn export_error(e: &ExportError) -> IpcErrorDto {
+pub(crate) fn export_error(e: &ExportError) -> IpcErrorDto {
     err(e.code(), e.to_string())
 }
 
-fn join_error(e: tokio::task::JoinError) -> IpcErrorDto {
+pub(crate) fn join_error(e: tokio::task::JoinError) -> IpcErrorDto {
     err(code::INTERNAL, format!("a worker thread failed: {e}"))
 }
 
 /// What a cache request needs to know about its clip.
-struct Source {
-    path: PathBuf,
-    stem: String,
-    info: Option<yoink_mp4::ClipInfo>,
+pub(crate) struct Source {
+    pub(crate) path: PathBuf,
+    pub(crate) stem: String,
+    pub(crate) info: Option<yoink_mp4::ClipInfo>,
 }
 
 impl Media {
@@ -129,7 +129,7 @@ impl Media {
 
 impl Library {
     /// The detected FFmpeg (detected on first use, then cached for the life of the window).
-    async fn ffmpeg(&self) -> Result<FfmpegCaps, IpcErrorDto> {
+    pub(crate) async fn ffmpeg(&self) -> Result<FfmpegCaps, IpcErrorDto> {
         self.media
             .ffmpeg
             .get_or_init(|| async {
@@ -200,7 +200,7 @@ impl Library {
 
     /// Identifies a clip for its cache names: the clip id (from the scan cache when the file is
     /// unchanged, else read from the file), size and time. Blocking.
-    fn source(&self, path: &Path, need_info: bool) -> Result<Source, IpcErrorDto> {
+    pub(crate) fn source(&self, path: &Path, need_info: bool) -> Result<Source, IpcErrorDto> {
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())

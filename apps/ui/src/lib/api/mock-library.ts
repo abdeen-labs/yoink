@@ -278,6 +278,10 @@ export interface MockLibrary {
   ffmpegStatus(): Promise<FfmpegStatus>;
   /** Adds a clip the mock recorder just saved. */
   saved(clip: ClipSaved): void;
+  /** Adds a ready-made entry (the mock editor's clip). */
+  insert(clip: ClipEntry): void;
+  /** The current entry of a path, if listed. */
+  entry(path: string): ClipEntry | null;
 }
 
 export function createMockLibrary(scenario: LibraryScenario | null): MockLibrary {
@@ -487,6 +491,17 @@ export function createMockLibrary(scenario: LibraryScenario | null): MockLibrary
         thumb: null,
         strip: null,
       });
+    },
+
+    insert(clip) {
+      state = 'ok';
+      clips.unshift({ ...clip });
+      sortNewest(clips);
+    },
+
+    entry(path) {
+      const c = clips.find((x) => x.path === path);
+      return c ? { ...c } : null;
     },
   };
 }
