@@ -928,6 +928,18 @@ instead, when you have one. The recorder's test records the default output for a
 into a clip in its temporary data folder, which is deleted at the end. Only levels are printed;
 no system setting is changed.
 
+Recording an output records everything played on it, so these tests do not assume silence. They
+measure the other sound on the output (around the tone's frequency while the tone plays, and at
+its frequency before and after it) and widen the level tolerance by exactly the largest error
+sound of that level can cause; the other output passes isolation if it reads the required number
+of dB below the tone, or no more than 3 dB above its own sound. A check that cannot mean anything
+under the sound that is playing is tried up to three times, then prints a line starting with
+`SKIPPED` that names the check and the level, and does not fail. A wrong level, a missing tone or
+a real leak still fail. `hw_endpoint_default_level_other_sound` plays its own quiet sound with
+the tone (well below it, 2 seconds) to exercise this. For the full strength of these tests, pause
+what is playing while they run: then no check is skipped because of other sound (manual test
+M-102 in `docs/manual-tests.md`).
+
 ### Smoke test of the real window
 
 ```powershell
