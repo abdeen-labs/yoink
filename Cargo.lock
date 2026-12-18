@@ -4367,6 +4367,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "yoink-game"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "thiserror 2.0.21",
+ "windows 0.101.0",
+ "yoink-win",
+]
+
+[[package]]
 name = "yoink-media"
 version = "0.1.0"
 
@@ -4385,6 +4395,15 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "yoink-shell"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "thiserror 2.0.21",
+ "windows 0.101.0",
 ]
 
 [[package]]
