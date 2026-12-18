@@ -12,7 +12,8 @@
 //
 // Run A: the recorder runs before the window starts (every launch after the first): the
 // frameless window and its top bar (no native title bar, the window controls, the drag regions,
-// Maximise and Restore), status, typeface, settings, subscriptions, and a synthetic clip through
+// Maximise and Restore), status, typeface, settings (with the Game track recording an output
+// device for a few seconds, then put back), subscriptions, and a synthetic clip through
 // the library, the editor and an export; closed with WM_CLOSE. Run B: the window starts the
 // recorder itself (the first launch), comes back at the size and place run A left, and is closed
 // with the page's own Close button.
@@ -555,6 +556,102 @@ class Run {
     });
   }
 
+  /**
+   * Settings, Audio: the Game track records an output device (`An output`) and goes back to the
+   * detected game. The recorder listens to the default output for a few seconds; nothing is
+   * saved from it. The recorder's settings are compared before and after: the test leaves them
+   * as it found them.
+   */
+  async audioOutput() {
+    const settingsGet = async () => {
+      const s = await this.page.invoke('daemon_request', { method: 'settings.get', params: {} });
+      return s?.settings ?? s;
+    };
+    // The Game block's rows and status, read in the page.
+    const GAME = `(() => {
+      const sec = document.getElementById('settings-audio');
+      const group = sec?.querySelector('[aria-label="Game track source"]')?.closest('.group');
+      if (!group) return null;
+      const row = (label) => [...group.querySelectorAll('.row')].find((r) => r.querySelector('.name')?.innerText.trim() === label) ?? null;
+      const never = row('Never record');
+      const output = row('Output');
+      const select = output?.querySelector('select');
+      return {
+        status: group.querySelector('.track-status')?.innerText.trim() ?? '',
+        sources: [...group.querySelectorAll('[aria-label="Game track source"] [role="radio"]')].map((b) => ({ label: b.innerText.trim(), checked: b.getAttribute('aria-checked') === 'true', disabled: b.disabled })),
+        never: never ? [...never.querySelectorAll('[role="group"] button[aria-label^="Remove "]')].map((b) => b.getAttribute('aria-label').slice(7)) : null,
+        options: select ? [...select.options].map((o) => o.text) : null,
+        help: output?.querySelector('.below .help')?.innerText.trim() ?? null,
+      };
+    })()`;
+    const pick = (label) =>
+      this.page.js(`(() => { const b = [...document.querySelectorAll('#settings-audio [aria-label="Game track source"] [role="radio"]')].find((x) => x.innerText.trim() === ${JSON.stringify(label)}); if (!b || b.disabled) return false; b.click(); return true; })()`);
+
+    let before = null;
+    let shownBefore = null;
+    await this.step('Audio: Game Source has three options, Comms Source two', async () => {
+      before = await settingsGet();
+      if (!before?.audio?.game) throw new Error(`settings.get has no audio.game: ${JSON.stringify(before).slice(0, 200)}`);
+      shownBefore = await this.page.until(`(() => { const g = ${GAME}; return g && g.sources.length && g.sources.every((s) => !s.disabled) && g.never ? g : null; })()`, 10_000, 'the Game block is not ready', this.win);
+      const comms = await this.page.js(`[...document.querySelectorAll('#settings-audio [aria-label="Comms track source"] [role="radio"]')].map((b) => b.innerText.trim())`);
+      const game = shownBefore.sources.map((s) => s.label);
+      if (JSON.stringify(game) !== JSON.stringify(['Detected game', 'All apps except chat', 'An output'])) throw new Error(`Game sources ${JSON.stringify(game)}`);
+      if (JSON.stringify(comms) !== JSON.stringify(['Chosen apps', 'An output'])) throw new Error(`Comms sources ${JSON.stringify(comms)}`);
+      if (before.audio.game.source !== 'game_only') throw new Error(`the test profile starts with audio.game.source ${before.audio.game.source}, expected game_only`);
+      return { game, comms, neverRecord: shownBefore.never.length };
+    });
+    if (!before || !shownBefore) return;
+
+    let devices = null;
+    await this.step('choose An output for Game: the Output Select lists every output plus Default', async () => {
+      devices = await this.page.invoke('daemon_request', { method: 'audio.render_devices', params: {} });
+      if (!Array.isArray(devices)) throw new Error(`audio.render_devices answered ${JSON.stringify(devices).slice(0, 200)}`);
+      if (!(await pick('An output'))) throw new Error('no enabled "An output" segment');
+      const g = await this.page.until(`(() => { const g = ${GAME}; return g && g.options && g.options.length === ${devices.length + 1} ? g : null; })()`, 5_000, `no Output Select with ${devices.length + 1} entries`, this.win);
+      if (!g.options[0].startsWith('Default')) throw new Error(`the first entry is ${JSON.stringify(g.options[0])}`);
+      if (g.never !== null) throw new Error('the Never record list is still shown');
+      if (g.help !== 'Records everything that plays on this output.') throw new Error(`help line ${JSON.stringify(g.help)}`);
+      return { outputs: devices.length, first: g.options[0], neverRecordHidden: true };
+    });
+    await this.step('the recorder records the output: settings.get has audio.game.source "device"', async () => {
+      const end = Date.now() + 5_000;
+      let s;
+      while (Date.now() < end) {
+        s = await settingsGet();
+        if (s?.audio?.game?.source === 'device') return { source: 'device', device: s.audio.game.device };
+        await sleep(250);
+      }
+      throw new Error(`audio.game.source is ${s?.audio?.game?.source} after 5 s`);
+    });
+    await this.step('the Game status names the output (not empty, not Off)', async () => {
+      const g = await this.page.until(
+        `(() => { const g = ${GAME}; return g && g.status && g.status !== 'Off' && g.status !== ${JSON.stringify(shownBefore.status)} ? g : null; })()`,
+        10_000,
+        'the Game status did not change to a name',
+        this.win,
+      );
+      const def = devices?.find((d) => d.is_default);
+      return { status: g.status, before: shownBefore.status, defaultOutput: def?.name ?? null };
+    });
+    await this.step('back to Detected game: the Never record list is back unchanged', async () => {
+      if (!(await pick('Detected game'))) throw new Error('no enabled "Detected game" segment');
+      const g = await this.page.until(`(() => { const g = ${GAME}; return g && g.never ? g : null; })()`, 5_000, 'the Never record list did not come back', this.win);
+      if (JSON.stringify(g.never) !== JSON.stringify(shownBefore.never)) throw new Error(`the list was ${JSON.stringify(shownBefore.never)}, now ${JSON.stringify(g.never)}`);
+      if (g.options !== null) throw new Error('the Output Select is still shown');
+      return `${g.never.length} apps`;
+    });
+    await this.step("the recorder's settings are as the test found them", async () => {
+      const end = Date.now() + 5_000;
+      let s;
+      while (Date.now() < end) {
+        s = await settingsGet();
+        if (JSON.stringify(s) === JSON.stringify(before)) return { 'audio.game': s.audio.game.source, device: s.audio.game.device, exclude: s.audio.game.exclude.length };
+        await sleep(250);
+      }
+      throw new Error(`settings differ: before ${JSON.stringify(before.audio.game)}, now ${JSON.stringify(s?.audio?.game)}`);
+    });
+  }
+
   async subscriptions() {
     return this.step('change the subscriptions through daemon_subscribe', async () => {
       const sets = [['status', 'clips', 'stats'], ['status', 'clips', 'stats', 'meters'], [], ['status', 'clips'], ['status', 'clips', 'meters']];
@@ -733,6 +830,7 @@ async function runA() {
   await run.tab('Settings');
   await run.settingsScroll();
   await run.hotkeyMatches();
+  await run.audioOutput();
   await run.subscriptions();
   await run.tab('Clips');
 

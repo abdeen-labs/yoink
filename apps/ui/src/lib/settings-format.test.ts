@@ -3,7 +3,7 @@
 
 // Checked table of settings-format.ts, run by `npm run check` with Node's type stripping.
 
-import type { DisplayInfo, Stats } from './api/types';
+import type { DisplayInfo, RenderDevice, Stats } from './api/types';
 import {
   bitrateAt,
   bitratePosition,
@@ -13,11 +13,12 @@ import {
   displayLabel,
   encoderOptions,
   ffmpegLine,
-  micOptions,
+  deviceOptions,
   NO_VALUE,
   outputHeight,
   performanceRows,
   replayPreset,
+  sameOutput,
   sessionChoices,
   shortVersion,
   suggestedBitrateMbps,
@@ -91,9 +92,9 @@ eq(
   'encoder options',
 );
 
-// Microphones.
+// Microphones and outputs (one helper).
 eq(
-  micOptions(
+  deviceOptions(
     [
       { id: 'a', name: 'USB', is_default: true },
       { id: 'b', name: 'Headset', is_default: false },
@@ -104,6 +105,47 @@ eq(
   ['Default: USB', 'USB', 'Headset', 'Old mic (not connected)'],
   'mic options',
 );
+const outputs: RenderDevice[] = [
+  { id: 'sys', name: 'System (Elgato Virtual Audio)', is_default: true },
+  { id: 'voice', name: 'Voice Chat (Elgato Virtual Audio)', is_default: false },
+  { id: 'game', name: 'Game (Elgato Virtual Audio)', is_default: false },
+];
+eq(
+  deviceOptions(outputs, null),
+  [
+    { value: '', label: 'Default: System (Elgato Virtual Audio)' },
+    { value: 'sys', label: 'System (Elgato Virtual Audio)' },
+    { value: 'voice', label: 'Voice Chat (Elgato Virtual Audio)' },
+    { value: 'game', label: 'Game (Elgato Virtual Audio)' },
+  ],
+  'outputs: Default first, then the recorder order',
+);
+eq(deviceOptions(outputs, 'voice').length, 4, 'a connected choice is not listed twice');
+eq(
+  deviceOptions(outputs, 'gone', new Map([['gone', 'Speakers (USB DAC)']])).at(-1),
+  { value: 'gone', label: 'Speakers (USB DAC) (not connected)' },
+  'a stored output that is not connected, name known',
+);
+eq(deviceOptions(outputs, 'gone').at(-1), { value: 'gone', label: 'Unknown device (not connected)' }, 'name not known');
+eq(deviceOptions([], null), [{ value: '', label: 'Default' }], 'no list yet: Default alone');
+eq(deviceOptions([], 'x').map((o) => o.label), ['Default', 'Unknown device (not connected)'], 'no list yet, a stored output');
+
+// Game and Comms on the same output.
+const track = (source: string, device: string | null, enabled = true) => ({ enabled, source, device });
+eq(sameOutput(track('device', null), track('device', 'sys'), outputs), true, 'Default against the device that is the default');
+eq(sameOutput(track('device', 'sys'), track('device', null), outputs), true, 'the other way round');
+eq(sameOutput(track('device', null), track('device', null), outputs), true, 'both Default');
+eq(sameOutput(track('device', null), track('device', 'voice'), outputs), false, 'Default against another device');
+eq(sameOutput(track('device', 'game'), track('device', 'game'), outputs), true, 'two equal ids');
+eq(sameOutput(track('device', 'game'), track('device', 'voice'), outputs), false, 'two different ids');
+eq(sameOutput(track('device', 'gone'), track('device', 'gone'), outputs), true, 'the same unplugged output');
+eq(sameOutput(track('device', 'sys', false), track('device', 'sys'), outputs), false, 'Game off: no warning');
+eq(sameOutput(track('device', 'sys'), track('device', 'sys', false), outputs), false, 'Comms off: no warning');
+eq(sameOutput(track('game_only', 'sys'), track('device', 'sys'), outputs), false, 'Game on apps: no warning');
+eq(sameOutput(track('all_other', null), track('device', null), outputs), false, 'Game on all apps: no warning');
+eq(sameOutput(track('device', 'sys'), track('apps', 'sys'), outputs), false, 'Comms on apps: no warning');
+eq(sameOutput(track('device', null), track('device', null), []), true, 'no list yet: both Default');
+eq(sameOutput(track('device', null), track('device', 'sys'), []), false, 'no list yet: Default against a device is not known');
 
 // Exe names for Add app….
 eq(checkExeName('  CS2.EXE '), { ok: true, exe: 'cs2.exe' }, 'lower-cased');

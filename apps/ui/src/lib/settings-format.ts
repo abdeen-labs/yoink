@@ -2,7 +2,7 @@
 // Copyright 2026 Abdeen Industries
 
 // The settings page's choices and texts (ui-spec 8 and 8.1) as pure functions: replay-length
-// presets, the bitrate suggestion and slider steps, display, encoder and microphone options,
+// presets, the bitrate suggestion and slider steps, display, encoder, microphone and output options,
 // exe names for `Add app…`, the Performance table and the FFmpeg line. No runtime imports, so
 // `node src/lib/settings-format.test.ts` checks it as it is.
 
@@ -12,6 +12,7 @@ import type {
   EncoderChoice,
   EncoderInfo,
   FfmpegStatus,
+  RenderDevice,
   Resolution,
   Stats,
 } from './api/types';
@@ -174,15 +175,17 @@ export function approxMb(bytes: number): string {
 // ---------------------------------------------------------------------------------------------
 // Audio
 
-/** Value of the "follow the Windows default" microphone choice. */
+/** Value of the "follow the Windows default" choice of a microphone or an output. */
 export const DEFAULT_DEVICE = '';
 
 /**
- * `Default: <name>` first, then every device; a chosen device that is not connected is listed
- * as `<name> (not connected)` (with the name seen earlier in this window, if any).
+ * The options of a device Select, *Mic device* and *Output* alike (`audio.capture_devices` and
+ * `audio.render_devices` have one shape): `Default: <name>` first, then every device in the
+ * recorder's order; a chosen device that is not connected is listed as `<name> (not connected)`
+ * (with the name seen earlier in this window, else "Unknown device") and stays selectable.
  */
-export function micOptions(
-  devices: readonly CaptureDevice[],
+export function deviceOptions(
+  devices: readonly CaptureDevice[] | readonly RenderDevice[],
   chosen: string | null,
   knownNames: ReadonlyMap<string, string> = new Map(),
 ): { value: string; label: string }[] {
@@ -193,6 +196,32 @@ export function micOptions(
     out.push({ value: chosen, label: `${knownNames.get(chosen) ?? 'Unknown device'} (not connected)` });
   }
   return out;
+}
+
+/** The part of a track's settings that says which output it records, if any. */
+interface OutputChoice {
+  enabled: boolean;
+  source: string;
+  device: string | null;
+}
+
+/**
+ * Game and Comms both record the same output (ui-spec 8.1): both on, both on `An output`, and
+ * the same device once `Default` (null) is resolved to the device that is the default now. With
+ * the default not known (no list yet), two Defaults still count as the same; Default and a named
+ * device do not.
+ */
+export function sameOutput(
+  game: OutputChoice,
+  comms: OutputChoice,
+  outputs: readonly RenderDevice[],
+): boolean {
+  if (!game.enabled || !comms.enabled || game.source !== 'device' || comms.source !== 'device') return false;
+  const def = outputs.find((d) => d.is_default)?.id ?? null;
+  const g = game.device ?? def;
+  const c = comms.device ?? def;
+  if (g === null || c === null) return game.device === comms.device;
+  return g === c;
 }
 
 /** The exe name of a path or name, lower case: `C:\Games\CS2.exe` is `cs2.exe`. */

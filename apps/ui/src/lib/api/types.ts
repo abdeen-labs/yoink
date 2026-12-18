@@ -172,7 +172,10 @@ export type Resolution = 'native' | '2160p' | '1440p' | '1080p' | '720p';
 export type RateControl = 'vbr' | 'cbr';
 export type EncoderChoice = 'auto' | 'nvidia' | 'amd' | 'intel';
 export type EncoderPreset = 'performance' | 'balanced' | 'quality';
-export type GameAudioSource = 'game_only' | 'all_other';
+/** `device`: everything that plays on one output device (`GameAudioSettings.device`). */
+export type GameAudioSource = 'game_only' | 'all_other' | 'device';
+/** `apps`: the chosen apps; `device`: everything that plays on one output device. */
+export type CommsAudioSource = 'apps' | 'device';
 export type GpuPriority = 'low' | 'normal';
 
 export interface GeneralSettings {
@@ -214,12 +217,22 @@ export interface MicSettings {
 
 export interface CommsSettings {
   enabled: boolean;
+  source: CommsAudioSource;
+  /**
+   * With `source: 'device'`: the render endpoint id of `audio.render_devices`; null follows the
+   * Windows default output. Kept whatever the source is.
+   */
+  device: string | null;
+  /** Kept whatever the source is. */
   apps: string[];
 }
 
 export interface GameAudioSettings {
   enabled: boolean;
   source: GameAudioSource;
+  /** As `CommsSettings.device`. */
+  device: string | null;
+  /** Kept whatever the source is. */
   exclude: string[];
 }
 
@@ -280,6 +293,13 @@ export interface CaptureDevice {
   is_default: boolean;
 }
 
+/** One entry of `audio.render_devices`: an active output device (the default first). */
+export interface RenderDevice {
+  id: string;
+  name: string;
+  is_default: boolean;
+}
+
 export type SessionTrack = 'game' | 'comms' | 'none';
 
 export interface AudioSession {
@@ -326,6 +346,7 @@ export interface Methods {
   'clip.save': { params: { seconds?: number }; result: ClipSaved };
   'buffer.set_paused': { params: { paused: boolean }; result: RecorderStatus };
   'audio.capture_devices': { params: Empty; result: CaptureDevice[] };
+  'audio.render_devices': { params: Empty; result: RenderDevice[] };
   'audio.sessions': { params: Empty; result: AudioSession[] };
   'displays.list': { params: Empty; result: DisplayInfo[] };
   'encoders.list': { params: Empty; result: EncoderInfo[] };

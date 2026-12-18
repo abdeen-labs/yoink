@@ -9,7 +9,8 @@
 // editor on real test media (npm run dev:media). See mock-editor.ts. `?mock=editor-export` opens it
 // with the export panel open; `&export=normal|retry|fail|clipboard|collide` picks how the next
 // export ends. See mock-export.ts. `?mock=settings` opens the Settings view; `&settings=...` adds
-// switches (nodaemon, refuse, hotkey-taken, noffmpeg, long-path). See mock-settings.ts.
+// switches (nodaemon, refuse, hotkey-taken, noffmpeg, long-path, game-output, outputs, same-output,
+// output-gone). See mock-settings.ts.
 // The stats (1 Hz) and meters (10 Hz) streams run only while something subscribes to them,
 // like the real daemon.
 
@@ -394,6 +395,8 @@ export function createMockBackend(search: string): Backend {
       }
       case 'audio.capture_devices':
         return settingsMock.devices();
+      case 'audio.render_devices':
+        return settingsMock.renderDevices();
       case 'audio.sessions':
         return settingsMock.sessions();
       case 'displays.list':

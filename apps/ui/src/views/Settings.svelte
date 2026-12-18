@@ -27,7 +27,7 @@
   const SECTIONS: readonly { id: string; title: string; note?: string }[] = [
     { id: 'recording', title: 'Recording' },
     { id: 'video', title: 'Video', note: 'Changing video settings restarts the buffer.' },
-    { id: 'audio', title: 'Audio' },
+    { id: 'audio', title: 'Audio', note: 'Using Wave Link, Sonar or Voicemeeter? Set Game and Comms to its outputs.' },
     { id: 'hotkey', title: 'Hotkey' },
     { id: 'storage', title: 'Storage' },
     { id: 'performance', title: 'Performance' },

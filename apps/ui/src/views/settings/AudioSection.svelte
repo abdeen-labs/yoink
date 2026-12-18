@@ -3,14 +3,23 @@
 <!--
   Settings, Audio (ui-spec 8, 8.1): one block per track, then the audio bitrate. The meters run
   only while `live` (the section is on screen): the page subscribes to `meters` then and
-  releases it when the section leaves the screen or the view closes.
+  releases it when the section leaves the screen or the view closes. Game and Comms record
+  either apps or one output device (`An output`); a track's app list is only hidden while it
+  records an output, never cleared. The microphones and outputs are read when the section
+  mounts (and when the recorder comes back) and when their Select gets focus, never polled.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { backend } from '../../lib/api';
-  import type { CaptureDevice, GameAudioSource, Meters, TrackRole } from '../../lib/api/types';
+  import type {
+    CaptureDevice,
+    CommsAudioSource,
+    GameAudioSource,
+    Meters,
+    RenderDevice,
+    TrackRole,
+  } from '../../lib/api/types';
   import { dbValueText, formatDb } from '../../lib/format';
-  import { DEFAULT_DEVICE, micOptions } from '../../lib/settings-format';
+  import { DEFAULT_DEVICE, deviceOptions, sameOutput } from '../../lib/settings-format';
   import { recorder } from '../../lib/stores/recorder.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import AppList from '../../lib/ui/AppList.svelte';
@@ -69,12 +78,18 @@
     };
   });
 
-  const sourceOptions: { value: GameAudioSource; label: string }[] = [
+  const gameSources: { value: GameAudioSource; label: string }[] = [
     { value: 'game_only', label: 'Detected game' },
     { value: 'all_other', label: 'All apps except chat' },
+    { value: 'device', label: 'An output' },
+  ];
+  const commsSources: { value: CommsAudioSource; label: string }[] = [
+    { value: 'apps', label: 'Chosen apps' },
+    { value: 'device', label: 'An output' },
   ];
   const bitrateOptions = [96, 128, 160, 192].map((v) => ({ value: v, label: String(v) }));
 
+  // Names seen in this window, so a device unplugged later is still listed by its name.
   let devices: CaptureDevice[] = $state([]);
   const knownNames = new Map<string, string>();
   function refreshDevices() {
@@ -86,10 +101,51 @@
       () => {},
     );
   }
-  const deviceOptions = $derived(micOptions(devices, s.audio.mic.device, knownNames));
+  const micChoices = $derived(deviceOptions(devices, s.audio.mic.device, knownNames));
 
-  onMount(refreshDevices);
+  let outputs: RenderDevice[] = $state([]);
+  const knownOutputs = new Map<string, string>();
+  function refreshOutputs() {
+    backend.request('audio.render_devices').then(
+      (list) => {
+        for (const d of list) knownOutputs.set(d.id, d.name);
+        outputs = list;
+      },
+      () => {},
+    );
+  }
+  const gameOutputs = $derived(deviceOptions(outputs, s.audio.game.device, knownOutputs));
+  const commsOutputs = $derived(deviceOptions(outputs, s.audio.comms.device, knownOutputs));
+  const sameSound = $derived(sameOutput(s.audio.game, s.audio.comms, outputs));
+
+  // When the section mounts and whenever the recorder (re)connects.
+  $effect(() => {
+    if (!connected) return;
+    refreshDevices();
+    refreshOutputs();
+  });
 </script>
+
+{#snippet output(role: 'game' | 'comms', options: { value: string; label: string }[], warn: boolean)}
+  <Row label="Output" paths={[`audio.${role}.device`]} dim={!enabled(role)}>
+    {#snippet children(id)}
+      <Select
+        {options}
+        value={s.audio[role].device ?? DEFAULT_DEVICE}
+        aria-labelledby={id}
+        disabled={off}
+        onfocus={refreshOutputs}
+        onchange={(v) => settingsStore.change((x) => (x.audio[role].device = v === DEFAULT_DEVICE ? null : v))}
+      />
+    {/snippet}
+    {#snippet below()}
+      <span class="small help" class:dim={!enabled(role)}>Records everything that plays on this output.</span>
+      {#if warn}
+        <span class="small warn">Game and Comms record the same output, so both tracks hold the same sound.</span>
+      {/if}
+    {/snippet}
+  </Row>
+{/snippet}
 
 {#snippet header(role: TrackRole, name: string)}
   <div class="track-head">
@@ -111,7 +167,7 @@
   <Row label="Source" paths={['audio.game.source']} dim={!enabled('game')}>
     {#snippet children()}
       <Segmented
-        options={sourceOptions}
+        options={gameSources}
         value={s.audio.game.source}
         label="Game track source"
         disabled={off}
@@ -119,34 +175,53 @@
       />
     {/snippet}
   </Row>
-  <Row label="Never record" paths={['audio.game.exclude']} dim={!enabled('game')}>
-    {#snippet children(id)}
-      <AppList
-        apps={s.audio.game.exclude}
-        label="Never record"
-        aria-labelledby={id}
-        sessions={listSessions}
-        disabled={off}
-        onchange={(apps) => settingsStore.change((x) => (x.audio.game.exclude = apps))}
-      />
-    {/snippet}
-  </Row>
+  {#if s.audio.game.source === 'device'}
+    {@render output('game', gameOutputs, false)}
+  {:else}
+    <Row label="Never record" paths={['audio.game.exclude']} dim={!enabled('game')}>
+      {#snippet children(id)}
+        <AppList
+          apps={s.audio.game.exclude}
+          label="Never record"
+          aria-labelledby={id}
+          sessions={listSessions}
+          disabled={off}
+          onchange={(apps) => settingsStore.change((x) => (x.audio.game.exclude = apps))}
+        />
+      {/snippet}
+    </Row>
+  {/if}
 </div>
 
 <div class="group">
   {@render header('comms', 'Comms')}
-  <Row label="Apps" paths={['audio.comms.apps']} dim={!enabled('comms')}>
-    {#snippet children(id)}
-      <AppList
-        apps={s.audio.comms.apps}
-        label="Comms apps"
-        aria-labelledby={id}
-        sessions={listSessions}
+  <Row label="Source" paths={['audio.comms.source']} dim={!enabled('comms')}>
+    {#snippet children()}
+      <Segmented
+        options={commsSources}
+        value={s.audio.comms.source}
+        label="Comms track source"
         disabled={off}
-        onchange={(apps) => settingsStore.change((x) => (x.audio.comms.apps = apps))}
+        onchange={(v) => settingsStore.change((x) => (x.audio.comms.source = v))}
       />
     {/snippet}
   </Row>
+  {#if s.audio.comms.source === 'device'}
+    {@render output('comms', commsOutputs, sameSound)}
+  {:else}
+    <Row label="Apps" paths={['audio.comms.apps']} dim={!enabled('comms')}>
+      {#snippet children(id)}
+        <AppList
+          apps={s.audio.comms.apps}
+          label="Comms apps"
+          aria-labelledby={id}
+          sessions={listSessions}
+          disabled={off}
+          onchange={(apps) => settingsStore.change((x) => (x.audio.comms.apps = apps))}
+        />
+      {/snippet}
+    </Row>
+  {/if}
 </div>
 
 <div class="group">
@@ -154,7 +229,7 @@
   <Row label="Device" paths={['audio.mic.device']} dim={!enabled('mic')}>
     {#snippet children(id)}
       <Select
-        options={deviceOptions}
+        options={micChoices}
         value={s.audio.mic.device ?? DEFAULT_DEVICE}
         aria-labelledby={id}
         disabled={off}
@@ -273,5 +348,24 @@
 
   .unit {
     color: var(--fg-1);
+  }
+
+  /* The lines under an Output Select (8.1): the help, then the same-output warning, each a line
+     of its own. */
+  .help,
+  .warn {
+    flex-basis: 100%;
+  }
+
+  .help {
+    color: var(--fg-1);
+  }
+
+  .help.dim {
+    color: var(--fg-3);
+  }
+
+  .warn {
+    color: var(--warn);
   }
 </style>

@@ -27,6 +27,8 @@ export function defaultSettings(): Settings {
       mic: { enabled: true, device: null, gain_db: 0 },
       comms: {
         enabled: true,
+        source: 'apps',
+        device: null,
         apps: [
           'discord.exe',
           'discordptb.exe',
@@ -39,6 +41,7 @@ export function defaultSettings(): Settings {
       game: {
         enabled: true,
         source: 'game_only',
+        device: null,
         exclude: [
           'steelseriessonar.exe',
           'steelseriesgg.exe',

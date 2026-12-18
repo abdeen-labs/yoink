@@ -44,8 +44,8 @@ function base(): Settings {
     audio: {
       bitrate_kbps: 160,
       mic: { enabled: true, device: null, gain_db: 0 },
-      comms: { enabled: true, apps: ['discord.exe'] },
-      game: { enabled: true, source: 'game_only', exclude: [] },
+      comms: { enabled: true, source: 'apps', device: null, apps: ['discord.exe'] },
+      game: { enabled: true, source: 'game_only', device: null, exclude: [] },
     },
     games: { always: [], never: [] },
     performance: { gpu_priority: 'low' },
@@ -65,6 +65,13 @@ function base(): Settings {
   eq(changedPaths(a, b).sort(), ['games.always', 'general.save_sound', 'video.fps'], 'changed paths');
   eq(changedPaths(a, base()), [], 'no change');
   eq(getPath(b, 'video.fps'), 120, 'getPath');
+  // Choosing an output changes the source and the device only: the app lists stay as they are.
+  const out = base();
+  out.audio.game.source = 'device';
+  out.audio.comms.source = 'device';
+  out.audio.comms.device = '{0.0.0.00000000}.{voice}';
+  eq(changedPaths(base(), out).sort(), ['audio.comms.device', 'audio.comms.source', 'audio.game.source'], 'device mode: only source and device change');
+  eq([out.audio.comms.apps, out.audio.game.exclude], [['discord.exe'], []], 'device mode: lists kept');
   setPath(a, 'audio.mic.gain_db', 3.5);
   eq(a.audio.mic.gain_db, 3.5, 'setPath');
 
@@ -72,7 +79,7 @@ function base(): Settings {
   for (const p of ['replay.seconds', 'video.fps', 'video.bitrate_kbps', 'video.encoder', 'video.hdr_tonemap', 'capture.display', 'audio.bitrate_kbps']) {
     eq(restartsBuffer(p), true, `restarts: ${p}`);
   }
-  for (const p of ['replay.hotkey', 'replay.hotkey_mode', 'capture.when', 'capture.cursor', 'audio.mic.gain_db', 'audio.comms.apps', 'games.never', 'performance.gpu_priority', 'general.clips_dir', 'export.dir', 'videos']) {
+  for (const p of ['replay.hotkey', 'replay.hotkey_mode', 'capture.when', 'capture.cursor', 'audio.mic.gain_db', 'audio.comms.apps', 'audio.comms.source', 'audio.comms.device', 'audio.game.source', 'audio.game.device', 'audio.game.exclude', 'games.never', 'performance.gpu_priority', 'general.clips_dir', 'export.dir', 'videos']) {
     eq(restartsBuffer(p), false, `live: ${p}`);
   }
   eq(delayFor(['capture.cursor']), APPLY_DELAY_MS, '150 ms for a live change');

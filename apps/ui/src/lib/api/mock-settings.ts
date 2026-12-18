@@ -2,7 +2,7 @@
 // Copyright 2026 Abdeen Industries
 
 // The settings half of the mock backend: `settings.set` with the recorder's restart rules, the
-// listings (two displays, encoders, three audio sessions, microphones), the hotkey check, the
+// listings (two displays, encoders, three audio sessions, microphones, outputs), the hotkey check, the
 // dialogs, FFmpeg detection and the settings page's own commands. Part of the mock chunk.
 //
 // `?mock=settings` opens the Settings view with the recorder running. Switches, comma-separated:
@@ -12,6 +12,13 @@
 //   hotkey-taken  a new hotkey cannot be registered (also `window.__yoinkMock.hotkeyTaken`)
 //   noffmpeg      FFmpeg is not found until one is located
 //   long-path     long clips and export folders
+// The audio sources (ui-spec 8.1, `An output`); without one, both tracks record chosen apps:
+//   game-output   Game records the Windows default output
+//   outputs       Game and Comms record a router's game and chat outputs
+//   same-output   Game on Default and Comms on the default device by name (the warning)
+//   output-gone   Game's stored output is unplugged (its name is known from the first read);
+//                 Comms's stored output was never seen (no name)
+// The outputs are modelled on a machine with Elgato Wave Link.
 // `window.__yoinkMock.pickFolder` / `.pickFile` are what the dialogs return (null: cancelled).
 
 import { BackendError } from './backend';
@@ -24,13 +31,25 @@ import type {
   FfmpegStatus,
   HotkeyChecked,
   RecorderStatus,
+  RenderDevice,
   Settings,
   SettingsInfo,
   SettingsSetResult,
+  TrackStatus,
 } from './types';
 import { captureDisplay, outputHeight } from '../settings-format';
 
-export const settingsSwitches = ['nodaemon', 'refuse', 'hotkey-taken', 'noffmpeg', 'long-path'] as const;
+export const settingsSwitches = [
+  'nodaemon',
+  'refuse',
+  'hotkey-taken',
+  'noffmpeg',
+  'long-path',
+  'game-output',
+  'outputs',
+  'same-output',
+  'output-gone',
+] as const;
 export type SettingsSwitch = (typeof settingsSwitches)[number];
 
 const LATENCY_MS = 30;
@@ -72,6 +91,21 @@ const DEVICES: CaptureDevice[] = [
 // The chosen mic, unplugged: listed only by the first read (the page remembers its name, so it
 // shows "Microphone (Blue Yeti) (not connected)"; the recorder lists only connected devices).
 const UNPLUGGED: CaptureDevice = { id: '{0.0.1.00000000}.{mic-yeti}', name: 'Microphone (Blue Yeti)', is_default: false };
+
+const OUTPUTS: RenderDevice[] = [
+  { id: '{0.0.0.00000000}.{wl-system}', name: 'System (Elgato Virtual Audio)', is_default: true },
+  { id: '{0.0.0.00000000}.{wl-voice}', name: 'Voice Chat (Elgato Virtual Audio)', is_default: false },
+  { id: '{0.0.0.00000000}.{wl-game}', name: 'Game (Elgato Virtual Audio)', is_default: false },
+  { id: '{0.0.0.00000000}.{realtek}', name: 'Speakers (Realtek(R) Audio)', is_default: false },
+];
+const [OUT_SYSTEM, OUT_VOICE, OUT_GAME] = OUTPUTS.map((d) => d.id) as [string, string, string];
+
+// Game's stored output in `output-gone`: listed only by the first read, like the unplugged mic.
+const UNPLUGGED_OUTPUT: RenderDevice = { id: '{0.0.0.00000000}.{headphones-usb}', name: 'Headphones (USB DAC)', is_default: false };
+/** Comms's stored output in `output-gone`: never listed, so its name is not known. */
+const NEVER_SEEN_OUTPUT = '{0.0.0.00000000}.{gone}';
+
+const OUTPUT_NOT_CONNECTED = 'Output not connected';
 
 const SESSIONS: AudioSession[] = [
   { pid: 1234, exe: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Counter-Strike Global Offensive\\game\\bin\\win64\\cs2.exe', name: 'Counter-Strike 2', track: 'game' },
@@ -168,6 +202,7 @@ export interface MockSettings {
   displays(): DisplayInfo[];
   encoders(): EncoderInfo[];
   devices(): CaptureDevice[];
+  renderDevices(): RenderDevice[];
   sessions(): AudioSession[];
   ffmpegStatus(): Promise<FfmpegStatus>;
   estimate(s: Settings): Promise<BufferEstimate>;
@@ -191,7 +226,24 @@ export function createMockSettings(switches: Set<SettingsSwitch>, hooks: MockSet
     s.export.dir = `${LONG_CLIPS}\\Shared exports for Discord and the team channel`;
   }
   s.audio.mic.device = UNPLUGGED.id;
+  if (switches.has('game-output')) s.audio.game.source = 'device';
+  if (switches.has('outputs')) {
+    Object.assign(s.audio.game, { source: 'device', device: OUT_GAME });
+    Object.assign(s.audio.comms, { source: 'device', device: OUT_VOICE });
+  }
+  if (switches.has('same-output')) {
+    Object.assign(s.audio.game, { source: 'device', device: null });
+    Object.assign(s.audio.comms, { source: 'device', device: OUT_SYSTEM });
+  }
+  if (switches.has('output-gone')) {
+    Object.assign(s.audio.game, { source: 'device', device: UNPLUGGED_OUTPUT.id });
+    Object.assign(s.audio.comms, { source: 'device', device: NEVER_SEEN_OUTPUT });
+  }
   let deviceReads = 0;
+  let outputReads = 0;
+  /** Track statuses this mock wrote for `An output`, and the app-mode ones they replaced. */
+  const ofOutput = new WeakSet<TrackStatus>();
+  const appMode: Partial<Record<'game' | 'comms', TrackStatus>> = {};
   let suspended = false;
   let ffmpegFound = !switches.has('noffmpeg');
 
@@ -201,6 +253,23 @@ export function createMockSettings(switches: Set<SettingsSwitch>, hooks: MockSet
     const all = [...DEVICES, UNPLUGGED];
     const d = chosen ? all.find((x) => x.id === chosen) : DEVICES.find((x) => x.is_default);
     return d?.name ?? 'Default';
+  }
+
+  /**
+   * A Game or Comms status as the recorder reports it: in device mode the output's name (feeds
+   * 1) or "Output not connected" (feeds 0); otherwise the app-mode status it had before.
+   */
+  function track(role: 'game' | 'comms', st: TrackStatus): TrackStatus {
+    if (!ofOutput.has(st)) appMode[role] = st;
+    const a = s.audio[role];
+    const apps = appMode[role] ?? st;
+    if (a.source !== 'device') return { ...apps, enabled: a.enabled };
+    const d = a.device === null ? OUTPUTS.find((x) => x.is_default) : OUTPUTS.find((x) => x.id === a.device);
+    const out: TrackStatus = d
+      ? { enabled: a.enabled, feeds: 1, description: d.name }
+      : { enabled: a.enabled, feeds: 0, description: OUTPUT_NOT_CONNECTED };
+    ofOutput.add(out);
+    return out;
   }
 
   /** `st` as the recorder would report it with the current settings. */
@@ -225,8 +294,8 @@ export function createMockSettings(switches: Set<SettingsSwitch>, hooks: MockSet
         max_bytes: limit,
       },
       audio: {
-        game: { ...st.audio.game, enabled: s.audio.game.enabled },
-        comms: { ...st.audio.comms, enabled: s.audio.comms.enabled },
+        game: track('game', st.audio.game),
+        comms: track('comms', st.audio.comms),
         mic: { ...st.audio.mic, enabled: s.audio.mic.enabled, description: micName() },
       },
     };
@@ -277,6 +346,8 @@ export function createMockSettings(switches: Set<SettingsSwitch>, hooks: MockSet
     displays: () => structuredClone(DISPLAYS),
     encoders: () => structuredClone(ENCODERS),
     devices: () => structuredClone(deviceReads++ === 0 ? [...DEVICES, UNPLUGGED] : DEVICES),
+    renderDevices: () =>
+      structuredClone(outputReads++ === 0 && switches.has('output-gone') ? [...OUTPUTS, UNPLUGGED_OUTPUT] : OUTPUTS),
     sessions: () => structuredClone(SESSIONS),
     async ffmpegStatus() {
       await delay(LATENCY_MS);
