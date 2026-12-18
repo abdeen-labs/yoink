@@ -4330,6 +4330,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "tauri-winres",
  "thiserror 2.0.21",
  "windows 0.101.0",
  "yoink-audio",

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Abdeen Industries",
+    "copyright": "Copyright 2026 Abdeen Industries",
+    "externalBin": ["installer/stage/yoinkd"],
+    "resources": {
+      "installer/stage/LICENSE": "LICENSE",
+      "installer/stage/NOTICE": "NOTICE",
+      "installer/stage/THIRD_PARTY_NOTICES": "THIRD_PARTY_NOTICES",
+      "installer/stage/THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt",
+      "installer/stage/README.md": "README.md"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "skip" },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "installer/hooks.nsh",
+        "languages": ["English"],
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

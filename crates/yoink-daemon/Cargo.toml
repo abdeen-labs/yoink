@@ -14,6 +14,11 @@ publish.workspace = true
 name = "yoinkd"
 path = "src/main.rs"
 
+[build-dependencies]
+# The version resource and icon of yoinkd.exe (build.rs). Already in Cargo.lock through
+# tauri-build; build time only, nothing of it is in the binary but the resource data.
+tauri-winres = "0.3.7"
+
 [dependencies]
 yoink-media.workspace = true
 yoink-mp4.workspace = true

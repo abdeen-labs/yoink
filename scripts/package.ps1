@@ -13,9 +13,16 @@
 #                     and stages nothing
 #   -SmokeTest        run the staged `yoinkd.exe selftest clip` (profile t41, temporary data
 #                     folder; the self-test checks its clip's structure and deletes it)
+#   -Installer        also build the per-user NSIS installer (D-46) with the Tauri bundler,
+#                     <OutDir>\Yoink-<version>-win-x64-setup.exe, from the same binaries and
+#                     licence bundle as the portable folder (FFmpeg only with -Ffmpeg)
 #
-# Never downloads anything and never starts yoink.exe. Stops at the first failing step with a
-# non-zero exit code. PowerShell 5.1 compatible; needs no elevation.
+# <OutDir>\SHA256SUMS.txt lists the SHA-256 of the zip and of the installer, when made.
+#
+# Never downloads anything (the Tauri bundler fetches NSIS into its own cache,
+# %LOCALAPPDATA%\tauri, only on a machine that has never built a Tauri installer), never starts
+# yoink.exe and never runs the installer. Stops at the first failing step with a non-zero exit
+# code. PowerShell 5.1 compatible; needs no elevation.
 
 param(
     [string]$OutDir = 'dist',
@@ -23,6 +30,7 @@ param(
     [string]$Ffmpeg = '',
     [switch]$NoZip,
     [switch]$SmokeTest,
+    [switch]$Installer,
     [string[]]$VerifyOnly = @()
 )
 
@@ -235,16 +243,10 @@ Invoke-Native 'check-headers.ps1' { & powershell -NoProfile -ExecutionPolicy Byp
 # --- 3. Build ---------------------------------------------------------------------------------
 
 $ui = Join-Path $root 'apps\ui'
-if ($SkipBuild) {
-    Write-Step 'build (skipped: -SkipBuild)'
-} else {
-    Write-Step 'build yoinkd.exe (cargo build --release --locked -p yoink-daemon)'
-    Invoke-Native 'cargo build of yoink-daemon' { & cargo build --release --locked -p yoink-daemon }
 
-    Write-Step 'build yoink.exe (tauri build --no-bundle)'
-    Push-Location $ui
-    $modules = Join-Path $ui 'node_modules'
-    $stamp = Join-Path $modules '.package-lock.json'
+# Runs `npm ci` in apps\ui when node_modules is missing or older than package-lock.json.
+function Update-NodeModules {
+    $stamp = Join-Path $ui 'node_modules\.package-lock.json'
     $lock = Join-Path $ui 'package-lock.json'
     $needCi = $true
     if (Test-Path -LiteralPath $stamp) {
@@ -252,10 +254,22 @@ if ($SkipBuild) {
     }
     if ($needCi) {
         Write-Host '  node_modules is missing or older than package-lock.json: npm ci'
-        Invoke-Native 'npm ci' { & npm.cmd ci }
+        Push-Location $ui
+        try { Invoke-Native 'npm ci' { & npm.cmd ci } } finally { Pop-Location }
     } else {
         Write-Host '  node_modules is up to date'
     }
+}
+
+if ($SkipBuild) {
+    Write-Step 'build (skipped: -SkipBuild)'
+} else {
+    Write-Step 'build yoinkd.exe (cargo build --release --locked -p yoink-daemon)'
+    Invoke-Native 'cargo build of yoink-daemon' { & cargo build --release --locked -p yoink-daemon }
+
+    Write-Step 'build yoink.exe (tauri build --no-bundle)'
+    Update-NodeModules
+    Push-Location $ui
     # The C runtime is fully static for every build: crt-static in .cargo/config.toml, and
     # tauri's own hybrid-runtime switch turned off in tauri.conf.json (build.windows.staticVCRuntime).
     Invoke-Native 'tauri build' { & npm.cmd run tauri -- build --no-bundle --ci -- --locked }
@@ -280,8 +294,13 @@ $OutDir = [System.IO.Path]::GetFullPath($OutDir)
 $packageName = "Yoink-$version-win-x64"
 $stage = Join-Path $OutDir $packageName
 $zip = Join-Path $OutDir "$packageName.zip"
+$setupName = "$packageName-setup.exe"
+$setup = Join-Path $OutDir $setupName
+$sums = Join-Path $OutDir 'SHA256SUMS.txt'
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
-if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+foreach ($old in @($zip, $setup, $sums)) {
+    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }
+}
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 Write-Step 'third-party licences (scripts/licenses.mjs: policy, THIRD_PARTY_NOTICES check, licence texts)'
@@ -371,18 +390,24 @@ if ($ffmpegSource) {
     Write-Utf8File (Join-Path $stage 'FFMPEG-LICENSE.txt') (($t -join "`n") + "`n")
 }
 
-$buildInfo = @(
-    "Yoink $version (portable, Windows x64)",
-    "Commit:     $commit",
-    "Tree:       $(if ($dirty) { 'dirty (uncommitted changes were built)' } else { 'clean' })",
-    "Built:      $([DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm:ss')) UTC",
-    "Rust:       $rustcVersion",
-    "Node:       $nodeVersion",
-    "C runtime:  statically linked (no Visual C++ redistributable needed)",
-    "FFmpeg:     $ffmpegLine",
-    "Licences:   $licenceLine"
-)
-Write-Utf8File (Join-Path $stage 'BUILD-INFO.txt') (($buildInfo -join "`n") + "`n")
+# BUILD-INFO.txt is written once the installer step (if any) is done, so it can say so.
+$builtAt = [DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm:ss')
+function Write-BuildInfo([string]$installerLine) {
+    $buildInfo = @(
+        "Yoink $version (portable, Windows x64)",
+        "Commit:     $commit",
+        "Tree:       $(if ($dirty) { 'dirty (uncommitted changes were built)' } else { 'clean' })",
+        "Built:      $builtAt UTC",
+        "Rust:       $rustcVersion",
+        "Node:       $nodeVersion",
+        "C runtime:  statically linked (no Visual C++ redistributable needed)",
+        "FFmpeg:     $ffmpegLine",
+        "Licences:   $licenceLine",
+        "Installer:  $installerLine"
+    )
+    Write-Utf8File (Join-Path $stage 'BUILD-INFO.txt') (($buildInfo -join "`n") + "`n")
+}
+Write-BuildInfo 'no'
 
 # --- 7. Smoke test ----------------------------------------------------------------------------
 
@@ -423,7 +448,92 @@ if ($SmokeTest) {
     Write-Host "  smoke test passed (exit code 0); temporary folder removed"
 }
 
-# --- 8. Zip and summary -----------------------------------------------------------------------
+# --- 8. Installer -----------------------------------------------------------------------------
+
+if ($Installer) {
+    Write-Step "installer (Tauri bundler, NSIS, per user): $setup"
+    # What the bundler installs comes from the portable folder just staged, so the installer
+    # and the zip carry the same bytes: the recorder as the external binary the bundler expects
+    # (installed as yoinkd.exe), the licence files and the README (installed beside yoink.exe,
+    # where the About page looks for them) and, with -Ffmpeg, FFmpeg and its licence note.
+    $tauriDir = Join-Path $ui 'src-tauri'
+    $bundleStage = Join-Path $tauriDir 'installer\stage'
+    if (Test-Path -LiteralPath $bundleStage) { Remove-Item -LiteralPath $bundleStage -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $bundleStage | Out-Null
+    Copy-Item -LiteralPath (Join-Path $stage 'yoinkd.exe') -Destination (Join-Path $bundleStage 'yoinkd-x86_64-pc-windows-msvc.exe')
+    foreach ($f in @('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES', 'THIRD_PARTY_LICENSES.txt', 'README.md')) {
+        Copy-Item -LiteralPath (Join-Path $stage $f) -Destination (Join-Path $bundleStage $f)
+    }
+    $configs = @('--config', (Join-Path $tauriDir 'tauri.installer.conf.json'))
+    if ($ffmpegSource) {
+        foreach ($f in @('ffmpeg.exe', 'FFMPEG-LICENSE.txt')) {
+            Copy-Item -LiteralPath (Join-Path $stage $f) -Destination (Join-Path $bundleStage $f)
+        }
+        # A second overlay, merged into the first one's resources.
+        $ffmpegConfig = Join-Path $bundleStage 'ffmpeg.conf.json'
+        Write-Utf8File $ffmpegConfig ('{ "bundle": { "resources": { ' +
+            '"installer/stage/ffmpeg.exe": "ffmpeg.exe", ' +
+            '"installer/stage/FFMPEG-LICENSE.txt": "FFMPEG-LICENSE.txt" } } }' + "`n")
+        $configs += @('--config', $ffmpegConfig)
+    }
+    Get-ChildItem -LiteralPath $bundleStage -File | Sort-Object Name | ForEach-Object {
+        Write-Host ('  staged {0,12:N0}  {1}' -f $_.Length, $_.Name)
+    }
+
+    Update-NodeModules
+    # The overlay changes the configuration compiled into yoink.exe, so cargo builds yoink.exe
+    # again here; the portable folder takes that build below, so both carry the same binary.
+    Push-Location $ui
+    try {
+        Invoke-Native 'tauri build (installer)' { & npm.cmd run tauri -- build @configs --bundles nsis --ci -- --locked }
+    } finally { Pop-Location }
+
+    # The Tauri build copies the bundle resources next to target\release\yoink.exe. An
+    # ffmpeg.exe left there would be found by yoinkd.exe's `selftest sync` and the tests run from
+    # that folder, so the FFmpeg copies are removed again (the licence files are harmless).
+    if ($ffmpegSource) {
+        foreach ($f in @('ffmpeg.exe', 'FFMPEG-LICENSE.txt')) {
+            $copy = Join-Path $releaseDir $f
+            if ((Test-Path -LiteralPath $copy -PathType Leaf) -and
+                ((Get-Sha256 $copy) -eq (Get-Sha256 (Join-Path $bundleStage $f)))) {
+                Remove-Item -LiteralPath $copy -Force
+            }
+        }
+    }
+
+    $nsisDir = Join-Path $releaseDir 'bundle\nsis'
+    $built = @(Get-ChildItem -LiteralPath $nsisDir -Filter "*_$($version)_x64-setup.exe" -File -ErrorAction SilentlyContinue)
+    if ($built.Count -ne 1) { Stop-Package "expected one *_$($version)_x64-setup.exe in $nsisDir, found $($built.Count)" }
+    Copy-Item -LiteralPath $built[0].FullName -Destination $setup
+
+    # Same binaries in the installer and the portable folder. The rendered script must pack
+    # target\release\yoink.exe and the staged recorder; the portable folder then takes that
+    # yoink.exe. The bundler writes its bundle-type marker into the copy it packs (three bytes,
+    # __TAURI_BUNDLE_TYPE_VAR_UNK becomes _NSS, read only by Tauri's updater, which Yoink does
+    # not use) and puts the file back afterwards, so the installed yoink.exe differs from the
+    # portable one in those three bytes only.
+    $nsi = Join-Path $releaseDir 'nsis\x64\installer.nsi'
+    $nsiText = [System.IO.File]::ReadAllText($nsi)
+    $newUi = Join-Path $releaseDir 'yoink.exe'
+    $packedUi = '!define MAINBINARYSRCPATH "' + $newUi + '"'
+    $packedRecorder = '"/oname=yoinkd.exe" "' + (Join-Path $bundleStage 'yoinkd-x86_64-pc-windows-msvc.exe') + '"'
+    if (-not $nsiText.Contains($packedUi)) { Stop-Package "$nsi does not pack $newUi" }
+    if (-not $nsiText.Contains($packedRecorder)) { Stop-Package "$nsi does not pack the staged recorder as yoinkd.exe" }
+    Test-StaticExe 'yoink.exe (installer build)' $newUi
+    if ((Get-Sha256 $newUi) -ne (Get-Sha256 (Join-Path $stage 'yoink.exe'))) {
+        Write-Host '  yoink.exe was rebuilt with the installer configuration; the portable folder takes this build'
+        Copy-Item -LiteralPath $newUi -Destination (Join-Path $stage 'yoink.exe') -Force
+    }
+    if ((Get-Sha256 (Join-Path $bundleStage 'yoinkd-x86_64-pc-windows-msvc.exe')) -ne (Get-Sha256 (Join-Path $stage 'yoinkd.exe'))) {
+        Stop-Package 'the recorder staged for the installer differs from the portable one'
+    }
+    $s = Get-Item -LiteralPath $setup
+    Write-Host "  installer: $($s.Name), $('{0:N0}' -f $s.Length) bytes (not code-signed)"
+    Write-Host "  rendered script: $nsi"
+    Write-BuildInfo "yes, $setupName (NSIS, per user, not code-signed), with this folder's yoinkd.exe and yoink.exe (the installed yoink.exe carries the bundler's bundle-type marker)"
+}
+
+# --- 9. Zip and summary -----------------------------------------------------------------------
 
 if (-not $NoZip) {
     Write-Step "zip $zip"
@@ -452,9 +562,18 @@ foreach ($f in (Get-ChildItem -LiteralPath $stage -File | Sort-Object Name)) {
 }
 Write-Host ''
 foreach ($e in $exes) { Write-Host "  SHA-256 $((Get-Sha256 (Join-Path $stage $e.Name)))  $($e.Name)" }
-if (-not $NoZip) {
-    $z = Get-Item -LiteralPath $zip
-    Write-Host "  SHA-256 $((Get-Sha256 $zip))  $($z.Name) ($('{0:N0}' -f $z.Length) bytes)"
+$sumLines = @()
+foreach ($a in @($zip, $setup)) {
+    if (Test-Path -LiteralPath $a -PathType Leaf) {
+        $item = Get-Item -LiteralPath $a
+        $hash = Get-Sha256 $a
+        Write-Host "  SHA-256 $hash  $($item.Name) ($('{0:N0}' -f $item.Length) bytes)"
+        $sumLines += "$hash  $($item.Name)"
+    }
+}
+if ($sumLines.Count -gt 0) {
+    Write-Utf8File $sums (($sumLines -join "`n") + "`n")
+    Write-Host "  $sums"
 }
 foreach ($g in $licenceGaps) { Write-Warn "THIRD_PARTY_LICENSES.txt is incomplete: $g" }
 if ($dirty) { Write-Warn "built from a dirty working tree (commit $commit plus uncommitted changes)." }

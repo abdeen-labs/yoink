@@ -33,10 +33,11 @@
 //!   [`sync_proto`] (what the two share), [`sync_decode`] (FFmpeg into memory),
 //!   [`sync_analysis`] (onsets, errors, verdict) and [`ffmpeg_find`];
 //! - [`bench`]: `bench`, with the animated window of [`helper_window`];
+//! - [`quit`]: `quit`, which asks the running recorder to shut down (for the installer);
 //! - [`helper_proc`]: the parent side of a helper process;
 //! - [`error`], [`wintime`]: small helpers.
 //!
-//! The self-tests, the bench and their helpers are separate entry points: nothing of them runs
+//! The self-tests, the bench, `quit` and the helpers are separate entry points: nothing of them runs
 //! during normal daemon operation.
 
 #![windows_subsystem = "windows"]
@@ -69,6 +70,7 @@ mod launch;
 mod listing;
 mod logger;
 mod pipeline;
+mod quit;
 mod saver;
 mod selftest;
 mod selftest_sync;
@@ -90,8 +92,15 @@ use std::time::Duration;
 use args::Command;
 
 fn main() -> ExitCode {
-    let cmd = args::parse(std::env::args().skip(1));
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let cmd = args::parse(&argv);
     let code = match cmd {
+        // `quit` is run by the installer and by scripts: one line, no usage text.
+        Err(e) if argv.first().map(String::as_str) == Some("quit") => {
+            console::setup();
+            eprintln!("yoinkd quit: {e}");
+            2
+        }
         Err(e) => {
             console::setup();
             eprintln!("yoinkd: {e}\n{}", args::USAGE);
@@ -126,10 +135,14 @@ fn main() -> ExitCode {
             console::setup();
             bench::run(&b)
         }
+        // No console unless it has something to say (it attaches only to print an error).
+        Ok(Command::Quit { wait_s }) => quit::run(wait_s),
         // Helpers: started by the two commands above with piped standard handles; they never
         // attach to a console.
         Ok(Command::SyncHelper { events }) => sync_helper::run(events),
         Ok(Command::AnimateHelper) => helper_window::run_animate(),
     };
+    // The process exit code, which a parent sees whatever the subsystem (NSIS `nsExec`,
+    // PowerShell `Start-Process -Wait -PassThru`).
     ExitCode::from(code as u8)
 }

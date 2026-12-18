@@ -51,6 +51,10 @@ tauri-build 2.8.1
     Licence:  Apache-2.0 OR MIT
     Upstream: https://github.com/tauri-apps/tauri
 
+tauri-winres 0.3.7 (build tool: the version resource and icon of yoinkd.exe)
+    Licence:  MIT
+    Upstream: https://github.com/tauri-apps/winres
+
 tauri-plugin-single-instance 2.5.5
     Licence:  Apache-2.0 OR MIT
     Upstream: https://github.com/tauri-apps/plugins-workspace

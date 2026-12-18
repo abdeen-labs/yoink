@@ -32,6 +32,8 @@ mod game;
 mod ipc;
 #[path = "hardware/pipe_client.rs"]
 mod pipe_client;
+#[path = "hardware/quit.rs"]
+mod quit;
 #[path = "hardware/recovery.rs"]
 mod recovery;
 #[path = "hardware/shell.rs"]

@@ -34,6 +34,11 @@ pub enum Command {
     },
     /// Hidden: the animated window of `bench --animate`.
     AnimateHelper,
+    /// `quit [--wait N]`: ask the running recorder of this profile to shut down.
+    Quit {
+        /// Seconds to wait until it has gone.
+        wait_s: u32,
+    },
     /// `--help` / `-h`.
     Help,
 }
@@ -73,6 +78,10 @@ pub const BENCH_MIN_SECONDS: u32 = 5;
 pub const SYNC_DEFAULT_EVENTS: u32 = 8;
 /// Accepted `selftest sync --events` range.
 pub const SYNC_EVENTS_RANGE: (u32, u32) = (3, 30);
+/// Default `quit --wait`, seconds.
+pub const QUIT_DEFAULT_WAIT_S: u32 = 10;
+/// Largest accepted `quit --wait`, seconds.
+pub const QUIT_MAX_WAIT_S: u32 = 600;
 /// Hidden command of the sync helper process.
 pub const SYNC_HELPER_CMD: &str = "selftest-sync-helper";
 /// Hidden command of the bench animation helper process.
@@ -88,7 +97,10 @@ usage: yoinkd                      run the recorder daemon
                                    measure audio/video sync in a saved clip (needs FFmpeg)
        yoinkd bench [--seconds N] [--animate] [--fps F] [--height 720|1080|1440|2160|native]
                     [--bitrate-kbps K]
-                                   run the pipeline and print its overhead";
+                                   run the pipeline and print its overhead
+       yoinkd quit [--wait N]      ask the running recorder to shut down and wait up to N s
+                                   (default 10) until it has gone; exit code 0 = gone or
+                                   none was running, 1 = still running, 2 = bad arguments";
 
 /// Parses a number in `lo..=hi` for option `name`.
 fn number(name: &str, v: Option<&str>, lo: u32, hi: u32) -> Result<u32, String> {
@@ -169,6 +181,17 @@ where
         Some("bench") => {
             it.next();
             Ok(Command::Bench(parse_bench(it)?))
+        }
+        Some("quit") => {
+            it.next();
+            let mut wait_s = QUIT_DEFAULT_WAIT_S;
+            while let Some(a) = it.next() {
+                match a {
+                    "--wait" => wait_s = number(a, it.next(), 0, QUIT_MAX_WAIT_S)?,
+                    other => return Err(format!("unknown argument {other:?}")),
+                }
+            }
+            Ok(Command::Quit { wait_s })
         }
         Some(SYNC_HELPER_CMD) => {
             it.next();
@@ -322,6 +345,35 @@ mod tests {
                 ..Default::default()
             }))
         );
+    }
+
+    #[test]
+    fn quit() {
+        assert_eq!(p(&["quit"]), Ok(Command::Quit { wait_s: 10 }));
+        assert_eq!(
+            p(&["quit", "--wait", "15"]),
+            Ok(Command::Quit { wait_s: 15 })
+        );
+        assert_eq!(p(&["quit", "--wait", "0"]), Ok(Command::Quit { wait_s: 0 }));
+        assert_eq!(
+            p(&["quit", "--wait", "600"]),
+            Ok(Command::Quit { wait_s: 600 })
+        );
+        for bad in [
+            &["quit", "--wait"][..],
+            &["quit", "--wait", "x"],
+            &["quit", "--wait", "-1"],
+            &["quit", "--wait", "601"],
+            &["quit", "--wait", "1.5"],
+            &["quit", "--wait", ""],
+            &["quit", "--bogus"],
+            &["quit", "now"],
+            &["--console", "quit"],
+        ] {
+            let e = p(bad).expect_err(&format!("{bad:?}"));
+            assert!(!e.contains('\n'), "one line: {e:?}");
+        }
+        assert!(USAGE.contains("yoinkd quit [--wait N]"));
     }
 
     #[test]
