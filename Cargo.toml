@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Abdeen Industries
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+authors = ["Abdeen Industries"]
+repository = "https://github.com/abdeen-labs/yoink"
+publish = false
+
+[workspace.dependencies]
+# Third-party crates. Each crate enables only the `windows` features it uses.
+windows = "0.101.0"
+windows-core = "0.101.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+log = "0.4.35"
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+
+# Internal crates.
+yoink-media = { path = "crates/yoink-media" }
+yoink-mp4 = { path = "crates/yoink-mp4" }
+yoink-proto = { path = "crates/yoink-proto" }
+yoink-win = { path = "crates/yoink-win" }
+yoink-capture = { path = "crates/yoink-capture" }
+yoink-encode = { path = "crates/yoink-encode" }
+yoink-audio = { path = "crates/yoink-audio" }
+yoink-export = { path = "crates/yoink-export" }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
+[workspace.lints.cargo]
+# `yoink-export` is declared for the UI crate (`apps/ui/src-tauri`), which is not a member yet.
+unused_workspace_dependencies = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

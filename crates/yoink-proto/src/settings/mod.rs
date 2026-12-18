@@ -1,0 +1,1046 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Abdeen Industries
+
+//! The settings schema (`settings.json`), its defaults, sanitising, the restart set and the
+//! replay-buffer size maths. See `docs/architecture.md` section 13.
+//!
+//! Reading is lenient: unknown fields are ignored, missing fields take their defaults, and a
+//! field with a value of the wrong type or an unknown enum string takes its default while the
+//! rest of the document is kept. Only a document that is not a JSON object is an error.
+
+pub mod store;
+
+use serde::{Deserialize, Serialize};
+
+use crate::hotkey::Hotkey;
+use crate::lenient::lenient_struct;
+
+/// The default replay hotkey.
+pub const DEFAULT_HOTKEY: &str = "Alt+F8";
+/// The default export preset.
+pub const DEFAULT_EXPORT_PRESET: &str = "20mb";
+/// Accepted AAC bitrates in kbps; `audio.bitrate_kbps` snaps to the nearest.
+pub const AUDIO_BITRATES_KBPS: [u32; 4] = [96, 128, 160, 192];
+/// Range of `replay.seconds`.
+pub const REPLAY_SECONDS_RANGE: (u32, u32) = (5, 600);
+/// Range of `video.fps`.
+pub const FPS_RANGE: (u32, u32) = (10, 240);
+/// Range of `video.bitrate_kbps`.
+pub const VIDEO_BITRATE_KBPS_RANGE: (u32, u32) = (2000, 150_000);
+/// Range of `audio.mic.gain_db`.
+pub const MIC_GAIN_DB_RANGE: (f64, f64) = (-20.0, 20.0);
+
+/// Number of audio tracks in every clip (Game, Comms, Mic).
+const AUDIO_TRACKS: u64 = 3;
+/// Fixed overhead added to the ring limit.
+const RING_OVERHEAD_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The whole settings document.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Settings {
+    /// Schema version; always 1.
+    pub version: u32,
+    /// General behaviour.
+    pub general: GeneralSettings,
+    /// Replay length and hotkey.
+    pub replay: ReplaySettings,
+    /// What and when to capture.
+    pub capture: CaptureSettings,
+    /// Video encoding.
+    pub video: VideoSettings,
+    /// Audio tracks.
+    pub audio: AudioSettings,
+    /// Game detection overrides.
+    pub games: GamesSettings,
+    /// Process priority tuning.
+    pub performance: PerformanceSettings,
+    /// Export (UI process).
+    pub export: ExportSettings,
+}
+
+/// `general` section.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct GeneralSettings {
+    /// Start the daemon at login.
+    pub start_with_windows: bool,
+    /// Clips directory; `None` means `%USERPROFILE%\Videos\Yoink` (see `Paths::clips_dir`).
+    pub clips_dir: Option<String>,
+    /// Show a toast after a save.
+    pub save_toast: bool,
+    /// Play a sound after a save.
+    pub save_sound: bool,
+}
+
+/// `replay` section.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ReplaySettings {
+    /// Seconds kept in the buffer, 5..=600.
+    pub seconds: u32,
+    /// Hotkey text in canonical form (see [`Hotkey`]).
+    pub hotkey: String,
+    /// How the hotkey is detected.
+    pub hotkey_mode: HotkeyMode,
+}
+
+/// How the replay hotkey is detected.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HotkeyMode {
+    /// `RegisterHotKey`.
+    #[default]
+    Register,
+    /// Low-level keyboard hook, for games that swallow registered hotkeys.
+    Hook,
+}
+
+/// `capture` section.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CaptureSettings {
+    /// When to buffer.
+    pub when: CaptureWhen,
+    /// `"auto"` (follow the game, else primary) or a display id from `displays.list`.
+    pub display: String,
+    /// Capture the mouse cursor.
+    pub cursor: bool,
+    /// Capture source kind.
+    pub mode: CaptureMode,
+}
+
+/// When the replay buffer runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureWhen {
+    /// Always buffer.
+    #[default]
+    Always,
+    /// Only while a game is detected.
+    GamesOnly,
+}
+
+/// Capture source kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureMode {
+    /// A whole display.
+    #[default]
+    Display,
+    /// The game window only (experimental).
+    GameWindow,
+}
+
+/// `video` section. Every field is in the restart set.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct VideoSettings {
+    /// Output resolution cap.
+    pub resolution: Resolution,
+    /// Frame rate, 10..=240 (the UI offers 30, 60, 120).
+    pub fps: u32,
+    /// Video bitrate in kbps, 2000..=150000.
+    pub bitrate_kbps: u32,
+    /// Rate control mode.
+    pub rate_control: RateControl,
+    /// Encoder vendor choice.
+    pub encoder: EncoderChoice,
+    /// Encoder speed/quality preset.
+    pub preset: EncoderPreset,
+    /// Tonemap HDR displays to SDR.
+    pub hdr_tonemap: bool,
+}
+
+/// Output resolution cap (by height; the width follows the source aspect ratio).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Resolution {
+    /// Source resolution.
+    #[serde(rename = "native")]
+    Native,
+    /// At most 2160 lines.
+    #[serde(rename = "2160p")]
+    P2160,
+    /// At most 1440 lines.
+    #[serde(rename = "1440p")]
+    P1440,
+    /// At most 1080 lines.
+    #[default]
+    #[serde(rename = "1080p")]
+    P1080,
+    /// At most 720 lines.
+    #[serde(rename = "720p")]
+    P720,
+}
+
+impl Resolution {
+    /// Maximum output height, or `None` for native.
+    pub fn max_height(&self) -> Option<u32> {
+        match self {
+            Resolution::Native => None,
+            Resolution::P2160 => Some(2160),
+            Resolution::P1440 => Some(1440),
+            Resolution::P1080 => Some(1080),
+            Resolution::P720 => Some(720),
+        }
+    }
+}
+
+/// Encoder rate control.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RateControl {
+    /// Variable bitrate (peak 1.5x).
+    #[default]
+    Vbr,
+    /// Constant bitrate.
+    Cbr,
+}
+
+/// Which hardware encoder to use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EncoderChoice {
+    /// The adapter the capture runs on.
+    #[default]
+    Auto,
+    /// NVIDIA NVENC.
+    Nvidia,
+    /// AMD AMF.
+    Amd,
+    /// Intel Quick Sync.
+    Intel,
+}
+
+/// Encoder speed/quality trade-off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EncoderPreset {
+    /// Fastest.
+    Performance,
+    /// Default.
+    #[default]
+    Balanced,
+    /// Best quality.
+    Quality,
+}
+
+/// `audio` section.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AudioSettings {
+    /// AAC bitrate per track in kbps: 96, 128, 160 or 192. In the restart set.
+    pub bitrate_kbps: u32,
+    /// Microphone track.
+    pub mic: MicSettings,
+    /// Comms track.
+    pub comms: CommsSettings,
+    /// Game track.
+    pub game: GameAudioSettings,
+}
+
+/// `audio.mic` section.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MicSettings {
+    /// Record the microphone.
+    pub enabled: bool,
+    /// Capture device id; `None` follows the default communications/console device.
+    pub device: Option<String>,
+    /// Gain in dB, -20..=20.
+    pub gain_db: f64,
+}
+
+/// `audio.comms` section.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CommsSettings {
+    /// Record the comms track.
+    pub enabled: bool,
+    /// Executable names (lower case) routed to the comms track.
+    pub apps: Vec<String>,
+}
+
+/// `audio.game` section.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct GameAudioSettings {
+    /// Record the game track.
+    pub enabled: bool,
+    /// What goes on the game track.
+    pub source: GameAudioSource,
+    /// Executable names (lower case) never recorded on the game track.
+    pub exclude: Vec<String>,
+}
+
+/// What goes on the game track.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GameAudioSource {
+    /// Only the detected game (all other apps when no game is detected).
+    #[default]
+    GameOnly,
+    /// Every app except comms apps and the exclusions.
+    AllOther,
+}
+
+/// `games` section: detection overrides by executable name (lower case).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct GamesSettings {
+    /// Always treated as games.
+    pub always: Vec<String>,
+    /// Never treated as games.
+    pub never: Vec<String>,
+}
+
+/// `performance` section.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct PerformanceSettings {
+    /// GPU scheduling priority of the daemon.
+    pub gpu_priority: GpuPriority,
+}
+
+/// GPU scheduling priority of the daemon.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GpuPriority {
+    /// `SetGPUThreadPriority(-2)`.
+    #[default]
+    Low,
+    /// Leave the default.
+    Normal,
+}
+
+/// `export` section (used by the UI process).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ExportSettings {
+    /// Explicit `ffmpeg.exe` path; `None` searches next to the executable, then `PATH`.
+    pub ffmpeg_path: Option<String>,
+    /// Export directory; `None` means `<clips_dir>\Exports`.
+    pub dir: Option<String>,
+    /// Copy the exported file to the clipboard.
+    pub copy_to_clipboard: bool,
+    /// Last used preset: `full`, `10mb`, `20mb`, `50mb`, `100mb`, `1gb` or `custom:<megabytes>`.
+    pub last_preset: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            version: 1,
+            general: GeneralSettings::default(),
+            replay: ReplaySettings::default(),
+            capture: CaptureSettings::default(),
+            video: VideoSettings::default(),
+            audio: AudioSettings::default(),
+            games: GamesSettings::default(),
+            performance: PerformanceSettings::default(),
+            export: ExportSettings::default(),
+        }
+    }
+}
+
+impl Default for GeneralSettings {
+    fn default() -> Self {
+        GeneralSettings {
+            start_with_windows: true,
+            clips_dir: None,
+            save_toast: true,
+            save_sound: false,
+        }
+    }
+}
+
+impl Default for ReplaySettings {
+    fn default() -> Self {
+        ReplaySettings {
+            seconds: 30,
+            hotkey: DEFAULT_HOTKEY.to_owned(),
+            hotkey_mode: HotkeyMode::Register,
+        }
+    }
+}
+
+impl Default for CaptureSettings {
+    fn default() -> Self {
+        CaptureSettings {
+            when: CaptureWhen::Always,
+            display: "auto".to_owned(),
+            cursor: true,
+            mode: CaptureMode::Display,
+        }
+    }
+}
+
+impl Default for VideoSettings {
+    fn default() -> Self {
+        VideoSettings {
+            resolution: Resolution::P1080,
+            fps: 60,
+            bitrate_kbps: 20_000,
+            rate_control: RateControl::Vbr,
+            encoder: EncoderChoice::Auto,
+            preset: EncoderPreset::Balanced,
+            hdr_tonemap: true,
+        }
+    }
+}
+
+impl Default for AudioSettings {
+    fn default() -> Self {
+        AudioSettings {
+            bitrate_kbps: 160,
+            mic: MicSettings::default(),
+            comms: CommsSettings::default(),
+            game: GameAudioSettings::default(),
+        }
+    }
+}
+
+impl Default for MicSettings {
+    fn default() -> Self {
+        MicSettings {
+            enabled: true,
+            device: None,
+            gain_db: 0.0,
+        }
+    }
+}
+
+fn strings(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| (*s).to_owned()).collect()
+}
+
+impl Default for CommsSettings {
+    fn default() -> Self {
+        CommsSettings {
+            enabled: true,
+            apps: strings(&[
+                "discord.exe",
+                "discordptb.exe",
+                "discordcanary.exe",
+                "ts3client_win64.exe",
+                "teamspeak.exe",
+                "mumble.exe",
+            ]),
+        }
+    }
+}
+
+impl Default for GameAudioSettings {
+    fn default() -> Self {
+        GameAudioSettings {
+            enabled: true,
+            source: GameAudioSource::GameOnly,
+            exclude: strings(&[
+                "steelseriessonar.exe",
+                "steelseriesgg.exe",
+                "voicemeeter.exe",
+                "voicemeeterpro.exe",
+                "voicemeeter8.exe",
+                "wavelink.exe",
+                "audiorelay.exe",
+            ]),
+        }
+    }
+}
+
+impl Default for ExportSettings {
+    fn default() -> Self {
+        ExportSettings {
+            ffmpeg_path: None,
+            dir: None,
+            copy_to_clipboard: true,
+            last_preset: DEFAULT_EXPORT_PRESET.to_owned(),
+        }
+    }
+}
+
+lenient_struct!(Settings {
+    version,
+    general,
+    replay,
+    capture,
+    video,
+    audio,
+    games,
+    performance,
+    export
+});
+lenient_struct!(GeneralSettings {
+    start_with_windows,
+    clips_dir,
+    save_toast,
+    save_sound
+});
+lenient_struct!(ReplaySettings {
+    seconds,
+    hotkey,
+    hotkey_mode
+});
+lenient_struct!(CaptureSettings {
+    when,
+    display,
+    cursor,
+    mode
+});
+lenient_struct!(VideoSettings {
+    resolution,
+    fps,
+    bitrate_kbps,
+    rate_control,
+    encoder,
+    preset,
+    hdr_tonemap
+});
+lenient_struct!(AudioSettings {
+    bitrate_kbps,
+    mic,
+    comms,
+    game
+});
+lenient_struct!(MicSettings {
+    enabled,
+    device,
+    gain_db
+});
+lenient_struct!(CommsSettings { enabled } lists { apps });
+lenient_struct!(GameAudioSettings { enabled, source } lists { exclude });
+lenient_struct!(GamesSettings {} lists { always, never });
+lenient_struct!(PerformanceSettings { gpu_priority });
+lenient_struct!(ExportSettings {
+    ffmpeg_path,
+    dir,
+    copy_to_clipboard,
+    last_preset
+});
+
+/// Trims, lower-cases, removes empty entries and duplicates (keeping the first occurrence).
+fn sanitize_exe_list(list: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(list.len());
+    for item in list {
+        let s = item.trim().to_lowercase();
+        if !s.is_empty() && !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+/// Blank becomes `None`; anything else is trimmed.
+fn sanitize_opt(s: Option<String>) -> Option<String> {
+    s.and_then(|s| {
+        let t = s.trim();
+        if t.is_empty() {
+            None
+        } else if t.len() == s.len() {
+            Some(s)
+        } else {
+            Some(t.to_owned())
+        }
+    })
+}
+
+fn snap_audio_bitrate(kbps: u32) -> u32 {
+    let mut best = AUDIO_BITRATES_KBPS[0];
+    for b in AUDIO_BITRATES_KBPS {
+        if b.abs_diff(kbps) < best.abs_diff(kbps) {
+            best = b;
+        }
+    }
+    best
+}
+
+impl Settings {
+    /// Returns a copy with every value brought into range:
+    ///
+    /// - `version` forced to 1;
+    /// - `replay.seconds` clamped to 5..=600, `video.fps` to 10..=240, `video.bitrate_kbps` to
+    ///   2000..=150000;
+    /// - `audio.bitrate_kbps` snapped to the nearest of 96, 128, 160, 192 (ties go down);
+    /// - `audio.mic.gain_db` clamped to -20..=20, NaN and infinities become 0;
+    /// - executable-name lists trimmed, lower-cased, de-duplicated (order kept), empties removed;
+    /// - `replay.hotkey` rewritten in canonical form, or reset to `Alt+F8` if it does not parse;
+    /// - optional strings that are empty or whitespace become `None`, others are trimmed;
+    /// - `capture.display` trimmed, empty becomes `"auto"`; `export.last_preset` trimmed, empty
+    ///   becomes `"20mb"`.
+    pub fn sanitized(mut self) -> Settings {
+        self.version = 1;
+
+        let g = &mut self.general;
+        g.clips_dir = sanitize_opt(g.clips_dir.take());
+
+        let r = &mut self.replay;
+        r.seconds = r
+            .seconds
+            .clamp(REPLAY_SECONDS_RANGE.0, REPLAY_SECONDS_RANGE.1);
+        r.hotkey = match Hotkey::parse(&r.hotkey) {
+            Ok(hk) => hk.to_string(),
+            Err(_) => DEFAULT_HOTKEY.to_owned(),
+        };
+
+        let c = &mut self.capture;
+        let display = c.display.trim();
+        c.display = if display.is_empty() {
+            "auto".to_owned()
+        } else {
+            display.to_owned()
+        };
+
+        let v = &mut self.video;
+        v.fps = v.fps.clamp(FPS_RANGE.0, FPS_RANGE.1);
+        v.bitrate_kbps = v
+            .bitrate_kbps
+            .clamp(VIDEO_BITRATE_KBPS_RANGE.0, VIDEO_BITRATE_KBPS_RANGE.1);
+
+        let a = &mut self.audio;
+        a.bitrate_kbps = snap_audio_bitrate(a.bitrate_kbps);
+        a.mic.device = sanitize_opt(a.mic.device.take());
+        a.mic.gain_db = if a.mic.gain_db.is_finite() {
+            a.mic
+                .gain_db
+                .clamp(MIC_GAIN_DB_RANGE.0, MIC_GAIN_DB_RANGE.1)
+        } else {
+            0.0
+        };
+        a.comms.apps = sanitize_exe_list(std::mem::take(&mut a.comms.apps));
+        a.game.exclude = sanitize_exe_list(std::mem::take(&mut a.game.exclude));
+
+        let gm = &mut self.games;
+        gm.always = sanitize_exe_list(std::mem::take(&mut gm.always));
+        gm.never = sanitize_exe_list(std::mem::take(&mut gm.never));
+
+        let e = &mut self.export;
+        e.ffmpeg_path = sanitize_opt(e.ffmpeg_path.take());
+        e.dir = sanitize_opt(e.dir.take());
+        let preset = e.last_preset.trim();
+        e.last_preset = if preset.is_empty() {
+            DEFAULT_EXPORT_PRESET.to_owned()
+        } else {
+            preset.to_owned()
+        };
+
+        self
+    }
+
+    /// The parsed replay hotkey, or the default if the stored text does not parse.
+    pub fn hotkey(&self) -> Hotkey {
+        Hotkey::parse(&self.replay.hotkey)
+            .or_else(|_| Hotkey::parse(DEFAULT_HOTKEY))
+            .expect("the default hotkey parses")
+    }
+
+    /// True when going from `self` to `new` needs the capture pipeline restarted: any change to
+    /// `replay.seconds`, anything under `video`, `capture.display` or `audio.bitrate_kbps`.
+    pub fn restart_required(&self, new: &Settings) -> bool {
+        self.replay.seconds != new.replay.seconds
+            || self.video != new.video
+            || self.capture.display != new.capture.display
+            || self.audio.bitrate_kbps != new.audio.bitrate_kbps
+    }
+
+    /// Target video bitrate in bits per second.
+    pub fn video_bps(&self) -> u64 {
+        u64::from(self.video.bitrate_kbps) * 1000
+    }
+
+    /// AAC bitrate of one audio track in bits per second.
+    pub fn audio_bps(&self) -> u64 {
+        u64::from(self.audio.bitrate_kbps) * 1000
+    }
+
+    /// Expected peak video bitrate in bits per second: 1.5x the target for VBR, 1.1x for CBR.
+    pub fn peak_video_bps(&self) -> u64 {
+        let bps = self.video_bps();
+        match self.video.rate_control {
+            RateControl::Vbr => bps * 3 / 2,
+            RateControl::Cbr => bps * 11 / 10,
+        }
+    }
+
+    /// Hard size limit of the replay ring in bytes:
+    /// `peak_video_bps / 8 * (seconds + 2) * 1.10 + 3 * audio_bps / 8 * (seconds + 2) + 8 MiB`,
+    /// evaluated left to right in integer arithmetic.
+    pub fn buffer_limit_bytes(&self) -> u64 {
+        let secs = u64::from(self.replay.seconds) + 2;
+        let video = self.peak_video_bps() / 8 * secs * 11 / 10;
+        let audio = AUDIO_TRACKS * self.audio_bps() / 8 * secs;
+        video + audio + RING_OVERHEAD_BYTES
+    }
+
+    /// Typical memory use of a full replay ring in bytes:
+    /// `(video_bps + 3 * audio_bps) / 8 * seconds`.
+    pub fn buffer_typical_bytes(&self) -> u64 {
+        (self.video_bps() + AUDIO_TRACKS * self.audio_bps()) / 8 * u64::from(self.replay.seconds)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::field_reassign_with_default, clippy::type_complexity)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn default_json() -> Value {
+        json!({
+          "version": 1,
+          "general": {
+            "start_with_windows": true,
+            "clips_dir": null,
+            "save_toast": true,
+            "save_sound": false
+          },
+          "replay": { "seconds": 30, "hotkey": "Alt+F8", "hotkey_mode": "register" },
+          "capture": { "when": "always", "display": "auto", "cursor": true, "mode": "display" },
+          "video": {
+            "resolution": "1080p", "fps": 60, "bitrate_kbps": 20000, "rate_control": "vbr",
+            "encoder": "auto", "preset": "balanced", "hdr_tonemap": true
+          },
+          "audio": {
+            "bitrate_kbps": 160,
+            "mic":   { "enabled": true, "device": null, "gain_db": 0.0 },
+            "comms": { "enabled": true,
+                       "apps": ["discord.exe", "discordptb.exe", "discordcanary.exe",
+                                "ts3client_win64.exe", "teamspeak.exe", "mumble.exe"] },
+            "game":  { "enabled": true,
+                       "source": "game_only",
+                       "exclude": ["steelseriessonar.exe", "steelseriesgg.exe", "voicemeeter.exe",
+                                   "voicemeeterpro.exe", "voicemeeter8.exe", "wavelink.exe",
+                                   "audiorelay.exe"] }
+          },
+          "games": { "always": [], "never": [] },
+          "performance": { "gpu_priority": "low" },
+          "export": {
+            "ffmpeg_path": null, "dir": null, "copy_to_clipboard": true, "last_preset": "20mb"
+          }
+        })
+    }
+
+    /// Every field changed from its default.
+    fn non_default() -> Settings {
+        Settings {
+            version: 1,
+            general: GeneralSettings {
+                start_with_windows: false,
+                clips_dir: Some(r"D:\Clips".into()),
+                save_toast: false,
+                save_sound: true,
+            },
+            replay: ReplaySettings {
+                seconds: 120,
+                hotkey: "Ctrl+Shift+F9".into(),
+                hotkey_mode: HotkeyMode::Hook,
+            },
+            capture: CaptureSettings {
+                when: CaptureWhen::GamesOnly,
+                display: "display-2".into(),
+                cursor: false,
+                mode: CaptureMode::GameWindow,
+            },
+            video: VideoSettings {
+                resolution: Resolution::P1440,
+                fps: 120,
+                bitrate_kbps: 50_000,
+                rate_control: RateControl::Cbr,
+                encoder: EncoderChoice::Nvidia,
+                preset: EncoderPreset::Quality,
+                hdr_tonemap: false,
+            },
+            audio: AudioSettings {
+                bitrate_kbps: 192,
+                mic: MicSettings {
+                    enabled: false,
+                    device: Some("{0.0.1.00000000}.{abc}".into()),
+                    gain_db: -3.5,
+                },
+                comms: CommsSettings {
+                    enabled: false,
+                    apps: vec!["skype.exe".into()],
+                },
+                game: GameAudioSettings {
+                    enabled: false,
+                    source: GameAudioSource::AllOther,
+                    exclude: vec![],
+                },
+            },
+            games: GamesSettings {
+                always: vec!["emu.exe".into()],
+                never: vec!["blender.exe".into()],
+            },
+            performance: PerformanceSettings {
+                gpu_priority: GpuPriority::Normal,
+            },
+            export: ExportSettings {
+                ffmpeg_path: Some(r"C:\ffmpeg\ffmpeg.exe".into()),
+                dir: Some(r"D:\Exports".into()),
+                copy_to_clipboard: false,
+                last_preset: "custom:25".into(),
+            },
+        }
+    }
+
+    fn parse(v: Value) -> Settings {
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn default_serialises_to_document() {
+        let v = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(v, default_json());
+        assert_eq!(parse(default_json()), Settings::default());
+        let text = serde_json::to_string_pretty(&Settings::default()).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Settings>(&text).unwrap(),
+            Settings::default()
+        );
+    }
+
+    #[test]
+    fn every_field_round_trips() {
+        let s = non_default();
+        let text = serde_json::to_string(&s).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), s);
+        assert_eq!(s.clone().sanitized(), s);
+    }
+
+    #[test]
+    fn lenient_empty_object() {
+        assert_eq!(parse(json!({})), Settings::default());
+    }
+
+    #[test]
+    fn lenient_bad_fields_keep_the_rest() {
+        let mut v = serde_json::to_value(non_default()).unwrap();
+        v["video"]["rate_control"] = json!("turbo");
+        v["replay"]["seconds"] = json!("ninety");
+        let s = parse(v);
+        let mut expected = non_default();
+        expected.video.rate_control = RateControl::Vbr;
+        expected.replay.seconds = 30;
+        assert_eq!(s, expected);
+
+        // A section of the wrong type takes its defaults.
+        let s = parse(json!({ "video": 5, "audio": { "mic": [] } }));
+        assert_eq!(s, Settings::default());
+        // A wrongly typed list entry is dropped; the rest of the list is kept.
+        let s = parse(json!({ "audio": { "comms": { "apps": ["a.exe", 3, "b.exe"] } } }));
+        assert_eq!(s.audio.comms.apps, vec!["a.exe", "b.exe"]);
+        // null for a non-optional field keeps the default.
+        let s = parse(json!({ "general": { "save_toast": null } }));
+        assert!(s.general.save_toast);
+    }
+
+    #[test]
+    fn lenient_unknown_fields_ignored() {
+        let mut v = default_json();
+        v["future"] = json!({ "x": 1 });
+        v["video"]["av1"] = json!(true);
+        assert_eq!(parse(v), Settings::default());
+    }
+
+    #[test]
+    fn lenient_nested_partial() {
+        let s = parse(json!({
+            "video": { "fps": 120 },
+            "audio": { "mic": { "gain_db": 4 } },
+            "export": { "dir": "E:\\x" }
+        }));
+        let mut expected = Settings::default();
+        expected.video.fps = 120;
+        expected.audio.mic.gain_db = 4.0;
+        expected.export.dir = Some("E:\\x".into());
+        assert_eq!(s, expected);
+    }
+
+    #[test]
+    fn not_an_object_is_an_error() {
+        assert!(serde_json::from_str::<Settings>("[1,2]").is_err());
+        assert!(serde_json::from_str::<Settings>("3").is_err());
+        assert!(serde_json::from_str::<Settings>("null").is_err());
+        assert!(serde_json::from_str::<Settings>("{").is_err());
+    }
+
+    #[test]
+    fn sanitized_clamps() {
+        let mut s = Settings::default();
+        s.version = 7;
+        s.replay.seconds = 1;
+        s.video.fps = 1000;
+        s.video.bitrate_kbps = 10;
+        let s = s.sanitized();
+        assert_eq!(s.version, 1);
+        assert_eq!(s.replay.seconds, 5);
+        assert_eq!(s.video.fps, 240);
+        assert_eq!(s.video.bitrate_kbps, 2000);
+
+        let mut s = Settings::default();
+        s.replay.seconds = 601;
+        s.video.fps = 0;
+        s.video.bitrate_kbps = 1_000_000;
+        let s = s.sanitized();
+        assert_eq!(s.replay.seconds, 600);
+        assert_eq!(s.video.fps, 10);
+        assert_eq!(s.video.bitrate_kbps, 150_000);
+    }
+
+    #[test]
+    fn sanitized_audio_bitrate_snaps() {
+        for (input, want) in [
+            (0, 96),
+            (96, 96),
+            (111, 96),
+            (112, 96),
+            (113, 128),
+            (150, 160),
+            (160, 160),
+            (176, 160),
+            (177, 192),
+            (9999, 192),
+        ] {
+            let mut s = Settings::default();
+            s.audio.bitrate_kbps = input;
+            assert_eq!(s.sanitized().audio.bitrate_kbps, want, "{input}");
+        }
+    }
+
+    #[test]
+    fn sanitized_gain() {
+        for (input, want) in [
+            (f64::NAN, 0.0),
+            (f64::INFINITY, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (-25.0, -20.0),
+            (25.0, 20.0),
+            (-7.5, -7.5),
+        ] {
+            let mut s = Settings::default();
+            s.audio.mic.gain_db = input;
+            assert_eq!(s.sanitized().audio.mic.gain_db, want, "{input}");
+        }
+    }
+
+    #[test]
+    fn sanitized_lists() {
+        let mut s = Settings::default();
+        s.audio.comms.apps = vec![
+            " Discord.EXE ".into(),
+            "".into(),
+            "mumble.exe".into(),
+            "discord.exe".into(),
+            "   ".into(),
+            "Zoom.exe".into(),
+        ];
+        s.audio.game.exclude = vec!["A.exe".into(), "a.exe".into()];
+        s.games.always = vec![" X.exe".into(), "x.EXE".into(), "".into()];
+        s.games.never = vec!["B.exe ".into(), "c.exe".into(), "b.exe".into()];
+        let s = s.sanitized();
+        assert_eq!(
+            s.audio.comms.apps,
+            vec!["discord.exe", "mumble.exe", "zoom.exe"]
+        );
+        assert_eq!(s.audio.game.exclude, vec!["a.exe"]);
+        assert_eq!(s.games.always, vec!["x.exe"]);
+        assert_eq!(s.games.never, vec!["b.exe", "c.exe"]);
+    }
+
+    #[test]
+    fn sanitized_hotkey() {
+        let mut s = Settings::default();
+        s.replay.hotkey = "shift + ctrl + f9".into();
+        assert_eq!(s.clone().sanitized().replay.hotkey, "Ctrl+Shift+F9");
+        s.replay.hotkey = "Banana".into();
+        assert_eq!(s.clone().sanitized().replay.hotkey, "Alt+F8");
+        s.replay.hotkey = "A".into();
+        assert_eq!(s.clone().sanitized().replay.hotkey, "Alt+F8");
+        assert_eq!(s.hotkey().to_string(), "Alt+F8");
+    }
+
+    #[test]
+    fn sanitized_optional_strings() {
+        let mut s = Settings::default();
+        s.general.clips_dir = Some("   ".into());
+        s.audio.mic.device = Some("".into());
+        s.export.ffmpeg_path = Some(" C:\\ff\\ffmpeg.exe ".into());
+        s.export.dir = Some("\t".into());
+        s.capture.display = "  ".into();
+        s.export.last_preset = " ".into();
+        let s = s.sanitized();
+        assert_eq!(s.general.clips_dir, None);
+        assert_eq!(s.audio.mic.device, None);
+        assert_eq!(s.export.ffmpeg_path.as_deref(), Some("C:\\ff\\ffmpeg.exe"));
+        assert_eq!(s.export.dir, None);
+        assert_eq!(s.capture.display, "auto");
+        assert_eq!(s.export.last_preset, "20mb");
+        assert_eq!(Settings::default().sanitized(), Settings::default());
+    }
+
+    #[test]
+    fn restart_set() {
+        let base = Settings::default();
+        let changes: Vec<(&str, fn(&mut Settings))> = vec![
+            ("replay.seconds", |s| s.replay.seconds = 60),
+            ("video.resolution", |s| {
+                s.video.resolution = Resolution::Native
+            }),
+            ("video.fps", |s| s.video.fps = 30),
+            ("video.bitrate_kbps", |s| s.video.bitrate_kbps = 30_000),
+            ("video.rate_control", |s| {
+                s.video.rate_control = RateControl::Cbr
+            }),
+            ("video.encoder", |s| s.video.encoder = EncoderChoice::Intel),
+            ("video.preset", |s| {
+                s.video.preset = EncoderPreset::Performance
+            }),
+            ("video.hdr_tonemap", |s| s.video.hdr_tonemap = false),
+            ("capture.display", |s| s.capture.display = "x".into()),
+            ("audio.bitrate_kbps", |s| s.audio.bitrate_kbps = 128),
+        ];
+        for (name, f) in changes {
+            let mut new = base.clone();
+            f(&mut new);
+            assert!(base.restart_required(&new), "{name}");
+        }
+        let live: Vec<(&str, fn(&mut Settings))> = vec![
+            ("replay.hotkey", |s| s.replay.hotkey = "Alt+F9".into()),
+            ("replay.hotkey_mode", |s| {
+                s.replay.hotkey_mode = HotkeyMode::Hook
+            }),
+            ("capture.cursor", |s| s.capture.cursor = false),
+            ("capture.when", |s| s.capture.when = CaptureWhen::GamesOnly),
+            ("audio.mic.gain_db", |s| s.audio.mic.gain_db = 3.0),
+            ("audio.comms.apps", |s| s.audio.comms.apps.clear()),
+            ("general.clips_dir", |s| {
+                s.general.clips_dir = Some("D:\\".into())
+            }),
+            ("performance", |s| {
+                s.performance.gpu_priority = GpuPriority::Normal
+            }),
+            ("export.last_preset", |s| {
+                s.export.last_preset = "full".into()
+            }),
+        ];
+        for (name, f) in live {
+            let mut new = base.clone();
+            f(&mut new);
+            assert!(!base.restart_required(&new), "{name}");
+        }
+        assert!(!base.restart_required(&base.clone()));
+    }
+
+    #[test]
+    fn resolution_heights() {
+        assert_eq!(Resolution::Native.max_height(), None);
+        assert_eq!(Resolution::P2160.max_height(), Some(2160));
+        assert_eq!(Resolution::P1440.max_height(), Some(1440));
+        assert_eq!(Resolution::P1080.max_height(), Some(1080));
+        assert_eq!(Resolution::P720.max_height(), Some(720));
+    }
+
+    #[test]
+    fn buffer_maths_defaults() {
+        let s = Settings::default();
+        assert_eq!(s.peak_video_bps(), 30_000_000);
+        // 30e6 / 8 = 3_750_000; * 32 = 120_000_000; * 1.1 = 132_000_000
+        // 3 * 160_000 / 8 = 60_000; * 32 = 1_920_000; + 8 MiB = 8_388_608
+        assert_eq!(s.buffer_limit_bytes(), 142_308_608);
+        // (20_000_000 + 480_000) / 8 * 30
+        assert_eq!(s.buffer_typical_bytes(), 76_800_000);
+
+        let mut cbr = s.clone();
+        cbr.video.rate_control = RateControl::Cbr;
+        assert_eq!(cbr.peak_video_bps(), 22_000_000);
+        // 22e6 / 8 = 2_750_000; * 32 = 88_000_000; * 1.1 = 96_800_000
+        assert_eq!(cbr.buffer_limit_bytes(), 96_800_000 + 1_920_000 + 8_388_608);
+    }
+}

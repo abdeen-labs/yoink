@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Abdeen Industries
+
+[package]
+name = "yoink-export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+yoink-media.workspace = true
+yoink-mp4.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true

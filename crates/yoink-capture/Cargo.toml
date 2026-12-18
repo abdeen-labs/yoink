@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Abdeen Industries
+
+[package]
+name = "yoink-capture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+yoink-media.workspace = true
+yoink-win.workspace = true
+windows = { workspace = true, features = ["Win32_Foundation"] }
+thiserror.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true

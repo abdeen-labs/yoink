@@ -1,5 +1,72 @@
 Third-Party Notices
 ===================
 
-Yoink includes or depends on third-party components. Those components and
-their licenses will be listed in this file.
+Yoink is licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
+It is built with the third-party components listed below. Each component remains
+under its own licence; the licence expression given is the one the component
+declares in its package metadata. Where a component is dual-licensed
+("MIT OR Apache-2.0"), Yoink uses it under the Apache License, Version 2.0.
+
+This file lists the direct dependencies. Their transitive dependencies are
+recorded in Cargo.lock; a complete list with licence texts will be generated
+and added here when packaging is done.
+
+
+Rust crates (direct dependencies)
+---------------------------------
+
+windows 0.101.0
+    Licence:  MIT OR Apache-2.0
+    Upstream: https://github.com/microsoft/windows-rs
+
+windows-core 0.101.0
+    Licence:  MIT OR Apache-2.0
+    Upstream: https://github.com/microsoft/windows-rs
+
+serde 1.0.230
+    Licence:  MIT OR Apache-2.0
+    Upstream: https://github.com/serde-rs/serde
+
+serde_json 1.0.157
+    Licence:  MIT OR Apache-2.0
+    Upstream: https://github.com/serde-rs/json
+
+log 0.4.35
+    Licence:  MIT OR Apache-2.0
+    Upstream: https://github.com/rust-lang/log
+
+thiserror 2.0.21
+    Licence:  MIT OR Apache-2.0
+    Upstream: https://github.com/dtolnay/thiserror
+
+anyhow 1.0.105
+    Licence:  MIT OR Apache-2.0
+    Upstream: https://github.com/dtolnay/anyhow
+
+
+FFmpeg (separate executable)
+----------------------------
+
+Yoink does not link FFmpeg and contains no FFmpeg code. The Yoink UI runs a
+user-supplied or separately distributed ffmpeg.exe as a child process for
+editing and export (thumbnails, waveform peaks, audio extraction for preview,
+and export). The recorder daemon never runs FFmpeg.
+
+FFmpeg is licensed under the GNU Lesser General Public License version 2.1 or
+later (LGPL-2.1-or-later) or the GNU General Public License version 2 or later
+(GPL-2.0-or-later), depending on how a given build was configured. Builds that
+include libx264 are licensed under the GPL. The licence of the specific FFmpeg
+build shipped with a Yoink installer, together with where to obtain its
+corresponding source code, will be listed here when packaging is done.
+
+Upstream: https://ffmpeg.org/
+
+
+Reference projects
+------------------
+
+During design, the source code of several open-source game clippers was
+studied (zeo/clip, kyle-barth/backtrack, Nikibudd/discord-clip,
+FaulMit/captail, BioBuch/Rewind, Tomski889/LeanClip, maxwhackem/vidyaclips,
+EinFabo/clippiboy and iBowie/ReplayCapture; details in docs/research-notes.md).
+They contributed ideas only. No code from any of them is included in Yoink.
