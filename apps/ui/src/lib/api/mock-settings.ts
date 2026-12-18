@@ -28,6 +28,7 @@ import type {
   SettingsInfo,
   SettingsSetResult,
 } from './types';
+import { captureDisplay, outputHeight } from '../settings-format';
 
 export const settingsSwitches = ['nodaemon', 'refuse', 'hotkey-taken', 'noffmpeg', 'long-path'] as const;
 export type SettingsSwitch = (typeof settingsSwitches)[number];
@@ -136,6 +137,23 @@ function sanitized(s: Settings): Settings {
   return out;
 }
 
+/**
+ * The buffer figures of `Settings::buffer_typical_bytes` / `buffer_limit_bytes`, enough for the
+ * mock. The status's buffer limit uses the same numbers, so the Performance table and the Video
+ * section's "at most" agree.
+ */
+function estimateOf(x: Settings): BufferEstimate {
+  const c = sanitized(x);
+  const video = c.video.bitrate_kbps * 1000;
+  const audio = 3 * c.audio.bitrate_kbps * 1000;
+  const peak = c.video.rate_control === 'vbr' ? (video * 3) / 2 : (video * 11) / 10;
+  const secs = c.replay.seconds;
+  return {
+    typical_bytes: Math.floor(((video + audio) / 8) * secs),
+    limit_bytes: Math.floor((((peak / 8) * (secs + 2) * 11) / 10) + (audio / 8) * (secs + 2) + 8 * 1024 * 1024),
+  };
+}
+
 export interface MockSettingsHooks {
   settings: Settings;
   status(): RecorderStatus | null;
@@ -145,6 +163,8 @@ export interface MockSettingsHooks {
 export interface MockSettings {
   set(next: Settings): Promise<SettingsSetResult>;
   suspend(on: boolean): void;
+  /** A status as the recorder would report it with the current settings. */
+  follow(st: RecorderStatus): RecorderStatus;
   displays(): DisplayInfo[];
   encoders(): EncoderInfo[];
   devices(): CaptureDevice[];
@@ -175,23 +195,46 @@ export function createMockSettings(switches: Set<SettingsSwitch>, hooks: MockSet
   let suspended = false;
   let ffmpegFound = !switches.has('noffmpeg');
 
-  function hotkeyStatus(): void {
-    const st = hooks.status();
-    if (!st) return;
+  /** The name of the microphone the settings choose (the Windows default when none is). */
+  function micName(): string {
+    const chosen = s.audio.mic.device;
+    const all = [...DEVICES, UNPLUGGED];
+    const d = chosen ? all.find((x) => x.id === chosen) : DEVICES.find((x) => x.is_default);
+    return d?.name ?? 'Default';
+  }
+
+  /** `st` as the recorder would report it with the current settings. */
+  function follow(st: RecorderStatus): RecorderStatus {
     const registered = !suspended && !(mock.hotkeyTaken && s.replay.hotkey !== 'Alt+F8');
     const warnings = st.warnings.filter((w) => w !== 'hotkey_unregistered');
     if (!registered && !suspended) warnings.push('hotkey_unregistered');
-    hooks.setStatus({
+    const display = captureDisplay(DISPLAYS, s.capture.display);
+    const height = outputHeight(s.video.resolution, display?.height ?? null) ?? 1080;
+    const width = display ? Math.round((height * display.width) / display.height / 2) * 2 : Math.round((height * 16) / 9);
+    const limit = estimateOf(s).limit_bytes;
+    return {
       ...st,
       warnings,
       hotkey: { combo: s.replay.hotkey, registered, mode: s.replay.hotkey_mode },
-      buffer: { ...st.buffer, seconds: s.replay.seconds },
+      video: st.video && { ...st.video, width, height, fps: s.video.fps, bitrate_kbps: s.video.bitrate_kbps },
+      buffer: {
+        ...st.buffer,
+        seconds: s.replay.seconds,
+        seconds_filled: Math.min(st.buffer.seconds_filled, s.replay.seconds),
+        bytes: Math.min(st.buffer.bytes, limit),
+        max_bytes: limit,
+      },
       audio: {
         game: { ...st.audio.game, enabled: s.audio.game.enabled },
         comms: { ...st.audio.comms, enabled: s.audio.comms.enabled },
-        mic: { ...st.audio.mic, enabled: s.audio.mic.enabled },
+        mic: { ...st.audio.mic, enabled: s.audio.mic.enabled, description: micName() },
       },
-    });
+    };
+  }
+
+  function hotkeyStatus(): void {
+    const st = hooks.status();
+    if (st) hooks.setStatus(follow(st));
   }
 
   function ffmpeg(): FfmpegStatus {
@@ -239,16 +282,10 @@ export function createMockSettings(switches: Set<SettingsSwitch>, hooks: MockSet
       await delay(LATENCY_MS);
       return ffmpeg();
     },
+    follow,
     async estimate(x) {
-      const c = sanitized(x);
-      const video = c.video.bitrate_kbps * 1000;
-      const audio = 3 * c.audio.bitrate_kbps * 1000;
-      const peak = c.video.rate_control === 'vbr' ? (video * 3) / 2 : (video * 11) / 10;
-      const secs = c.replay.seconds;
-      return {
-        typical_bytes: Math.floor(((video + audio) / 8) * secs),
-        limit_bytes: Math.floor((((peak / 8) * (secs + 2) * 11) / 10) + (audio / 8) * (secs + 2) + 8 * 1024 * 1024),
-      };
+      await delay(LATENCY_MS);
+      return estimateOf(x);
     },
     async hotkeyCheck(text) {
       return mockHotkeyCheck(text);

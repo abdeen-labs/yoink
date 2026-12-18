@@ -171,7 +171,8 @@ impl App {
                 "the recorder is not buffering",
             ));
         }
-        match self.saver.save_seconds(reason, seconds) {
+        let game = self.games.state.clip_game(self.games.now_hns());
+        match self.saver.save_seconds(reason, seconds, game) {
             Ok(_) => Ok(()),
             Err(SaveRejected::Busy) => Err(IpcError::new(
                 ErrorCode::SaveInProgress,
@@ -290,6 +291,9 @@ impl App {
             crate::daemon::set_working_set(s);
             self.sup.restart_now();
             self.kick();
+        }
+        if ch.games {
+            self.reset_game_rules();
         }
         if ch.capture_when {
             self.supervise_hold();

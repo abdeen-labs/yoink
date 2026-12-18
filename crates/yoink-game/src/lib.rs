@@ -42,4 +42,4 @@ pub use name::{
 };
 pub use probe::{SystemProbe, file_description};
 pub use tracker::{Game, GameEvent, ProcessProbe, Tracker};
-pub use window::{foreground_window, window_info};
+pub use window::{current_process_elevated, foreground_window, window_info};

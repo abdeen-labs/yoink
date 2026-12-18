@@ -51,11 +51,13 @@
 <SettingRow label="Third-party notices" status={noticesStatus}>
   {#snippet children()}
     <span title={info && !info.notices ? 'The notices file is not next to the program.' : undefined}>
+      <!-- The row's label already says what this opens; the button says what it does. -->
       <Button
+        aria-label="Open third-party notices"
         disabled={!info?.notices}
         onclick={() => void run(() => backend.openNotices(), (m) => (noticesStatus = m))}
       >
-        Third-party notices
+        Open
       </Button>
     </span>
   {/snippet}

@@ -101,6 +101,11 @@ export function suggestedBitrateMbps(height: number, fps: number): number {
   return row?.mbps[col] ?? 20;
 }
 
+/** The note under the bitrate while it equals the suggestion: "Suggested for 1080p at 60 fps". */
+export function suggestionNote(height: number, fps: number): string {
+  return `Suggested for ${height}p at ${fps} fps`;
+}
+
 /** Bitrate slider stops in Mbps: 1 Mbps steps from 2 to 50, then 5 Mbps steps to 150. */
 export const BITRATE_STOPS: readonly number[] = [
   ...Array.from({ length: 49 }, (_, i) => i + 2),

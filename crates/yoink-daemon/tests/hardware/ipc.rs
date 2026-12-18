@@ -180,7 +180,8 @@ fn hw_ipc_protocol_settings_and_shutdown() {
         .unwrap();
     assert_eq!(mtime, mtime2, "settings file rewritten");
 
-    // Capture mode: games only waits (no game detection yet), always buffers again.
+    // Capture mode: games only waits (the test's foreground file is empty: no game), always
+    // buffers again.
     new.capture.when = CaptureWhen::GamesOnly;
     c.call("settings.set", json!({"settings": new})).unwrap();
     let s = wait_status(&mut c, Duration::from_secs(5), |s| {

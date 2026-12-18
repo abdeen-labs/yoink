@@ -4,13 +4,13 @@
 //! The video thread: frame clock, capture, encoder submit/pump, ring push (architecture 7.2,
 //! 7.5). It creates and owns everything COM/MF-related it uses.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use yoink_capture::{CaptureStats, FrameSource};
+use yoink_capture::{CaptureError, CaptureStats, CaptureTarget, FrameSource};
 use yoink_encode::{EncoderStats, SubmitResult, create_video_encoder};
 use yoink_media::ReplayRing;
 use yoink_proto::settings::Settings;
@@ -28,6 +28,22 @@ const MAX_RELEASES: usize = 64;
 const STOP_DRAIN: Duration = Duration::from_millis(500);
 /// Test hook: the video thread fails once, this many seconds after it became ready.
 pub const ENV_TEST_FAIL_AFTER: &str = "YOINK_TEST_FAIL_VIDEO_AFTER_S";
+
+/// After a retarget, the report waits at most this long for the loop to be on time again.
+const RETARGET_REPORT_MAX: Duration = Duration::from_secs(2);
+
+/// A retarget waiting to be reported (see the loop).
+#[derive(Clone, Copy, Debug)]
+struct Retargeted {
+    from: isize,
+    to: isize,
+    /// How long `FrameSource::retarget` took.
+    took: Duration,
+    /// When it finished.
+    at: Instant,
+    /// `VideoShared::dropped` before it.
+    dropped_before: u64,
+}
 
 /// The test failure fires only once per process.
 static TEST_FAILURE_USED: AtomicBool = AtomicBool::new(false);
@@ -78,6 +94,18 @@ pub struct VideoShared {
     /// Capture the mouse cursor. Set by the owner (live setting); the thread applies a change
     /// at its next tick.
     pub cursor: AtomicBool,
+    /// Retarget request slot: an `HMONITOR` the capture should move to, 0 = none. Written by
+    /// the owner (main thread), read once per frame by the thread, which clears it and calls
+    /// `FrameSource::retarget` (also when it names the monitor already captured: the main
+    /// thread decides whether a move is wanted). A failed retarget is not retried.
+    pub want_monitor: AtomicIsize,
+    /// The `HMONITOR` actually being captured (set by the thread at start and after a
+    /// retarget); the save toast shows there.
+    pub monitor: AtomicIsize,
+    /// The captured display is in HDR mode now: set by the thread at start, about once per
+    /// second (the capture re-reads the display state that often) and after a retarget. Shared
+    /// with the saver, so a clip's `hdr_tonemapped` is the state at the time of the save.
+    pub hdr: Arc<AtomicBool>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -161,6 +189,7 @@ fn run(
     let timer = PreciseTimer::new()
         .map_err(|e| PipelineError::new(codes::INTERNAL, format!("timer: {e}")))?;
     let source_hdr = source.stats().hdr;
+    shared.hdr.store(source_hdr, Ordering::Release);
     let _ = ready.try_send(Ok(VideoReady {
         width,
         height,
@@ -178,6 +207,8 @@ fn run(
     let mut n: i64 = 0;
     let mut ticks_since_snapshot = 0u32;
     let mut cursor = s.capture.cursor;
+    let mut moved: Option<Retargeted> = None;
+    shared.monitor.store(p.monitor, Ordering::Release);
 
     let result = loop {
         if shared.stop.load(Ordering::Acquire) {
@@ -191,6 +222,22 @@ fn run(
             n = target;
             continue;
         }
+        // After a retarget: report once the loop is on time again (the slots it lost while the
+        // capture session was replaced are counted by then), or after 2 s at the latest.
+        if let Some(r) = moved
+            && (p.clock.now() <= clock.tick_time(n) + interval
+                || r.at.elapsed() >= RETARGET_REPORT_MAX)
+        {
+            moved = None;
+            let skipped = shared.dropped.load(Ordering::Relaxed) - r.dropped_before;
+            log::info!(
+                "video thread: capture retargeted from monitor {:#x} to {:#x} in {} ms, {skipped} \
+                 frame slots skipped",
+                r.from,
+                r.to,
+                r.took.as_millis()
+            );
+        }
         let want_cursor = shared.cursor.load(Ordering::Relaxed);
         if want_cursor != cursor {
             cursor = want_cursor;
@@ -199,6 +246,30 @@ fn run(
                 "video thread: cursor capture {}",
                 if cursor { "on" } else { "off" }
             );
+        }
+        // The retarget request slot: one atomic load per frame.
+        let want = shared.want_monitor.load(Ordering::Acquire);
+        if want != 0 {
+            // A newer request that arrived meanwhile stays in the slot for the next frame.
+            let _ =
+                shared
+                    .want_monitor
+                    .compare_exchange(want, 0, Ordering::AcqRel, Ordering::Relaxed);
+            let dropped_before = shared.dropped.load(Ordering::Relaxed);
+            let t = Instant::now();
+            match retarget(&mut source, shared, want) {
+                Err(e) => break Err(e),
+                Ok(Some(from)) => {
+                    moved = Some(Retargeted {
+                        from,
+                        to: want,
+                        took: t.elapsed(),
+                        at: Instant::now(),
+                        dropped_before,
+                    });
+                }
+                Ok(None) => {}
+            }
         }
         if fail_at.is_some_and(|d| started.elapsed() >= d)
             && !TEST_FAILURE_USED.swap(true, Ordering::AcqRel)
@@ -269,9 +340,11 @@ fn run(
         ticks_since_snapshot += 1;
         if ticks_since_snapshot >= fps {
             ticks_since_snapshot = 0;
+            let capture = source.stats();
+            shared.hdr.store(capture.hdr, Ordering::Release);
             *lock(&shared.snapshot) = VideoSnapshot {
                 encoder: encoder.stats(),
-                capture: source.stats(),
+                capture,
             };
         }
         n += 1;
@@ -305,6 +378,44 @@ fn run(
     drop(encoder);
     drop(source);
     result
+}
+
+/// Moves the capture to monitor `to`; returns the monitor it came from (None when it stayed
+/// after a failure). The output size, encoder and ring stay (D-06). A lost
+/// device ends the thread (the usual restart path); any other failure is logged and the capture
+/// goes back to the monitor it had (`FrameSource::retarget` drops the old session before it
+/// starts the new one); only if that fails too does the thread end.
+fn retarget(
+    source: &mut FrameSource,
+    shared: &VideoShared,
+    to: isize,
+) -> Result<Option<isize>, PipelineError> {
+    let from = shared.monitor.load(Ordering::Acquire);
+    match source.retarget(CaptureTarget::Monitor(to)) {
+        Ok(()) => {
+            shared.monitor.store(to, Ordering::Release);
+            shared.hdr.store(source.stats().hdr, Ordering::Release);
+            Ok(Some(from))
+        }
+        Err(e @ CaptureError::DeviceLost(_)) => Err(PipelineError::new(
+            codes::CAPTURE_FAILED,
+            format!("retarget to monitor {to:#x}: {e}"),
+        )),
+        Err(e) => {
+            log::warn!(
+                "video thread: retarget to monitor {to:#x} failed ({e}); staying on {from:#x}"
+            );
+            source
+                .retarget(CaptureTarget::Monitor(from))
+                .map_err(|e2| {
+                    PipelineError::new(
+                        codes::CAPTURE_FAILED,
+                        format!("capture lost after a failed retarget: {e2}"),
+                    )
+                })
+                .map(|()| None)
+        }
+    }
 }
 
 fn encode_error(e: yoink_encode::EncodeError) -> PipelineError {

@@ -35,6 +35,9 @@ pub struct Changes {
     pub autostart: bool,
     /// `performance.gpu_priority`, live on the running device.
     pub gpu_priority: bool,
+    /// `games.always` / `games.never`: the game tracker is reset and looks again (a current
+    /// game that is no longer accepted ends at once, without the grace period).
+    pub games: bool,
 }
 
 impl Changes {
@@ -62,6 +65,7 @@ pub fn classify(old: &Settings, new: &Settings) -> Changes {
             || old.general.save_sound != new.general.save_sound,
         autostart: old.general.start_with_windows != new.general.start_with_windows,
         gpu_priority: !restart && old.performance.gpu_priority != new.performance.gpu_priority,
+        games: old.games.always != new.games.always || old.games.never != new.games.never,
     }
 }
 
@@ -77,11 +81,41 @@ mod tests {
     #[test]
     fn equal_settings_trigger_nothing() {
         assert!(classify(&d(), &d()).is_empty());
-        // Fields applied by nobody (export, games, capture mode) trigger nothing either.
+        // Fields applied by nobody (export) trigger nothing either.
         let mut n = d();
         n.export.copy_to_clipboard = false;
-        n.games.always.push("x.exe".into());
         assert!(classify(&d(), &n).is_empty());
+    }
+
+    #[test]
+    fn game_lists_are_live() {
+        let only_games = Changes {
+            games: true,
+            ..Default::default()
+        };
+        let mut n = d();
+        n.games.always.push("x.exe".into());
+        assert_eq!(classify(&d(), &n), only_games);
+        let mut n = d();
+        n.games.never.push("y.exe".into());
+        assert_eq!(classify(&d(), &n), only_games);
+        // Removing an entry again is a change too.
+        assert_eq!(classify(&n, &d()), only_games);
+        // Together with a restart-set change both apply.
+        n.replay.seconds = 45;
+        assert_eq!(
+            classify(&d(), &n),
+            Changes {
+                restart: true,
+                games: true,
+                ..Default::default()
+            }
+        );
+        // Neither capture.when nor capture.display touches the tracker.
+        let mut n = d();
+        n.capture.when = yoink_proto::settings::CaptureWhen::GamesOnly;
+        n.capture.display = r"\\.\DISPLAY2".into();
+        assert!(!classify(&d(), &n).games);
     }
 
     #[test]

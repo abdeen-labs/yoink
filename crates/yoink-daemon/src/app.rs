@@ -5,10 +5,10 @@
 //! (1 Hz), meters (10 Hz while subscribed), the hotkey, IPC messages and save results. The
 //! method calls themselves are in [`crate::handlers`].
 //!
-//! Inputs for the next task: the current game goes into [`App::game_pid`] (one place; it drives
-//! the audio policy, the `games_only` hold and the pipeline start) and its facts into
-//! `App::game` (read through [`App::current_game`]: status, tray menu, toast); an elevated game
-//! sets `App::game_elevated` (the `game_elevated` warning and the second tooltip line). A save's
+//! Game detection ([`crate::game_watch`]) keeps [`App::game_pid`] (audio policy, pipeline
+//! start), `App::game` (read through [`App::current_game`]: status, tray menu, toast) and
+//! `App::game_elevated` (the `game_elevated` warning) in step with the current game; the
+//! `games_only` hold and clip naming also see the game in its grace period. A save's
 //! outcome arrives on the main thread in [`App::on_saved`], which shows the toast. The tray
 //! lives in [`crate::shell_ui`]; its commands call the same `App` methods as IPC.
 
@@ -24,13 +24,17 @@ use yoink_proto::ipc::{
 };
 use yoink_proto::paths::Paths;
 use yoink_proto::settings::{CaptureWhen, Settings};
-use yoink_proto::status::{ClipSaved, GameInfo, PausedReason, RecorderState, RecorderStatus};
+use yoink_proto::status::{ClipSaved, GameInfo, RecorderState, RecorderStatus};
 
+use crate::away::hold_order;
+use crate::away_watch::AwayWatch;
 use crate::daemon::{
-    METER_TIMER_ID, RunOptions, TICK_MS, TIMER_ID, WM_APP_HOOK, WM_APP_KICK, WM_APP_SAVED,
-    deadline, env_seconds, post,
+    METER_TIMER_ID, RunOptions, TICK_MS, TIMER_ID, WM_APP_GAME, WM_APP_HOOK, WM_APP_KICK,
+    WM_APP_SAVED, deadline, env_seconds, post,
 };
+use crate::display_change::DisplayWatch;
 use crate::feedback::{Origin, SaveEvent, failure_reason};
+use crate::game_watch::GameWatch;
 use crate::hotkey::HotkeyManager;
 use crate::ipc::dispatch::Session;
 use crate::ipc::subs::Subscriptions;
@@ -70,16 +74,21 @@ pub struct App {
     pub(crate) save_waiters: Vec<(ClientId, u64)>,
     /// `buffer.set_paused`: not persisted.
     pub(crate) user_paused: bool,
-    /// The current game's process. The one input for game detection (next task); always None
-    /// for now.
+    /// The current game's process (set by game detection; not the game in grace).
     pub(crate) game_pid: Option<u32>,
-    /// The current game's facts (name, exe, pid), set together with `game_pid` by game
-    /// detection (next task); always None for now. Read through [`App::current_game`].
+    /// The current game's facts (name, exe, pid), set together with `game_pid`. Read through
+    /// [`App::current_game`].
     pub(crate) game: Option<GameInfo>,
     /// The current game runs elevated (warning `game_elevated`); set by game detection.
     pub(crate) game_elevated: bool,
+    /// Game detection: tracker, foreground hook, current game and game in grace.
+    pub(crate) games: GameWatch,
     /// Tray icon, menu and save feedback.
     pub(crate) shell: ShellUi,
+    /// Lock, disconnect, secure desktop and sleep ([`crate::away_watch`]).
+    pub(crate) away: AwayWatch,
+    /// `WM_DISPLAYCHANGE` debounce and the display last seen ([`crate::display_change`]).
+    pub(crate) display: DisplayWatch,
     /// Change key of the last `status` event sent.
     last_status: Option<RecorderStatus>,
     meters_on: bool,
@@ -136,7 +145,10 @@ impl App {
             )
         };
         let hotkey = HotkeyManager::new(hwnd, WM_APP_HOOK, &settings, opts.console);
+        let games = GameWatch::new(hwnd, WM_APP_GAME, &settings);
         let shell = ShellUi::new(hwnd);
+        let away = AwayWatch::new(hwnd);
+        crate::audio_retry::arm_test_hook();
 
         let pipe =
             yoink_proto::paths::pipe_name(&paths.profile, yoink_win::util::current_session_id());
@@ -179,7 +191,10 @@ impl App {
             game_pid: None,
             game: None,
             game_elevated: false,
+            games,
             shell,
+            away,
+            display: DisplayWatch::default(),
             last_status: None,
             meters_on: false,
             exit_at: deadline(opts.exit_after),
@@ -191,21 +206,22 @@ impl App {
         }
     }
 
-    /// The hold the pipeline should be under now.
+    /// The hold the pipeline should be under now: the user's pause, then away (sleep, then
+    /// locked), then the `games_only` hold (which sees the game in its grace period).
     pub(crate) fn desired_hold(&self) -> Option<Hold> {
-        if self.user_paused {
-            Some(Hold::Paused(PausedReason::User))
-        } else if self.settings.capture.when == CaptureWhen::GamesOnly && self.game_pid.is_none() {
-            Some(Hold::Waiting)
-        } else {
-            None
-        }
+        hold_order(
+            self.user_paused,
+            self.away.state.reason(Instant::now()),
+            self.settings.capture.when == CaptureWhen::GamesOnly
+                && self.games.state.hold_applies(self.games.now_hns()),
+        )
     }
 
     /// Supervision: hold, pipeline health, state. Returns true when the state changed.
     fn supervise(&mut self) -> bool {
         self.sup.set_hold(self.desired_hold());
-        self.sup.tick(&self.settings, self.game_pid);
+        let monitor = self.games.state.start_monitor(self.games.now_hns());
+        self.sup.tick(&self.settings, self.game_pid, monitor);
         let state = self.sup.state();
         {
             let mut s = self.shared.lock();
@@ -241,10 +257,14 @@ impl App {
             unsafe { PostQuitMessage(0) };
             return;
         }
+        self.game_tick();
+        self.away_tick(self.tick);
+        self.display_tick();
         let changed = self.supervise();
         if self.test_save_at.is_some_and(|t| Instant::now() >= t) {
             self.test_save_at = None;
-            let _ = self.saver.save("test hook");
+            let game = self.games.state.clip_game(self.games.now_hns());
+            let _ = self.saver.save_seconds("test hook", None, game);
         }
         self.tick = self.tick.wrapping_add(1);
         if self.tick.is_multiple_of(STATS_EVERY) {
@@ -276,7 +296,7 @@ impl App {
         self.save_from_user(Origin::Hotkey);
     }
 
-    /// The current game, if any (none until game detection exists).
+    /// The current game, if any (not the game in its grace period).
     pub(crate) fn current_game(&self) -> Option<&GameInfo> {
         self.game.as_ref()
     }
@@ -441,6 +461,7 @@ impl App {
         let t = Instant::now();
         log::info!("shutting down");
         self.shell.remove_icon();
+        self.away.unregister(self.hwnd);
         // SAFETY: our window and timers.
         unsafe {
             let _ = KillTimer(Some(self.hwnd), TIMER_ID);

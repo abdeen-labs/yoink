@@ -79,9 +79,8 @@
         <Checkbox checked={exportPanel.keepTracks} disabled={busy} onchange={(v) => exportPanel.setKeepTracks(v)}>
           Keep separate tracks
         </Checkbox>
-        {#if !exportPanel.keepTracks}<p class="note body">Mixed to one track</p>{/if}
       {:else}
-        <p class="note body">Mixed to one track so it plays everywhere.</p>
+        <p class="note small">Mixed to one track so it plays everywhere.</p>
       {/if}
       <ul class="tracks">
         {#each tracks as track, i (track.index)}
@@ -144,13 +143,17 @@
     margin: 0;
   }
 
+  /* Sections are 16 apart, not the spec's 24: with 24 the spec's own sizes (head 28, seven 44 px
+     rows, the audio and destination sections, the 69 px action area) need 652 px where the
+     default window leaves 643, so the panel scrolled at 1280 x 800 and its rows were narrower
+     than the Export button. The head-to-preset gap was already 16, so all three gaps agree. */
   .scroll {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: var(--s-24);
+    gap: var(--s-16);
     padding: var(--s-16);
   }
 
@@ -158,10 +161,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--s-8);
-  }
-
-  .caption {
-    color: var(--fg-1);
   }
 
   .note {

@@ -19,6 +19,9 @@ pub enum ShellError {
     /// `Shell_NotifyIconW`, which returns only `FALSE`).
     #[error("{0} failed")]
     Failed(&'static str),
+    /// Something did not answer in time (for example the hook thread reporting its install).
+    #[error("{0} did not answer in time")]
+    Timeout(&'static str),
     /// [`crate::HookHotkey::install`] was called while a hook is already installed.
     #[error("a keyboard hook is already installed in this process")]
     HookAlreadyInstalled,

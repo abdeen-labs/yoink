@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use yoink_media::{HNS_PER_SEC, Hns, ReplayRing};
 use yoink_proto::clip::{
-    APP_NAME, ClipMetadata, ClipTrack, ClipVideo, DateTime, TrackRole, clip_relative_path,
-    format_utc_iso, uuid_v4_from_bytes,
+    APP_NAME, ClipGame, ClipMetadata, ClipTrack, ClipVideo, DateTime, TrackRole,
+    clip_relative_path, format_utc_iso, uuid_v4_from_bytes,
 };
 use yoink_proto::ipc::ErrorCode;
 use yoink_proto::status::ClipSaved;
@@ -43,6 +43,31 @@ pub struct SaveSource {
     pub video: ClipVideo,
     /// Replay length requested.
     pub seconds: u32,
+    /// The captured display's live HDR state: `video.hdr_tonemapped` is taken from it when the
+    /// save is asked for (None: keep `video` as it is).
+    pub hdr: Option<HdrNow>,
+}
+
+/// The live HDR state of a pipeline and its tonemap setting.
+#[derive(Clone)]
+pub struct HdrNow {
+    /// Set by the video thread (`VideoShared::hdr`).
+    pub source: Arc<AtomicBool>,
+    /// `video.hdr_tonemap` of the run.
+    pub tonemap: bool,
+}
+
+impl HdrNow {
+    /// `hdr_tonemapped` for a clip saved now.
+    pub fn tonemapped(&self) -> bool {
+        hdr_tonemapped(self.source.load(Ordering::Acquire), self.tonemap)
+    }
+}
+
+/// A clip is tonemapped when the display was in HDR mode at the time of the save and tonemapping
+/// is on. Pure.
+pub fn hdr_tonemapped(source_hdr: bool, tonemap: bool) -> bool {
+    source_hdr && tonemap
 }
 
 /// Why a save failed.
@@ -122,32 +147,40 @@ impl Saver {
         self: &Arc<Self>,
         reason: &str,
     ) -> Result<JoinHandle<Result<ClipSaved, SaveError>>, SaveRejected> {
-        self.save_seconds(reason, None)
+        self.save_seconds(reason, None, None)
     }
 
     /// [`save`](Self::save) of the last `seconds` seconds: `None`, or more than the configured
-    /// replay length, saves the configured length.
+    /// replay length, saves the configured length. `game` is the game the clip is named after,
+    /// taken by the caller when the save is asked for (None: a `Desktop` clip).
     pub fn save_seconds(
         self: &Arc<Self>,
         reason: &str,
         seconds: Option<u32>,
+        game: Option<ClipGame>,
     ) -> Result<JoinHandle<Result<ClipSaved, SaveError>>, SaveRejected> {
         let Some(mut src) = lock(&self.source).clone() else {
             log::warn!("save ({reason}) ignored: not buffering");
             return Err(SaveRejected::NotBuffering);
         };
         let t_hot = src.clock.now();
+        if let Some(h) = &src.hdr {
+            src.video.hdr_tonemapped = h.tonemapped();
+        }
         src.seconds = clip_seconds(src.seconds, seconds);
         if self.busy.swap(true, Ordering::AcqRel) {
             log::info!("save ({reason}) ignored: a save is already running");
             return Err(SaveRejected::Busy);
         }
-        log::info!("save requested ({reason})");
+        match &game {
+            Some(g) => log::info!("save requested ({reason}; game {} / {})", g.name, g.exe),
+            None => log::info!("save requested ({reason})"),
+        }
         let me = self.clone();
         let spawned = std::thread::Builder::new()
             .name("yoink-saver".into())
             .spawn(move || {
-                let r = me.run(&src, t_hot);
+                let r = me.run(&src, t_hot, game.as_ref());
                 match &r {
                     Ok(c) => log::info!("clip saved: {}", c.path),
                     Err(e) => log::error!("save failed: {e}"),
@@ -163,7 +196,12 @@ impl Saver {
         })
     }
 
-    fn run(&self, src: &SaveSource, t_hot: Hns) -> Result<ClipSaved, SaveError> {
+    fn run(
+        &self,
+        src: &SaveSource,
+        t_hot: Hns,
+        game: Option<&ClipGame>,
+    ) -> Result<ClipSaved, SaveError> {
         let t0 = Instant::now();
         let reached = wait_for_tracks(&src.ring, t_hot);
         let wait_ms = t0.elapsed().as_millis();
@@ -180,11 +218,13 @@ impl Saver {
         let utc = wintime::utc_now();
         let local = wintime::local_now();
         let clip_id = new_clip_id();
-        let meta = build_metadata(&clip_id, &utc.dt, src.seconds, &src.video);
+        let meta = build_metadata(&clip_id, &utc.dt, src.seconds, &src.video, game);
         let json = serde_json::to_string(&meta).map_err(|e| failed(format!("metadata: {e}")))?;
         let dir = lock(&self.clips_dir).clone();
-        let path = free_clip_path(&dir, &local.dt, |p| p.exists())
-            .ok_or_else(|| failed("no free file name".into()))?;
+        let path = free_clip_path(&dir, game.map(|g| g.name.as_str()), &local.dt, |p| {
+            p.exists()
+        })
+        .ok_or_else(|| failed("no free file name".into()))?;
         let t_write = Instant::now();
         let report = write_atomically(&path, |f| {
             yoink_mp4::write_clip(&snap, &json, &mut *f)
@@ -194,15 +234,14 @@ impl Saver {
         let write_ms = t_write.elapsed().as_millis();
         self.last_start_pts.store(snap.start_pts, Ordering::Release);
         drop(snap);
-        let saved = ClipSaved {
-            path: path.display().to_string(),
+        let saved = clip_saved(
+            &path,
             clip_id,
-            duration_s: report.duration as f64 / HNS_PER_SEC as f64,
-            bytes: report.bytes,
-            game: None,
-            created_utc: meta.created_utc.clone(),
-            save_ms: t0.elapsed().as_millis() as u64,
-        };
+            report.duration,
+            report.bytes,
+            &meta,
+            t0.elapsed().as_millis() as u64,
+        );
         log::info!(
             "save: {} ({:.2} s, {} bytes, {} video samples, audio frames {:?}); wait {wait_ms} ms, \
              write {write_ms} ms",
@@ -221,6 +260,26 @@ impl Saver {
 /// the sound, are driven from the main thread instead (`App::on_saved`, through the `done`
 /// callback). Nothing to do here.
 fn notify_saved(_saved: &ClipSaved) {}
+
+/// The `clip.saved` result: the game's name comes from the clip's metadata (None for Desktop).
+pub fn clip_saved(
+    path: &Path,
+    clip_id: String,
+    duration: Hns,
+    bytes: u64,
+    meta: &ClipMetadata,
+    save_ms: u64,
+) -> ClipSaved {
+    ClipSaved {
+        path: path.display().to_string(),
+        clip_id,
+        duration_s: duration as f64 / HNS_PER_SEC as f64,
+        bytes,
+        game: meta.game.as_ref().map(|g| g.name.clone()),
+        created_utc: meta.created_utc.clone(),
+        save_ms,
+    }
+}
 
 /// Seconds to save: the request, capped at the configured length (at least 1).
 pub fn clip_seconds(configured: u32, requested: Option<u32>) -> u32 {
@@ -272,13 +331,14 @@ pub fn build_metadata(
     utc: &DateTime,
     requested_seconds: u32,
     video: &ClipVideo,
+    game: Option<&ClipGame>,
 ) -> ClipMetadata {
     ClipMetadata {
         app: APP_NAME.to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
         clip_id: clip_id.to_owned(),
         created_utc: format_utc_iso(utc),
-        game: None,
+        game: game.cloned(),
         requested_seconds,
         video: video.clone(),
         tracks: TrackRole::ALL
@@ -295,15 +355,16 @@ pub fn part_path(path: &Path) -> PathBuf {
     PathBuf::from(s)
 }
 
-/// The first free clip path for `local` under `dir`: no suffix, then ` (2)`, ` (3)`, ... A name
-/// is free when neither it nor its `.part` exists.
+/// The first free clip path for `local` under `dir`, in the game's folder (`None`: Desktop):
+/// no suffix, then ` (2)`, ` (3)`, ... A name is free when neither it nor its `.part` exists.
 pub fn free_clip_path(
     dir: &Path,
+    game: Option<&str>,
     local: &DateTime,
     exists: impl Fn(&Path) -> bool,
 ) -> Option<PathBuf> {
     for collision in std::iter::once(0).chain(2..10_000) {
-        let p = dir.join(clip_relative_path(None, local, collision));
+        let p = dir.join(clip_relative_path(game, local, collision));
         if !exists(&p) && !exists(&part_path(&p)) {
             return Some(p);
         }
@@ -420,26 +481,26 @@ mod tests {
     fn collision_free_names() {
         let dir = temp_dir("names");
         let t = when();
-        let p1 = free_clip_path(&dir, &t, |p| p.exists()).unwrap();
+        let p1 = free_clip_path(&dir, None, &t, |p| p.exists()).unwrap();
         assert_eq!(
             p1,
             dir.join("Desktop").join("Desktop 2026-12-17 21-04-33.mp4")
         );
         fs::create_dir_all(p1.parent().unwrap()).unwrap();
         fs::write(&p1, b"x").unwrap();
-        let p2 = free_clip_path(&dir, &t, |p| p.exists()).unwrap();
+        let p2 = free_clip_path(&dir, None, &t, |p| p.exists()).unwrap();
         assert_eq!(
             p2.file_name().unwrap(),
             "Desktop 2026-12-17 21-04-33 (2).mp4"
         );
         // A pending .part also blocks its name.
         fs::write(part_path(&p2), b"x").unwrap();
-        let p3 = free_clip_path(&dir, &t, |p| p.exists()).unwrap();
+        let p3 = free_clip_path(&dir, None, &t, |p| p.exists()).unwrap();
         assert_eq!(
             p3.file_name().unwrap(),
             "Desktop 2026-12-17 21-04-33 (3).mp4"
         );
-        assert_eq!(free_clip_path(&dir, &t, |_| true), None);
+        assert_eq!(free_clip_path(&dir, None, &t, |_| true), None);
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -481,6 +542,23 @@ mod tests {
     }
 
     #[test]
+    fn hdr_tonemapped_follows_the_display_at_save_time() {
+        assert!(hdr_tonemapped(true, true));
+        assert!(!hdr_tonemapped(true, false));
+        assert!(!hdr_tonemapped(false, true));
+        assert!(!hdr_tonemapped(false, false));
+        let live = Arc::new(AtomicBool::new(true));
+        let h = HdrNow {
+            source: live.clone(),
+            tonemap: true,
+        };
+        assert!(h.tonemapped());
+        // HDR switched off on the display while the pipeline keeps running.
+        live.store(false, Ordering::Release);
+        assert!(!h.tonemapped());
+    }
+
+    #[test]
     fn metadata_fields() {
         let video = ClipVideo {
             width: 1920,
@@ -490,7 +568,7 @@ mod tests {
             encoder: "NVIDIA H.264 Encoder MFT".into(),
             hdr_tonemapped: false,
         };
-        let m = build_metadata("id-1", &when(), 30, &video);
+        let m = build_metadata("id-1", &when(), 30, &video, None);
         assert_eq!(m.app, "Yoink");
         assert_eq!(m.version, env!("CARGO_PKG_VERSION"));
         assert_eq!(m.clip_id, "id-1");
@@ -516,6 +594,58 @@ mod tests {
         assert_eq!(back, m);
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert!(v["game"].is_null());
+    }
+
+    #[test]
+    fn game_clip_paths_and_metadata() {
+        let dir = temp_dir("game-names");
+        let t = when();
+        let cs = ClipGame {
+            name: "Counter-Strike 2".into(),
+            exe: "cs2.exe".into(),
+        };
+        let folder = cs.name.as_str();
+        let p = free_clip_path(&dir, Some(folder), &t, |p| p.exists()).unwrap();
+        assert_eq!(
+            p,
+            dir.join("Counter-Strike 2")
+                .join("Counter-Strike 2 2026-12-17 21-04-33.mp4")
+        );
+        // The folder is created on write; collisions get a suffix as for Desktop.
+        write_atomically(&p, |f| f.write_all(b"x")).unwrap();
+        let p2 = free_clip_path(&dir, Some(folder), &t, |p| p.exists()).unwrap();
+        assert_eq!(
+            p2.file_name().unwrap(),
+            "Counter-Strike 2 2026-12-17 21-04-33 (2).mp4"
+        );
+        // Characters Windows forbids go through the existing sanitising.
+        let p = free_clip_path(&dir, Some("Half-Life: Alyx?"), &t, |p| p.exists()).unwrap();
+        assert_eq!(
+            p,
+            dir.join("Half-Life Alyx")
+                .join("Half-Life Alyx 2026-12-17 21-04-33.mp4")
+        );
+        // A name nothing survives of becomes the sanitiser's "Clip".
+        let p = free_clip_path(&dir, Some("???"), &t, |p| p.exists()).unwrap();
+        assert_eq!(p, dir.join("Clip").join("Clip 2026-12-17 21-04-33.mp4"));
+
+        // Metadata carries name and exe.
+        let m = build_metadata("id-2", &t, 30, &ClipVideo::default(), Some(&cs));
+        assert_eq!(m.game, Some(cs.clone()));
+        let v: serde_json::Value = serde_json::to_value(&m).unwrap();
+        assert_eq!(v["game"]["name"], "Counter-Strike 2");
+        assert_eq!(v["game"]["exe"], "cs2.exe");
+        // clip.saved carries the name, or nothing for Desktop.
+        let s = clip_saved(&p, "id-2".into(), 3 * HNS_PER_SEC, 10, &m, 5);
+        assert_eq!(s.game.as_deref(), Some("Counter-Strike 2"));
+        assert_eq!(s.duration_s, 3.0);
+        assert_eq!(s.created_utc, "2026-12-17T21:04:33Z");
+        let desktop = build_metadata("id-3", &t, 30, &ClipVideo::default(), None);
+        assert_eq!(desktop.game, None);
+        let s = clip_saved(&p, "id-3".into(), 0, 0, &desktop, 0);
+        assert_eq!(s.game, None);
+        assert!(serde_json::to_value(&s).unwrap()["game"].is_null());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

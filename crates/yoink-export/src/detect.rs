@@ -2,11 +2,16 @@
 // Copyright 2026 Abdeen Industries
 
 //! Finding FFmpeg and reading its version and encoders.
+//!
+//! The window's search also looks at the `PATH` Windows holds now (D-45), so an FFmpeg
+//! installed while the recorder runs is found by `Check again` without restarting anything.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::process::{Limits, StdoutMode, run_ffmpeg};
+use crate::winpath;
 use crate::{ExportError, FfmpegCaps, FfmpegSource};
 
 const PROBE_LIMIT: Duration = Duration::from_secs(5);
@@ -15,52 +20,119 @@ const EXE: &str = "ffmpeg.exe";
 /// Finds FFmpeg and reads its capabilities.
 ///
 /// Search order: `hint` (if set and the file exists), `ffmpeg.exe` next to the running
-/// executable, then `ffmpeg.exe` in each absolute directory of `PATH`. The first file found is
+/// executable, `ffmpeg.exe` in each absolute directory of this process's `PATH`, then (D-45)
+/// in each absolute directory of the `PATH` Windows holds now: the machine's `Path` from the
+/// registry followed by the user's, `%NAME%` references expanded. The registry is read only
+/// when none of the earlier places has the file. Directories already searched are not searched
+/// twice (compared case-insensitively, ignoring a trailing backslash). The first file found is
 /// probed with `-version` and `-encoders` (5 s each); if it does not behave like FFmpeg the
-/// result is [`ExportError::FfmpegUnusable`].
+/// result is [`ExportError::FfmpegUnusable`]. When no file is found,
+/// [`ExportError::FfmpegNotFound`] lists every place looked at, in order.
 pub fn detect_ffmpeg(hint: Option<&Path>) -> Result<FfmpegCaps, ExportError> {
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(Path::to_path_buf));
     let path_var = std::env::var_os("PATH");
-    let candidates = candidates(hint, exe_dir.as_deref(), path_var.as_deref());
     let mut searched = Vec::new();
-    for (path, source) in candidates {
-        if path.is_file() {
-            return probe(path, source);
-        }
-        searched.push(path);
+
+    let first = candidates(hint, exe_dir.as_deref(), path_var.as_deref(), None, None);
+    let already = first.len();
+    if let Some(found) = first_file(first, &mut searched) {
+        return probe(found.0, found.1);
+    }
+
+    // Nothing so far: look at the PATH a newly started program would get. The candidate list
+    // with the registry values starts with exactly the entries searched above.
+    let reg = winpath::registry_path();
+    let all = candidates(
+        hint,
+        exe_dir.as_deref(),
+        path_var.as_deref(),
+        reg.machine.as_deref(),
+        reg.user.as_deref(),
+    );
+    let rest = all.into_iter().skip(already).collect();
+    if let Some(found) = first_file(rest, &mut searched) {
+        return probe(found.0, found.1);
     }
     Err(ExportError::FfmpegNotFound { searched })
 }
 
-/// The candidate paths in search order. Relative `PATH` entries are skipped: they would be
-/// resolved against the current directory.
+/// The first candidate that is a file; the others before it are added to `searched`.
+fn first_file(
+    list: Vec<(PathBuf, FfmpegSource)>,
+    searched: &mut Vec<PathBuf>,
+) -> Option<(PathBuf, FfmpegSource)> {
+    for (path, source) in list {
+        if path.is_file() {
+            return Some((path, source));
+        }
+        searched.push(path);
+    }
+    None
+}
+
+/// The candidate paths in search order: `hint`, next to the executable, this process's `PATH`
+/// (`path_var`), then the registry's machine and user `Path` values (already expanded).
+///
+/// Relative entries are skipped: they would be resolved against the current directory. Empty
+/// entries are skipped and double quotes are removed (as Windows does). An entry from the
+/// registry that still holds a `%` was not expanded and is skipped. A directory already listed
+/// is not listed again (compared case-insensitively, ignoring trailing separators).
 pub(crate) fn candidates(
     hint: Option<&Path>,
     exe_dir: Option<&Path>,
-    path_var: Option<&std::ffi::OsStr>,
+    path_var: Option<&OsStr>,
+    machine_path: Option<&OsStr>,
+    user_path: Option<&OsStr>,
 ) -> Vec<(PathBuf, FfmpegSource)> {
-    let mut v = Vec::new();
+    let mut v: Vec<(PathBuf, FfmpegSource)> = Vec::new();
+    let mut keys: Vec<String> = Vec::new();
     if let Some(h) = hint
         && !h.as_os_str().is_empty()
     {
+        keys.push(file_key(h));
         v.push((h.to_path_buf(), FfmpegSource::Setting));
     }
     if let Some(d) = exe_dir {
+        keys.push(dir_key(d));
         v.push((d.join(EXE), FfmpegSource::Bundled));
     }
-    if let Some(p) = path_var {
-        for dir in std::env::split_paths(p) {
-            if dir.is_absolute() {
-                let c = dir.join(EXE);
-                if !v.iter().any(|(x, _)| *x == c) {
-                    v.push((c, FfmpegSource::Path));
-                }
+    let lists = [(path_var, false), (machine_path, true), (user_path, true)];
+    for (list, from_registry) in lists {
+        let Some(list) = list else { continue };
+        for dir in std::env::split_paths(list) {
+            if !dir.is_absolute() {
+                continue;
             }
+            if from_registry && dir.as_os_str().to_string_lossy().contains('%') {
+                continue;
+            }
+            let key = dir_key(&dir);
+            if keys.contains(&key) {
+                continue;
+            }
+            keys.push(key);
+            v.push((dir.join(EXE), FfmpegSource::Path));
         }
     }
     v
+}
+
+/// The comparison key of `ffmpeg.exe` in `dir`: lower case, trailing separators ignored.
+fn dir_key(dir: &Path) -> String {
+    let s = dir.as_os_str().to_string_lossy().to_lowercase();
+    format!("{}\\{EXE}", s.trim_end_matches(['\\', '/']))
+}
+
+/// The comparison key of a file path, matching [`dir_key`] for `ffmpeg.exe`.
+fn file_key(file: &Path) -> String {
+    match (file.parent(), file.file_name()) {
+        (Some(p), Some(n)) if n.eq_ignore_ascii_case(EXE) && !p.as_os_str().is_empty() => {
+            dir_key(p)
+        }
+        _ => file.as_os_str().to_string_lossy().to_lowercase(),
+    }
 }
 
 fn probe(path: PathBuf, source: FfmpegSource) -> Result<FfmpegCaps, ExportError> {
@@ -226,24 +298,93 @@ libavutil      60. 20.100 / 60. 20.100\n";
             Some(Path::new(r"E:\custom\ffmpeg.exe")),
             Some(Path::new(r"C:\Program Files\Yoink")),
             Some(&path),
+            None,
+            None,
         );
-        let got: Vec<(String, FfmpegSource)> = c
-            .into_iter()
+        eq(
+            shown(c),
+            &[
+                (r"E:\custom\ffmpeg.exe", FfmpegSource::Setting),
+                (r"C:\Program Files\Yoink\ffmpeg.exe", FfmpegSource::Bundled),
+                (r"C:\tools\bin\ffmpeg.exe", FfmpegSource::Path),
+                (r"D:\ffmpeg\ffmpeg.exe", FfmpegSource::Path),
+            ],
+        );
+        assert!(candidates(Some(Path::new("")), None, None, None, None).is_empty());
+    }
+
+    fn shown(c: Vec<(PathBuf, FfmpegSource)>) -> Vec<(String, FfmpegSource)> {
+        c.into_iter()
             .map(|(p, s)| (p.display().to_string(), s))
-            .collect();
-        assert_eq!(
-            got,
-            [
-                (r"E:\custom\ffmpeg.exe".to_string(), FfmpegSource::Setting),
-                (
-                    r"C:\Program Files\Yoink\ffmpeg.exe".to_string(),
-                    FfmpegSource::Bundled
-                ),
-                (r"C:\tools\bin\ffmpeg.exe".to_string(), FfmpegSource::Path),
-                (r"D:\ffmpeg\ffmpeg.exe".to_string(), FfmpegSource::Path),
-            ]
+            .collect()
+    }
+
+    fn eq(got: Vec<(String, FfmpegSource)>, want: &[(&str, FfmpegSource)]) {
+        let want: Vec<(String, FfmpegSource)> =
+            want.iter().map(|(p, s)| (p.to_string(), *s)).collect();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn candidate_order_with_registry() {
+        let process = OsStr::new(r"C:\Tools\bin;relative\dir;D:\ffmpeg\");
+        let machine = OsStr::new(
+            r#"c:\tools\BIN\;;C:\Windows;"C:\Program Files\Quoted";"C:\semi;colon";%NOPE%\bin;.\here;E:\Custom"#,
         );
-        assert!(candidates(Some(Path::new("")), None, None).is_empty());
+        let user = OsStr::new(
+            r#"d:\FFMPEG;C:\WINDOWS\;;C:\Users\me\AppData\Local\FFmpeg\bin;"c:\program files\quoted\""#,
+        );
+        let c = candidates(
+            Some(Path::new(r"E:\custom\ffmpeg.exe")),
+            Some(Path::new(r"C:\Program Files\Yoink")),
+            Some(process),
+            Some(machine),
+            Some(user),
+        );
+        eq(
+            shown(c),
+            &[
+                (r"E:\custom\ffmpeg.exe", FfmpegSource::Setting),
+                (r"C:\Program Files\Yoink\ffmpeg.exe", FfmpegSource::Bundled),
+                // Process PATH: the relative entry is skipped.
+                (r"C:\Tools\bin\ffmpeg.exe", FfmpegSource::Path),
+                (r"D:\ffmpeg\ffmpeg.exe", FfmpegSource::Path),
+                // Machine Path: `c:\tools\BIN\` is a duplicate (case, trailing backslash), the
+                // empty, `%NOPE%` and relative entries are skipped, quotes are removed, and
+                // `E:\Custom` is the hint's directory.
+                (r"C:\Windows\ffmpeg.exe", FfmpegSource::Path),
+                (r"C:\Program Files\Quoted\ffmpeg.exe", FfmpegSource::Path),
+                (r"C:\semi;colon\ffmpeg.exe", FfmpegSource::Path),
+                // User Path: only the new directory remains.
+                (
+                    r"C:\Users\me\AppData\Local\FFmpeg\bin\ffmpeg.exe",
+                    FfmpegSource::Path,
+                ),
+            ],
+        );
+    }
+
+    #[test]
+    fn registry_values_alone_and_root_dirs() {
+        // Registry values without anything else; a drive root with and without a backslash.
+        let c = candidates(
+            None,
+            None,
+            None,
+            Some(OsStr::new(r"C:\;C:\")),
+            Some(OsStr::new(r"%USERPROFILE%\bin;c:\")),
+        );
+        eq(shown(c), &[(r"C:\ffmpeg.exe", FfmpegSource::Path)]);
+        assert!(
+            candidates(
+                None,
+                None,
+                None,
+                Some(OsStr::new("")),
+                Some(OsStr::new(";;"))
+            )
+            .is_empty()
+        );
     }
 
     #[test]
@@ -251,8 +392,10 @@ libavutil      60. 20.100 / 60. 20.100\n";
         // A hint that does not exist is reported in `searched`. (PATH may hold a real FFmpeg,
         // so only the hint is checked here.)
         let hint = std::env::temp_dir().join("yoink-export-no-such-dir\\ffmpeg.exe");
-        let c = candidates(Some(&hint), None, None);
+        let c = candidates(Some(&hint), None, None, None, None);
         assert_eq!(c.len(), 1);
-        assert!(!c[0].0.is_file());
+        let mut searched = Vec::new();
+        assert!(first_file(c, &mut searched).is_none());
+        assert_eq!(searched, [hint]);
     }
 }

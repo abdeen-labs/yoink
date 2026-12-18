@@ -174,19 +174,52 @@ fn clip_ids_and_cache_names() {
     assert_eq!(safe_id(&"x".repeat(100)).len(), 64);
 
     let stem = cache_stem(id, 7, 9);
-    assert!(is_cache_file_of(&format!("{stem}.jpg"), id));
-    assert!(is_cache_file_of(&format!("{stem}.json"), id));
+    let (thumbs, strips) = (CacheKind::Thumbs, CacheKind::Strips);
+    assert!(is_cache_file_of(thumbs, &format!("{stem}.jpg"), id));
+    assert!(is_cache_file_of(strips, &format!("{stem}.json"), id));
+    assert!(!is_cache_file_of(thumbs, &format!("{stem}.json"), id));
     assert!(is_cache_file_of(
+        thumbs,
         &format!("{}.jpg", cache_stem(id, 8, -3)),
         id
     ));
-    assert!(!is_cache_file_of(&format!("{stem}.part.jpg"), id));
-    assert!(!is_cache_file_of(&format!("{stem}.png"), id));
+    assert!(!is_cache_file_of(thumbs, &format!("{stem}.part.jpg"), id));
+    assert!(!is_cache_file_of(thumbs, &format!("{stem}.png"), id));
     assert!(!is_cache_file_of(
+        thumbs,
         "4b0c7f2e-1d3a-4c5b-9e8f-0a1b2c3d4e5f-x-7-9.jpg",
         id
     ));
-    assert!(!is_cache_file_of(&format!("{stem}.jpg"), "4b0c7f2e"));
+    assert!(!is_cache_file_of(
+        thumbs,
+        &format!("{stem}.jpg"),
+        "4b0c7f2e"
+    ));
+
+    // Per-track files: `-a<N>` after the stem, only in `peaks` and `audio`.
+    let (peaks, audio) = (CacheKind::Peaks, CacheKind::Audio);
+    assert!(is_cache_file_of(peaks, &format!("{stem}-a2.peaks"), id));
+    assert!(is_cache_file_of(audio, &format!("{stem}-a0.m4a"), id));
+    assert!(!is_cache_file_of(audio, &format!("{stem}.m4a"), id));
+    assert!(!is_cache_file_of(audio, &format!("{stem}-a0.part.m4a"), id));
+    assert!(!is_cache_file_of(
+        peaks,
+        &format!("{stem}-a2.peaks.tmp"),
+        id
+    ));
+    assert!(!is_cache_file_of(thumbs, &format!("{stem}-a0.jpg"), id));
+    assert_eq!(
+        parse_cache_name(audio, &format!("{stem}-a1.m4a")),
+        Some(CacheName { stem: &stem, id })
+    );
+    let neg = cache_stem("h0123", 5, -7);
+    assert_eq!(
+        parse_cache_name(peaks, &format!("{neg}-a0.peaks")),
+        Some(CacheName {
+            stem: &neg,
+            id: "h0123"
+        })
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -697,13 +730,15 @@ fn recycle_bin_delete_for_real() {
         .expect("the test clip is listed")
         .clone();
     let cache_files = |id: &str| -> Vec<PathBuf> {
-        [lib.paths.thumbs_dir(), lib.paths.strips_dir()]
+        CacheKind::ALL
             .iter()
-            .filter_map(|d| std::fs::read_dir(d).ok())
-            .flatten()
-            .filter_map(|e| e.ok())
-            .filter(|e| is_cache_file_of(&e.file_name().to_string_lossy(), id))
-            .map(|e| e.path())
+            .filter_map(|k| {
+                let dir = lib.paths.cache_dir().join(k.dir_name());
+                std::fs::read_dir(dir).ok().map(|rd| (*k, rd))
+            })
+            .flat_map(|(k, rd)| rd.filter_map(|e| e.ok()).map(move |e| (k, e)))
+            .filter(|(k, e)| is_cache_file_of(*k, &e.file_name().to_string_lossy(), id))
+            .map(|(_, e)| e.path())
             .collect()
     };
     if have_ffmpeg {

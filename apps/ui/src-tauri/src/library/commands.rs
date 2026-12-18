@@ -7,11 +7,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use super::ops::{self, DeleteResult};
+use super::upkeep::{self, BusyCheck};
 use super::{ClipEntry, FfmpegStatus, FilmstripInfo, Library, LibraryListing, code, err};
 use crate::daemon::IpcErrorDto;
+use crate::export::Exporter;
 
 /// Runs blocking work on Tokio's blocking pool.
 async fn blocking<T: Send + 'static>(
@@ -31,9 +33,16 @@ pub async fn library_list(
     let lib = Arc::clone(&library);
     let _scan = lib.scan.running.lock().await;
     let lib2 = Arc::clone(&lib);
-    let listing = blocking(move || lib2.list()).await?;
+    let (listing, keys) = blocking(move || lib2.list_keyed()).await?;
     // The clips folder may have changed in Settings since start.
     lib.allow_asset_dir(&app, &PathBuf::from(&listing.dir));
+    // The first readable listing starts the cache pass on its own thread (D-44).
+    let exporter = app
+        .try_state::<Arc<Exporter>>()
+        .map(|s| Arc::clone(s.inner()));
+    let export_busy: BusyCheck =
+        Arc::new(move || exporter.as_ref().is_some_and(|e| e.running().is_some()));
+    upkeep::after_listing(&lib, listing.state, keys, export_busy);
     log::debug!(
         "library_list: {} clips in {} ({:?})",
         listing.clips.len(),

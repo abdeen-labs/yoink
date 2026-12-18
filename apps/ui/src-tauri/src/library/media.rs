@@ -21,6 +21,7 @@ use yoink_export::{ExportError, FfmpegCaps, FfmpegSource};
 use super::guard::has_mp4_extension;
 use super::names::cache_stem;
 use super::scan::{FoundFile, mtime_ms, read_strip};
+use super::upkeep::mark_used;
 use super::{FilmstripInfo, Library, code, err};
 use crate::daemon::IpcErrorDto;
 
@@ -161,6 +162,12 @@ pub(crate) struct Source {
 }
 
 impl Media {
+    /// True while a thumbnail, filmstrip, preview-audio or peaks job holds an FFmpeg permit
+    /// (the cache pass waits for these).
+    pub(crate) fn ffmpeg_jobs_running(&self) -> bool {
+        self.permits.0.available_permits() < MAX_FFMPEG
+    }
+
     /// FFmpeg tool runs since start.
     #[cfg(test)]
     pub fn runs(&self) -> u64 {
@@ -312,6 +319,7 @@ impl Library {
             .map_err(join_error)??;
         let out = self.paths.thumbs_dir().join(format!("{}.jpg", src.stem));
         if out.is_file() {
+            mark_used(&out);
             return Ok(out);
         }
         let caps = self.ffmpeg().await?;
@@ -356,6 +364,8 @@ impl Library {
             .map_err(join_error)??;
         let strips_dir = self.paths.strips_dir();
         if let Some(info) = read_strip(&strips_dir, &src.stem) {
+            mark_used(Path::new(&info.path));
+            mark_used(&strips_dir.join(format!("{}.json", src.stem)));
             return Ok(info);
         }
         let caps = self.ffmpeg().await?;

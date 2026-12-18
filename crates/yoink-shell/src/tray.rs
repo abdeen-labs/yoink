@@ -67,8 +67,11 @@ pub fn taskbar_created_message() -> u32 {
 pub struct TrayIcon {
     hwnd: HWND,
     callback_msg: u32,
+    /// The state and tooltip asked for last.
     state: TrayState,
     tooltip: String,
+    /// The last change of `state` or `tooltip` did not reach the shell (`NIM_MODIFY` failed).
+    dirty: bool,
     size: u32,
     icons: IconCache,
     /// `NIM_SETVERSION` to version 4 succeeded: callbacks use the version 4 layout.
@@ -96,6 +99,7 @@ impl TrayIcon {
             callback_msg,
             state,
             tooltip: tooltip.to_owned(),
+            dirty: true,
             size: small_icon_size(),
             icons: IconCache::default(),
             v4: false,
@@ -109,16 +113,22 @@ impl TrayIcon {
         Ok(t)
     }
 
-    /// Changes icon and tooltip; does nothing (no system call) when both are unchanged.
+    /// Changes icon and tooltip; does nothing (no system call) when both are unchanged and the
+    /// last change reached the shell. A failed change is tried again by the next call, even
+    /// with the same state and tooltip.
     pub fn update(&mut self, state: TrayState, tooltip: &str) -> Result<(), ShellError> {
-        if state == self.state && tooltip == self.tooltip {
+        if !must_modify(self.dirty, (self.state, &self.tooltip), (state, tooltip)) {
             return Ok(());
         }
         self.state = state;
         self.tooltip.clear();
         self.tooltip.push_str(tooltip);
+        // Until the shell has it, what it shows is not what `state` and `tooltip` say.
+        self.dirty = true;
         let data = self.data()?;
-        self.notify(NIM_MODIFY, &data, "Shell_NotifyIconW(NIM_MODIFY)")
+        self.notify(NIM_MODIFY, &data, "Shell_NotifyIconW(NIM_MODIFY)")?;
+        self.dirty = false;
+        Ok(())
     }
 
     /// Adds the icon again after Explorer restarted (`TaskbarCreated`). Also picks up a changed
@@ -152,6 +162,8 @@ impl TrayIcon {
     fn add_now(&mut self) -> Result<(), ShellError> {
         let mut data = self.data()?;
         self.notify(NIM_ADD, &data, "Shell_NotifyIconW(NIM_ADD)")?;
+        // The icon now shows the latest state and tooltip.
+        self.dirty = false;
         data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
         // SAFETY: `data` is a valid NOTIFYICONDATAW identifying our icon.
         self.v4 = unsafe { Shell_NotifyIconW(NIM_SETVERSION, &data) }.as_bool();
@@ -205,6 +217,12 @@ impl Drop for TrayIcon {
         // SAFETY: `data` identifies our icon; the HICONs are destroyed after it is removed.
         let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &data) };
     }
+}
+
+/// Whether [`TrayIcon::update`] must call the shell: the wanted state or tooltip differs from
+/// the last one asked for, or that one never reached the shell (`dirty`). Pure.
+fn must_modify(dirty: bool, last: (TrayState, &str), want: (TrayState, &str)) -> bool {
+    dirty || last != want
 }
 
 /// `s` cut to 127 UTF-16 units on a character boundary, ending with `…` when cut.
@@ -384,6 +402,35 @@ mod tests {
         // Enter delivered twice in quick succession: once.
         assert_eq!(debounce_open(&mut last, open, 13_000, DBL), open);
         assert_eq!(debounce_open(&mut last, open, 13_005, DBL), None);
+    }
+
+    #[test]
+    fn a_failed_update_is_retried() {
+        let p = TrayState::Paused;
+        let a = TrayState::Active;
+        // Nothing changed and the shell has it: no call.
+        assert!(!must_modify(
+            false,
+            (p, "Yoink: paused"),
+            (p, "Yoink: paused")
+        ));
+        // A new state or a new tooltip: a call.
+        assert!(must_modify(
+            false,
+            (p, "Yoink: paused"),
+            (a, "Yoink: paused")
+        ));
+        assert!(must_modify(
+            false,
+            (p, "Yoink: paused"),
+            (p, "Yoink: starting")
+        ));
+        // The last NIM_MODIFY failed: the same state and tooltip are sent again.
+        assert!(must_modify(
+            true,
+            (a, "Yoink: buffering"),
+            (a, "Yoink: buffering")
+        ));
     }
 
     #[test]

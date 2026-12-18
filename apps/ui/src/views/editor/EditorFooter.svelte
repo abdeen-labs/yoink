@@ -1,10 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- The editor footer (ui-spec 6.2): selection length, shortcut hints, estimated size. -->
+<!-- The editor footer (ui-spec 6.2): selection length, shortcut hints, estimated size. The hints
+     are secondary: when the footer is narrow (the export panel open at the minimum window size)
+     they drop out, last first, so the centred hints always keep at least 16 px from the
+     selection text and from the size. -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { formatBytes, formatDurationPrecise } from '../../lib/format';
   import { editor } from '../../lib/stores/editor.svelte';
   import Keys from '../../lib/ui/Keys.svelte';
+  import { hintsThatFit } from '../../lib/footer-fit';
 
   const range = $derived(editor.range);
   const selection = $derived(Math.max(0, range.out_s - range.in_s));
@@ -13,17 +18,51 @@
   const estimate = $derived(
     editor.open && duration > 0 ? formatBytes((editor.open.clip.bytes * selection) / duration) : null,
   );
+
+  let footerEl: HTMLElement | undefined = $state();
+  let leftEl: HTMLElement | undefined = $state();
+  let rightEl: HTMLElement | undefined = $state();
+  let hintEls: HTMLElement[] = $state([]);
+  /** How many hint groups are shown (from the first). */
+  let shown = $state(3);
+  /** Natural widths of the hint groups, measured once while all are shown. */
+  let widths: number[] = [];
+
+  function fit() {
+    if (!footerEl || !leftEl || !rightEl) return;
+    if (widths.length === 0) widths = hintEls.map((el) => el.getBoundingClientRect().width);
+    const cs = getComputedStyle(footerEl);
+    const inner = footerEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    shown = hintsThatFit({
+      width: inner,
+      left: leftEl.getBoundingClientRect().width,
+      right: rightEl.getBoundingClientRect().width,
+      hints: widths,
+      hintGap: parseFloat(cs.getPropertyValue('--s-4')) || 0,
+      minGap: parseFloat(cs.getPropertyValue('--s-16')) || 0,
+    });
+  }
+
+  onMount(() => {
+    const ro = new ResizeObserver(() => fit());
+    if (footerEl) ro.observe(footerEl);
+    if (leftEl) ro.observe(leftEl);
+    if (rightEl) ro.observe(rightEl);
+    return () => ro.disconnect();
+  });
 </script>
 
-<footer class="footer small">
-  <span class="selection">
+<footer class="footer small" bind:this={footerEl}>
+  <span class="selection" bind:this={leftEl}>
     Selection <span class="num value">{formatDurationPrecise(selection)}</span> of
     <span class="num value">{formatDurationPrecise(duration)}</span>
   </span>
   <span class="hints" aria-hidden="true">
-    <Keys combo="Space" /> play · <Keys combo="I" /><Keys combo="O" /> trim · <Keys combo="←" /><Keys combo="→" /> frame
+    <span class="hint" class:gone={shown < 1} bind:this={hintEls[0]}><Keys combo="Space" /> play</span>
+    <span class="hint" class:gone={shown < 2} bind:this={hintEls[1]}>· <Keys combo="I" /><Keys combo="O" /> trim</span>
+    <span class="hint" class:gone={shown < 3} bind:this={hintEls[2]}>· <Keys combo="←" /><Keys combo="→" /> frame</span>
   </span>
-  <span class="estimate">
+  <span class="estimate" bind:this={rightEl}>
     {#if estimate}<span class="sr-only">Estimated size at full quality</span>≈ <span class="num value">{estimate}</span>{/if}
   </span>
 </footer>
@@ -40,15 +79,24 @@
     white-space: nowrap;
   }
 
+  .selection {
+    justify-self: start;
+  }
+
   .value {
     color: var(--fg-0);
   }
 
-  .hints {
+  .hints,
+  .hint {
     display: inline-flex;
     align-items: center;
     gap: var(--s-4);
     color: var(--fg-2);
+  }
+
+  .hint.gone {
+    display: none;
   }
 
   .estimate {

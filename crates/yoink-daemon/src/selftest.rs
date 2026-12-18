@@ -195,7 +195,7 @@ fn run_inner(dir: &Path, keep: bool) -> Result<bool, String> {
     settings.replay.seconds = SELFTEST_SECONDS;
     settings.general.clips_dir = Some(dir.display().to_string());
 
-    let pipeline = Pipeline::start(&settings, None).map_err(|e| format!("pipeline: {e}"))?;
+    let pipeline = Pipeline::start(&settings, None, None).map_err(|e| format!("pipeline: {e}"))?;
     let info = pipeline.info().clone();
     println!(
         "pipeline: {}x{} @ {} fps, {} kbps, encoder \"{}\"",
@@ -323,6 +323,7 @@ mod tests {
                 fps: 60,
                 ..Default::default()
             },
+            None,
         );
         ClipInfo {
             duration_s: 5.5,

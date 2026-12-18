@@ -173,16 +173,18 @@ impl ShellUi {
         }
     }
 
-    /// Shows `view`; no system call when it is unchanged.
+    /// Shows `view`. No system call when it is unchanged and the icon already shows it
+    /// (`TrayIcon::update` decides; a failed update is tried again at the next status check).
     fn show(&mut self, view: (TrayState, String)) {
-        if view == self.view {
-            return;
-        }
+        let changed = view != self.view;
         self.view = view;
         if let Some(t) = &mut self.tray
             && let Err(e) = t.update(self.view.0, &self.view.1)
         {
-            log::warn!("tray icon not updated: {e}");
+            // Logged once per new view, not at every retry.
+            if changed {
+                log::warn!("tray icon not updated: {e}");
+            }
         }
     }
 
@@ -244,8 +246,8 @@ impl App {
         self.shell.on_taskbar_created();
     }
 
-    /// `WM_DISPLAYCHANGE`.
-    pub fn on_display_change(&mut self) {
+    /// `WM_DISPLAYCHANGE`, the tray part (at once; the rest is in [`crate::display_change`]).
+    pub(crate) fn shell_display_change(&mut self) {
         self.shell.on_display_change();
     }
 
@@ -284,7 +286,7 @@ impl App {
     pub(crate) fn save_feedback(&mut self, ev: &SaveEvent) {
         let g = &self.settings.general;
         let f = feedback::decide(ev, g.save_toast, g.save_sound);
-        let monitor = self.sup.pipeline().map_or(0, |p| p.info().monitor);
+        let monitor = self.sup.pipeline().map_or(0, |p| p.captured_monitor());
         feedback::deliver(&f, monitor, &mut self.shell.feedback);
     }
 }

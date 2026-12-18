@@ -43,17 +43,23 @@
 
 mod app;
 mod args;
+mod audio_retry;
 mod audio_sink;
 mod autostart;
+mod away;
+mod away_watch;
 mod bench;
 mod changes;
 mod config;
 mod console;
 mod daemon;
+mod display_change;
 mod error;
 mod feedback;
 mod ffmpeg_find;
 mod frameclock;
+mod game_state;
+mod game_watch;
 mod handlers;
 mod helper_proc;
 mod helper_window;

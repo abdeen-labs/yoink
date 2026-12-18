@@ -162,27 +162,125 @@ pub fn cache_stem(clip_id: &str, size: u64, mtime_ms: i64) -> String {
     format!("{}-{size}-{mtime_ms}", safe_id(clip_id))
 }
 
-/// True if `file_name` is a cache file of `clip_id` (any size and time): `<safe id>-<digits>-
-/// <digits>.<jpg|json>`. Used to remove a deleted clip's images.
-pub fn is_cache_file_of(file_name: &str, clip_id: &str) -> bool {
-    let id = safe_id(clip_id);
-    let Some(rest) = file_name
-        .strip_prefix(id.as_str())
-        .and_then(|r| r.strip_prefix('-'))
-    else {
-        return false;
-    };
-    let Some((nums, ext)) = rest.rsplit_once('.') else {
-        return false;
-    };
-    if !ext.eq_ignore_ascii_case("jpg") && !ext.eq_ignore_ascii_case("json") {
-        return false;
+/// The folders under `cache\` and what each holds (architecture 14, 14.1):
+///
+/// - `thumbs\<stem>.jpg` (library thumbnail),
+/// - `strips\<stem>.jpg` and `strips\<stem>.json` (filmstrip sprite and its geometry),
+/// - `peaks\<stem>-a<N>.peaks` (waveform peaks of audio track N),
+/// - `audio\<stem>-a<N>.m4a` (preview audio of audio track N),
+///
+/// where `<stem>` is [`cache_stem`]. Anything else in these folders (the tools' `*.part.*` and
+/// `*.tmp` files of a job in progress, unknown names, sub-folders) is not a cache file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CacheKind {
+    /// `cache\thumbs`.
+    Thumbs,
+    /// `cache\strips`.
+    Strips,
+    /// `cache\peaks`.
+    Peaks,
+    /// `cache\audio`.
+    Audio,
+}
+
+impl CacheKind {
+    /// Every kind.
+    pub const ALL: [CacheKind; 4] = [
+        CacheKind::Thumbs,
+        CacheKind::Strips,
+        CacheKind::Peaks,
+        CacheKind::Audio,
+    ];
+
+    /// The folder's name under `cache\` (as `yoink_proto::Paths` names it).
+    pub fn dir_name(self) -> &'static str {
+        match self {
+            CacheKind::Thumbs => "thumbs",
+            CacheKind::Strips => "strips",
+            CacheKind::Peaks => "peaks",
+            CacheKind::Audio => "audio",
+        }
     }
-    let Some((size, time)) = nums.split_once('-') else {
-        return false;
+
+    /// The kind whose folder is called `name`.
+    pub fn from_dir_name(name: &str) -> Option<CacheKind> {
+        CacheKind::ALL
+            .into_iter()
+            .find(|k| k.dir_name().eq_ignore_ascii_case(name))
+    }
+
+    fn extensions(self) -> &'static [&'static str] {
+        match self {
+            CacheKind::Thumbs => &["jpg"],
+            CacheKind::Strips => &["jpg", "json"],
+            CacheKind::Peaks => &["peaks"],
+            CacheKind::Audio => &["m4a"],
+        }
+    }
+
+    /// Per-track files carry `-a<N>` after the stem.
+    fn per_track(self) -> bool {
+        matches!(self, CacheKind::Peaks | CacheKind::Audio)
+    }
+}
+
+/// A cache file name taken apart: its [`cache_stem`] and the safe clip id the stem starts with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CacheName<'a> {
+    /// `<safe id>-<size>-<mtime ms>`.
+    pub stem: &'a str,
+    /// `<safe id>`.
+    pub id: &'a str,
+}
+
+fn all_digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
+}
+
+/// The safe id of a [`cache_stem`] (`<safe id>-<digits>-<digits>`, the time possibly negative),
+/// read from the right because the id may itself contain `-` and digits.
+fn id_of_stem(stem: &str) -> Option<&str> {
+    let (rest, time) = stem.rsplit_once('-')?;
+    if !all_digits(time) {
+        return None;
+    }
+    // A negative time leaves the separator of the size at the end: `<id>-<size>--<time>`.
+    let rest = rest.strip_suffix('-').unwrap_or(rest);
+    let (id, size) = rest.rsplit_once('-')?;
+    let safe = id
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    (all_digits(size) && !id.is_empty() && id.len() <= 64 && safe).then_some(id)
+}
+
+/// Takes apart the name of a file in the `kind` folder of the cache; `None` when the name is not
+/// one the window writes there as a finished cache file.
+pub fn parse_cache_name(kind: CacheKind, file_name: &str) -> Option<CacheName<'_>> {
+    let (base, ext) = file_name.rsplit_once('.')?;
+    if !kind
+        .extensions()
+        .iter()
+        .any(|e| ext.eq_ignore_ascii_case(e))
+    {
+        return None;
+    }
+    let stem = if kind.per_track() {
+        let (stem, track) = base.rsplit_once("-a")?;
+        if !all_digits(track) {
+            return None;
+        }
+        stem
+    } else {
+        base
     };
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
-    digits(size) && (digits(time) || time.strip_prefix('-').is_some_and(digits))
+    let id = id_of_stem(stem)?;
+    Some(CacheName { stem, id })
+}
+
+/// True if `file_name` in the `kind` folder is a cache file of `clip_id` (any size and time).
+/// Used to remove a deleted clip's cache files.
+pub fn is_cache_file_of(kind: CacheKind, file_name: &str, clip_id: &str) -> bool {
+    parse_cache_name(kind, file_name).is_some_and(|n| n.id == safe_id(clip_id))
 }
 
 /// True if `name` consists only of characters `sanitize_file_component` removes (forbidden

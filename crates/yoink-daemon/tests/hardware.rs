@@ -5,9 +5,13 @@
 //! devices. Run with
 //! `cargo test -p yoink-daemon --release -- --ignored --nocapture --test-threads=1`.
 //!
-//! Every child runs with `YOINK_PROFILE=t22` and `YOINK_DATA_DIR` pointing at a fresh folder
+//! Every child runs with `YOINK_PROFILE=t24` and `YOINK_DATA_DIR` pointing at a fresh folder
 //! under `%TEMP%`, which is deleted at the end of each test (clips included). Clips are only
 //! inspected for container structure; no picture or sound is decoded or kept.
+//!
+//! The real foreground window never enters a test: every child gets
+//! `YOINK_TEST_FOREGROUND_FILE` pointing at `foreground.txt` in its data folder (empty: no
+//! foreground window). The game tests write their helper window's handle there.
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -20,12 +24,16 @@ use yoink_proto::clip::ClipMetadata;
 
 const EXE: &str = env!("CARGO_BIN_EXE_yoinkd");
 /// The profile every child runs under.
-const PROFILE: &str = "t22";
+const PROFILE: &str = "t24";
 
+#[path = "hardware/game.rs"]
+mod game;
 #[path = "hardware/ipc.rs"]
 mod ipc;
 #[path = "hardware/pipe_client.rs"]
 mod pipe_client;
+#[path = "hardware/recovery.rs"]
+mod recovery;
 #[path = "hardware/shell.rs"]
 mod shell;
 
@@ -43,6 +51,28 @@ impl DataDir {
     fn clips(&self) -> PathBuf {
         self.0.join("clips")
     }
+
+    /// The daemon's stand-in for the foreground window (`YOINK_TEST_FOREGROUND_FILE`).
+    fn foreground_file(&self) -> PathBuf {
+        self.0.join("foreground.txt")
+    }
+}
+
+/// The environment every child of a test gets: its profile and data folder, no inherited test
+/// hook, and a foreground file (created empty when missing) instead of the real foreground.
+fn isolate(cmd: &mut Command, dir: &DataDir) {
+    let fg = dir.foreground_file();
+    if !fg.exists() {
+        std::fs::write(&fg, "").unwrap();
+    }
+    cmd.env("YOINK_PROFILE", PROFILE)
+        .env("YOINK_DATA_DIR", &dir.0)
+        .env("YOINK_TEST_FOREGROUND_FILE", &fg)
+        .env_remove("YOINK_TEST_FAIL_VIDEO_AFTER_S")
+        .env_remove("YOINK_TEST_SAVE_AFTER_S")
+        .env_remove("YOINK_TEST_BACKOFF_S")
+        .env_remove("YOINK_TEST_RETARGET_AFTER_S")
+        .env_remove("YOINK_TEST_FAIL_AUDIO_START");
 }
 
 impl Drop for DataDir {
@@ -82,12 +112,8 @@ struct Daemon {
 impl Daemon {
     fn start(dir: &DataDir, args: &[&str], env: &[(&str, &str)]) -> Daemon {
         let mut cmd = Command::new(EXE);
+        isolate(&mut cmd, dir);
         cmd.args(args)
-            .env("YOINK_PROFILE", PROFILE)
-            .env("YOINK_DATA_DIR", &dir.0)
-            .env_remove("YOINK_TEST_FAIL_VIDEO_AFTER_S")
-            .env_remove("YOINK_TEST_SAVE_AFTER_S")
-            .env_remove("YOINK_TEST_BACKOFF_S")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -238,8 +264,16 @@ fn files_with_suffix(dir: &Path, suffix: &str) -> Vec<PathBuf> {
     out
 }
 
-/// The self-test's structural checks, for a clip of at least `min_s` seconds.
+/// The self-test's structural checks, for a clip of at least `min_s` seconds; the frame rate
+/// within 0.5 fps of 60.
 fn validate_clip(path: &Path, min_s: f64, max_s: f64) {
+    validate_clip_with(path, min_s, max_s, None);
+}
+
+/// [`validate_clip`], but for a clip that may miss up to `max_missing` frames (a capture
+/// retarget): instead of the 0.5 fps tolerance, the clip has at most `round(duration x 60)`
+/// frames and at most `max_missing` fewer. Returns the number of missing frames.
+fn validate_clip_with(path: &Path, min_s: f64, max_s: f64, max_missing: Option<u32>) -> i64 {
     let info = read_clip_info(path).expect("read_clip_info");
     let video: Vec<_> = info
         .tracks
@@ -285,22 +319,41 @@ fn validate_clip(path: &Path, min_s: f64, max_s: f64) {
     assert_eq!(info.keyframe_times_s.first().copied(), Some(0.0));
     assert!(v.start_offset_s.abs() < 1e-6);
     assert_eq!((v.width, v.height), (1920, 1080));
-    assert!((info.fps - 60.0).abs() < 0.5, "fps {}", info.fps);
+    let expected = (v.duration_s * 60.0).round() as i64;
+    let missing = expected - i64::from(v.sample_count);
+    println!(
+        "clip: {} frames of {expected} at 60 fps, {missing} missing",
+        v.sample_count
+    );
+    match max_missing {
+        None => assert!((info.fps - 60.0).abs() < 0.5, "fps {}", info.fps),
+        Some(m) => {
+            assert!(
+                missing >= 0,
+                "{} frames, more than {expected}",
+                v.sample_count
+            );
+            assert!(
+                missing <= i64::from(m),
+                "{missing} frames missing (at most {m})"
+            );
+        }
+    }
     let meta: ClipMetadata =
         serde_json::from_str(info.meta_json.as_deref().expect("metadata")).expect("parse");
     assert_eq!(meta.clip_id.len(), 36);
     assert_eq!(meta.video.width, 1920);
+    missing
 }
 
 #[test]
 #[ignore = "hardware"]
 fn hw_selftest_clip_passes() {
     let dir = DataDir::new("selftest");
-    let child = Command::new(EXE)
+    let mut cmd = Command::new(EXE);
+    isolate(&mut cmd, &dir);
+    let child = cmd
         .args(["selftest", "clip"])
-        .env("YOINK_PROFILE", PROFILE)
-        .env("YOINK_DATA_DIR", &dir.0)
-        .env_remove("YOINK_TEST_FAIL_VIDEO_AFTER_S")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -372,12 +425,9 @@ fn hw_second_instance_exits_at_once() {
         "first daemon never buffered"
     );
     let t = Instant::now();
-    let b = Command::new(EXE)
-        .args(["--console"])
-        .env("YOINK_PROFILE", PROFILE)
-        .env("YOINK_DATA_DIR", &dir.0)
-        .output()
-        .expect("second instance");
+    let mut cmd = Command::new(EXE);
+    isolate(&mut cmd, &dir);
+    let b = cmd.args(["--console"]).output().expect("second instance");
     let took = t.elapsed();
     let out = String::from_utf8_lossy(&b.stdout);
     println!(
@@ -518,12 +568,10 @@ fn hw_hotkey_saves_one_clip() {
 /// the child's pid.
 fn run_to_end(tag: &str, args: &[&str]) -> (Option<i32>, String, u32) {
     let dir = DataDir::new(tag);
-    let child = Command::new(EXE)
+    let mut cmd = Command::new(EXE);
+    isolate(&mut cmd, &dir);
+    let child = cmd
         .args(args)
-        .env("YOINK_PROFILE", PROFILE)
-        .env("YOINK_DATA_DIR", &dir.0)
-        .env_remove("YOINK_TEST_FAIL_VIDEO_AFTER_S")
-        .env_remove("YOINK_TEST_SAVE_AFTER_S")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

@@ -10,9 +10,9 @@ use serde::Serialize;
 use yoink_proto::sanitize_file_component;
 
 use super::guard::library_file;
-use super::names::{is_blank_name, is_cache_file_of};
+use super::names::is_blank_name;
 use super::scan::{ClipEntry, FoundFile, mtime_ms, probe};
-use super::{Library, code, err, shell};
+use super::{Library, code, err, shell, upkeep};
 use crate::daemon::IpcErrorDto;
 
 /// One file `clip_delete` could not delete.
@@ -99,20 +99,12 @@ impl Library {
         Some(self.scan.get(&file).unwrap_or_else(|| probe(&file)).clip_id)
     }
 
-    /// Removes every cached thumbnail and filmstrip of `clip_id`.
+    /// Removes every cache file of `clip_id`: thumbnail, filmstrip, waveform peaks and preview
+    /// audio (D-44).
     fn remove_cache_files(&self, clip_id: &str) {
-        for dir in [self.paths.thumbs_dir(), self.paths.strips_dir()] {
-            let Ok(rd) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for e in rd.filter_map(|e| e.ok()) {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if is_cache_file_of(&name, clip_id)
-                    && let Err(err) = std::fs::remove_file(e.path())
-                {
-                    log::debug!("cache file {name} not removed: {err}");
-                }
-            }
+        let n = upkeep::remove_clip_files(&self.paths.cache_dir(), clip_id);
+        if n > 0 {
+            log::debug!("removed {n} cache files of {clip_id}");
         }
     }
 

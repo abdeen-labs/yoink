@@ -4335,6 +4335,7 @@ dependencies = [
  "yoink-audio",
  "yoink-capture",
  "yoink-encode",
+ "yoink-game",
  "yoink-media",
  "yoink-mp4",
  "yoink-proto",

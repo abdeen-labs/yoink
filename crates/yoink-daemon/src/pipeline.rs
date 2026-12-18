@@ -48,6 +48,8 @@ pub struct PipelineInfo {
     pub max_bytes: u64,
     /// The captured monitor (an `HMONITOR`); the save toast shows there.
     pub monitor: isize,
+    /// That monitor's pixel size at start (display-change decisions compare with it).
+    pub display_size: Option<(u32, u32)>,
 }
 
 /// A running pipeline.
@@ -60,17 +62,26 @@ pub struct Pipeline {
     video: Arc<VideoShared>,
     video_thread: Option<JoinHandle<()>>,
     audio: Option<AudioEngine>,
+    /// Why the engine is missing: the error of its last start (None while it runs).
+    audio_error: Option<String>,
+    /// AAC bitrate per track (in the restart set: fixed for the run).
+    audio_bitrate_kbps: u32,
     sink: Arc<SinkCounters>,
     info: PipelineInfo,
     started: Instant,
 }
 
 impl Pipeline {
-    /// Builds and starts everything. `game_pid` is the current game (always None until game
-    /// detection exists, task T2.3); it goes into the audio routing policy.
-    pub fn start(settings: &Settings, game_pid: Option<u32>) -> Result<Pipeline, PipelineError> {
+    /// Builds and starts everything. `game_pid` is the current game; it goes into the audio
+    /// routing policy. `game_monitor` is the game's monitor: with `capture.display = "auto"` the
+    /// pipeline captures it (when it still exists) instead of the primary display.
+    pub fn start(
+        settings: &Settings,
+        game_pid: Option<u32>,
+        game_monitor: Option<isize>,
+    ) -> Result<Pipeline, PipelineError> {
         let policy = config::routing_policy(settings, game_pid, std::process::id());
-        Self::start_with_policy(settings, policy)
+        Self::start_inner(settings, policy, game_monitor)
     }
 
     /// [`start`](Self::start) with an explicit audio routing policy. Only `selftest sync` uses
@@ -79,9 +90,25 @@ impl Pipeline {
         settings: &Settings,
         policy: RoutingPolicy,
     ) -> Result<Pipeline, PipelineError> {
+        Self::start_inner(settings, policy, None)
+    }
+
+    fn start_inner(
+        settings: &Settings,
+        policy: RoutingPolicy,
+        game_monitor: Option<isize>,
+    ) -> Result<Pipeline, PipelineError> {
         let t_start = Instant::now();
         let clock = Arc::new(QpcClock::new());
-        let monitor = config::resolve_monitor(&settings.capture.display);
+        let monitor = match game_monitor.filter(|&m| {
+            crate::game_state::is_auto(&settings.capture.display) && config::monitor_exists(m)
+        }) {
+            Some(m) => {
+                log::info!("pipeline: starting on the game's monitor {m:#x}");
+                m
+            }
+            None => config::resolve_monitor(&settings.capture.display),
+        };
         let gpu = GpuDevice::for_monitor(Some(monitor))
             .map_err(|e| PipelineError::new(codes::CAPTURE_FAILED, format!("GPU device: {e}")))?;
         log::info!(
@@ -141,22 +168,17 @@ impl Pipeline {
         };
 
         let sink = Arc::new(SinkCounters::default());
-        let audio = match AudioEngine::start(
-            clock.clone(),
-            policy,
-            Box::new(RingSink::new(
-                ring.clone(),
-                settings.audio.bitrate_kbps,
-                sink.clone(),
-            )),
-        ) {
-            Ok(a) => Some(a),
-            Err(e) => {
-                // Audio problems never stop recording; the tracks stay empty.
-                log::error!("audio engine failed to start: {e}; recording video only");
-                None
-            }
-        };
+        let audio_bitrate_kbps = settings.audio.bitrate_kbps;
+        let (audio, audio_error) =
+            match start_audio_engine(&clock, &ring, audio_bitrate_kbps, &sink, policy) {
+                Ok(a) => (Some(a), None),
+                Err(e) => {
+                    // Audio problems never stop recording; the tracks stay empty until a retry
+                    // succeeds (`crate::audio_retry`).
+                    log::error!("audio engine failed to start: {e}; recording video only");
+                    (None, Some(e))
+                }
+            };
 
         let info = PipelineInfo {
             width: ready.width,
@@ -169,6 +191,7 @@ impl Pipeline {
             seconds: settings.replay.seconds,
             max_bytes,
             monitor,
+            display_size: config::monitor_size(monitor),
         };
         log::info!(
             "pipeline started in {} ms: {}x{} @ {} fps, {} kbps, encoder \"{}\", ring {} s / {} bytes",
@@ -188,6 +211,8 @@ impl Pipeline {
             video: shared,
             video_thread: Some(handle),
             audio,
+            audio_error,
+            audio_bitrate_kbps,
             sink,
             info,
             started: Instant::now(),
@@ -213,6 +238,40 @@ impl Pipeline {
             self.sink.frames.load(Ordering::Relaxed),
             self.sink.failed_tracks.load(Ordering::Relaxed)
         );
+    }
+
+    /// Why the audio engine is missing (the error of its last start), while it does not run.
+    pub fn audio_error(&self) -> Option<&str> {
+        self.audio_error.as_deref()
+    }
+
+    /// Starts the audio engine of a pipeline that runs without one (its start failed), on the
+    /// pipeline's clock and into its ring, with `policy`; video is not touched. Every reader of
+    /// the engine (`set_policy`, stats, meters, `sessions.list`) goes through `self.audio`, so an
+    /// engine attached later serves them like one that started with the pipeline. The ring
+    /// takes a track's AAC parameters from its first block, and no track had one yet.
+    pub fn attach_audio(&mut self, policy: RoutingPolicy) -> Result<(), String> {
+        if self.audio.is_some() {
+            return Ok(());
+        }
+        let r = start_audio_engine(
+            &self.clock,
+            &self.ring,
+            self.audio_bitrate_kbps,
+            &self.sink,
+            policy,
+        );
+        match r {
+            Ok(a) => {
+                self.audio = Some(a);
+                self.audio_error = None;
+                Ok(())
+            }
+            Err(e) => {
+                self.audio_error = Some(e.clone());
+                Err(e)
+            }
+        }
     }
 
     /// The error the video thread ended with, if it has ended.
@@ -251,6 +310,20 @@ impl Pipeline {
     pub fn set_policy(&self, policy: RoutingPolicy) {
         if let Some(a) = &self.audio {
             a.set_policy(policy);
+        }
+    }
+
+    /// Asks the video thread to capture monitor `m` from its next frame on (see
+    /// `VideoShared::want_monitor`). The caller decides whether a move is wanted.
+    pub fn request_monitor(&self, m: isize) {
+        self.video.want_monitor.store(m, Ordering::Release);
+    }
+
+    /// The monitor actually being captured (follows retargets; the save toast shows there).
+    pub fn captured_monitor(&self) -> isize {
+        match self.video.monitor.load(Ordering::Acquire) {
+            0 => self.info.monitor,
+            m => m,
         }
     }
 
@@ -301,6 +374,21 @@ impl Pipeline {
     pub fn started(&self) -> Instant {
         self.started
     }
+}
+
+/// Starts an engine with a [`RingSink`] into `ring` (or fails through the test hook).
+fn start_audio_engine(
+    clock: &Arc<QpcClock>,
+    ring: &Arc<ReplayRing>,
+    bitrate_kbps: u32,
+    counters: &Arc<SinkCounters>,
+    policy: RoutingPolicy,
+) -> Result<AudioEngine, String> {
+    crate::audio_retry::start_engine(
+        clock.clone(),
+        policy,
+        Box::new(RingSink::new(ring.clone(), bitrate_kbps, counters.clone())),
+    )
 }
 
 impl Drop for Pipeline {

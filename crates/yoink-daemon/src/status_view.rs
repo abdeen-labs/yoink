@@ -15,7 +15,7 @@ use yoink_proto::status::{
 
 use crate::config;
 use crate::error::PipelineError;
-use crate::pipeline::Pipeline;
+use crate::pipeline::{Pipeline, PipelineInfo};
 
 /// Everything the status is built from.
 pub struct StatusInputs<'a> {
@@ -47,16 +47,9 @@ pub struct StatusInputs<'a> {
 pub fn pipeline_facts(p: &Pipeline) -> (VideoStatus, BufferStatus) {
     let info = p.info();
     let rs = p.ring().stats();
-    let hdr = p.video().snapshot().capture.hdr;
+    let hdr_now = p.video().hdr.load(std::sync::atomic::Ordering::Acquire);
     (
-        VideoStatus {
-            width: info.width,
-            height: info.height,
-            fps: info.fps,
-            bitrate_kbps: info.bitrate_kbps,
-            encoder: info.encoder.clone(),
-            source_hdr: hdr || info.source_hdr,
-        },
+        video_status(info, hdr_now),
         BufferStatus {
             seconds: info.seconds,
             seconds_filled: rs.seconds_filled as f64,
@@ -64,6 +57,19 @@ pub fn pipeline_facts(p: &Pipeline) -> (VideoStatus, BufferStatus) {
             max_bytes: rs.max_bytes,
         },
     )
+}
+
+/// The video part of the status: the run's facts, and the captured display's HDR state as it
+/// is now (`hdr_now`, kept current by the video thread), not as it was at start. Pure.
+pub fn video_status(info: &PipelineInfo, hdr_now: bool) -> VideoStatus {
+    VideoStatus {
+        width: info.width,
+        height: info.height,
+        fps: info.fps,
+        bitrate_kbps: info.bitrate_kbps,
+        encoder: info.encoder.clone(),
+        source_hdr: hdr_now,
+    }
 }
 
 fn track(enabled: bool, t: Option<&TrackStats>) -> TrackStatus {
@@ -186,6 +192,15 @@ mod tests {
         // paused_reason only in state paused.
         i.state = RecorderState::Starting;
         assert_eq!(build(&i).paused_reason, None);
+        // Lock and sleep travel as they are.
+        i.state = RecorderState::Paused;
+        for r in [PausedReason::Locked, PausedReason::Sleep] {
+            i.paused_reason = Some(r);
+            let st = build(&i);
+            assert_eq!(st.paused_reason, Some(r));
+            assert_eq!(st.video, None);
+            assert_eq!(st.buffer.seconds_filled, 0.0);
+        }
     }
 
     #[test]
@@ -229,6 +244,37 @@ mod tests {
         assert_eq!(
             st.warnings,
             [warning::HOTKEY_UNREGISTERED, warning::GAME_ELEVATED]
+        );
+    }
+
+    #[test]
+    fn hdr_follows_the_display() {
+        let info = PipelineInfo {
+            width: 3840,
+            height: 2160,
+            fps: 60,
+            bitrate_kbps: 20_000,
+            encoder: "E".into(),
+            source_hdr: true,
+            hdr_tonemap: true,
+            seconds: 30,
+            max_bytes: 1,
+            monitor: 1,
+            display_size: Some((3840, 2160)),
+        };
+        // Started in HDR, switched off since: the status says SDR.
+        assert!(!video_status(&info, false).source_hdr);
+        assert!(video_status(&info, true).source_hdr);
+        // Started in SDR, switched on since.
+        let sdr = PipelineInfo {
+            source_hdr: false,
+            ..info
+        };
+        let v = video_status(&sdr, true);
+        assert!(v.source_hdr);
+        assert_eq!(
+            (v.width, v.height, v.fps, v.encoder.as_str()),
+            (3840, 2160, 60, "E")
         );
     }
 

@@ -330,7 +330,8 @@
     position: absolute;
     top: var(--s-4);
     padding-left: var(--s-4);
-    color: var(--fg-1);
+    /* 2.1: --fg-2 is the colour of ruler labels. */
+    color: var(--fg-2);
     white-space: nowrap;
     pointer-events: none;
   }

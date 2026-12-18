@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! Pipeline supervision on the main thread every 250 ms (architecture 11.4, the part task T1.8
-//! needs): restart with back-off after a video failure or a failed start, the keyframe guard
-//! and the video-loss guard. Full recovery (lock, sleep, display change) is task T2.4.
+//! Pipeline supervision on the main thread every 250 ms (architecture 11.4): restart with
+//! back-off after a video failure (capture failed, device lost, capture item closed) or a failed
+//! start, the keyframe guard, the video-loss guard, the holds (user pause, away, waiting for a
+//! game) and the audio engine retry ([`crate::audio_retry`]). The decisions about lock, sleep
+//! and display changes are in [`crate::away`] and [`crate::display_change`]; they act through
+//! [`Supervisor::set_hold`] and [`Supervisor::restart_now`].
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -14,9 +17,10 @@ use yoink_proto::clip::ClipVideo;
 use yoink_proto::settings::Settings;
 use yoink_proto::status::{PausedReason, RecorderState};
 
+use crate::audio_retry::{AudioRetry, FailLog};
 use crate::error::{PipelineError, codes};
 use crate::pipeline::Pipeline;
-use crate::saver::{SaveSource, Saver};
+use crate::saver::{HdrNow, SaveSource, Saver};
 
 /// Restart delays, in order; the last one repeats.
 pub const BACKOFF_S: [u64; 6] = [1, 2, 5, 10, 30, 60];
@@ -107,6 +111,8 @@ pub struct Supervisor {
     state: RecorderState,
     healthy_since: Instant,
     keyframes: KeyframeGuard,
+    /// Set while the running pipeline has no audio engine.
+    audio_retry: Option<AudioRetry>,
     saver: Arc<Saver>,
 }
 
@@ -123,12 +129,19 @@ impl Supervisor {
             state: RecorderState::Starting,
             healthy_since: now,
             keyframes: KeyframeGuard::new(now),
+            audio_retry: None,
             saver,
         }
     }
 
-    /// One supervision step. `game_pid` is where a detected game will be passed (task T2.3).
-    pub fn tick(&mut self, settings: &Settings, game_pid: Option<u32>) {
+    /// One supervision step. `game_pid` is the current game (audio policy of a pipeline that
+    /// starts now); `game_monitor` its monitor (where such a pipeline captures in `auto` mode).
+    pub fn tick(
+        &mut self,
+        settings: &Settings,
+        game_pid: Option<u32>,
+        game_monitor: Option<isize>,
+    ) {
         let now = Instant::now();
         if self.hold.is_some() {
             return;
@@ -138,9 +151,10 @@ impl Supervisor {
                 self.state = RecorderState::Starting;
                 return;
             }
-            match Pipeline::start(settings, game_pid) {
+            match Pipeline::start(settings, game_pid, game_monitor) {
                 Ok(p) => {
                     self.saver.set_source(Some(save_source(&p)));
+                    self.audio_retry = p.audio_error().map(|e| AudioRetry::new(now, e.to_owned()));
                     self.pipeline = Some(p);
                     self.state = RecorderState::Starting;
                     self.healthy_since = now;
@@ -185,10 +199,47 @@ impl Supervisor {
             log::info!("pipeline buffering again");
             self.last_error = None;
         }
+        self.retry_audio(settings, game_pid, now);
         if now.duration_since(self.healthy_since) >= BACKOFF_RESET
             && self.backoff != Backoff::default()
         {
             self.backoff.reset();
+        }
+    }
+
+    /// Starts the audio engine of a running pipeline that has none, when a retry is due. The
+    /// policy is built as it is now (settings and current game).
+    fn retry_audio(&mut self, settings: &Settings, game_pid: Option<u32>, now: Instant) {
+        let (Some(r), Some(p)) = (&mut self.audio_retry, &mut self.pipeline) else {
+            return;
+        };
+        if !r.due(now) {
+            return;
+        }
+        let policy = crate::config::routing_policy(settings, game_pid, std::process::id());
+        match p.attach_audio(policy) {
+            Ok(()) => {
+                log::info!(
+                    "audio engine started after {} attempts (video kept running)",
+                    r.succeeded()
+                );
+                self.audio_retry = None;
+            }
+            Err(e) => {
+                let n = r.attempts() + 1;
+                match r.failed(now, e.clone()) {
+                    FailLog::Error => {
+                        log::error!(
+                            "audio engine failed to start (attempt {n}): {e}; retrying in 10 s"
+                        )
+                    }
+                    FailLog::Debug => {
+                        log::debug!(
+                            "audio engine failed to start (attempt {n}): {e}; retrying in 10 s"
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -202,10 +253,7 @@ impl Supervisor {
     }
 
     fn restart(&mut self, e: PipelineError, now: Instant) {
-        self.saver.set_source(None);
-        if let Some(p) = self.pipeline.take() {
-            p.stop();
-        }
+        self.stop();
         self.fail(e, now);
     }
 
@@ -259,8 +307,10 @@ impl Supervisor {
         }
     }
 
-    /// Stops the pipeline (shutdown).
+    /// Stops the pipeline (also at shutdown). A save already running keeps its own references
+    /// to the ring and the clock and finishes writing its file.
     pub fn stop(&mut self) {
+        self.audio_retry = None;
         self.saver.set_source(None);
         if let Some(p) = self.pipeline.take() {
             p.stop();
@@ -298,6 +348,10 @@ pub fn save_source(p: &Pipeline) -> SaveSource {
             hdr_tonemapped: i.source_hdr && i.hdr_tonemap,
         },
         seconds: i.seconds,
+        hdr: Some(HdrNow {
+            source: p.video().hdr.clone(),
+            tonemap: i.hdr_tonemap,
+        }),
     }
 }
 
@@ -342,7 +396,7 @@ mod tests {
         assert_eq!(s.paused_reason(), Some(PausedReason::User));
         assert!(!s.set_hold(Some(Hold::Paused(PausedReason::User))));
         // A held supervisor does not start anything.
-        s.tick(&Settings::default(), None);
+        s.tick(&Settings::default(), None, None);
         assert!(s.pipeline().is_none());
         assert_eq!(s.state(), RecorderState::Paused);
         // A restart request keeps the hold.

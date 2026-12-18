@@ -4,7 +4,7 @@
 //! What the tray shows (ui-spec 9), derived from the recorder status by pure functions: the icon
 //! state and tooltip, the menu model, and the one-sentence reason a save cannot start.
 
-use yoink_proto::status::{RecorderState, RecorderStatus, warning};
+use yoink_proto::status::{PausedReason, RecorderState, RecorderStatus, warning};
 use yoink_shell::{MenuModel, TrayState, tooltip_text};
 
 /// Longest error message on the menu's status line, in characters (with the ellipsis).
@@ -30,6 +30,16 @@ fn error_message(s: &RecorderStatus) -> Option<&str> {
             .map(|e| e.message.as_str())
             .filter(|m| !m.is_empty()),
         _ => None,
+    }
+}
+
+/// The sentence for a pause that is not the user's (lock or sleep), for the menu's status line
+/// and a refused save. The tooltip keeps `Yoink: paused` for every reason (ui-spec 9).
+fn paused_away(s: &RecorderStatus) -> Option<&'static str> {
+    match s.paused_reason? {
+        PausedReason::Locked => Some("Paused while the PC is locked"),
+        PausedReason::Sleep => Some("Paused while the PC sleeps"),
+        PausedReason::User => None,
     }
 }
 
@@ -101,7 +111,7 @@ pub fn menu_model(s: &RecorderStatus, user_paused: bool) -> MenuModel {
                 parts.push(format!("{} s", s.buffer.seconds));
                 parts.join(" · ")
             }
-            RecorderState::Paused => "Paused".to_owned(),
+            RecorderState::Paused => paused_away(s).unwrap_or("Paused").to_owned(),
             RecorderState::Waiting => "Waiting for a game".to_owned(),
             RecorderState::Starting => "Starting…".to_owned(),
             RecorderState::Error => "Error".to_owned(),
@@ -122,7 +132,9 @@ pub fn not_buffering_reason(s: &RecorderStatus) -> String {
         return msg.to_owned();
     }
     match s.state {
-        RecorderState::Paused => "The recorder is paused".to_owned(),
+        RecorderState::Paused => paused_away(s)
+            .unwrap_or("The recorder is paused")
+            .to_owned(),
         RecorderState::Waiting => "Waiting for a game".to_owned(),
         RecorderState::Error => "The recorder has stopped after an error".to_owned(),
         // Starting, or buffering a moment before the saver could take the request.
@@ -134,7 +146,7 @@ pub fn not_buffering_reason(s: &RecorderStatus) -> String {
 mod tests {
     use super::*;
     use yoink_proto::ipc::{ErrorCode, IpcError};
-    use yoink_proto::status::{GameInfo, PausedReason, VideoStatus};
+    use yoink_proto::status::{GameInfo, VideoStatus};
 
     fn buffering() -> RecorderStatus {
         let mut s = RecorderStatus {
@@ -295,5 +307,72 @@ mod tests {
         e.error = err("No hardware encoder found");
         assert_eq!(not_buffering_reason(&e), "No hardware encoder found");
         assert_eq!(game_or_desktop(&buffering()), "Desktop");
+    }
+
+    fn paused(reason: PausedReason) -> RecorderStatus {
+        RecorderStatus {
+            paused_reason: Some(reason),
+            ..with_state(RecorderState::Paused)
+        }
+    }
+
+    #[test]
+    fn locked_and_sleep() {
+        let user = paused(PausedReason::User);
+        let locked = paused(PausedReason::Locked);
+        let sleep = paused(PausedReason::Sleep);
+        // The tooltip says "paused" for every reason (ui-spec 9); the icon is the paused ring.
+        for s in [&user, &locked, &sleep] {
+            assert_eq!(tray_view(s), (TrayState::Paused, "Yoink: paused".into()));
+        }
+        // The menu's status line and a refused save name lock and sleep.
+        assert_eq!(menu_model(&user, true).status_line, "Paused");
+        assert_eq!(
+            menu_model(&locked, false).status_line,
+            "Paused while the PC is locked"
+        );
+        assert_eq!(
+            menu_model(&sleep, false).status_line,
+            "Paused while the PC sleeps"
+        );
+        for s in [&user, &locked, &sleep] {
+            let m = menu_model(s, false);
+            assert!(!m.can_save);
+            // Not the user's pause: the Buffering check mark stays.
+            assert!(m.buffering);
+        }
+        assert_eq!(not_buffering_reason(&user), "The recorder is paused");
+        assert_eq!(
+            not_buffering_reason(&locked),
+            "Paused while the PC is locked"
+        );
+        assert_eq!(not_buffering_reason(&sleep), "Paused while the PC sleeps");
+        // A reason left on a status that is not paused is ignored.
+        let mut b = buffering();
+        b.paused_reason = Some(PausedReason::Locked);
+        assert_eq!(not_buffering_reason(&b), "The recorder is starting");
+    }
+
+    #[test]
+    fn starting_after_an_error() {
+        // Waiting in back-off after a capture error: shown like the error everywhere.
+        let mut r = with_state(RecorderState::Starting);
+        r.error = err("capture failed: the capture item was closed");
+        assert_eq!(
+            tray_view(&r),
+            (
+                TrayState::Error,
+                "Yoink: capture failed: the capture item was closed".into()
+            )
+        );
+        assert_eq!(
+            menu_model(&r, false).status_line,
+            "capture failed: the capture item was closed"
+        );
+        assert!(!menu_model(&r, false).can_save);
+        assert_eq!(
+            not_buffering_reason(&r),
+            "capture failed: the capture item was closed"
+        );
     }
 }

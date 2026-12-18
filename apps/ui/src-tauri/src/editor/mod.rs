@@ -29,6 +29,7 @@ use crate::daemon::IpcErrorDto;
 use crate::library::guard::{has_mp4_extension, library_file, relative_to};
 use crate::library::media::{InFlight, Source, export_error, join_error};
 use crate::library::scan::{ClipEntry, is_clip_name};
+use crate::library::upkeep::mark_used;
 use crate::library::{Library, code, err};
 
 pub use tracks::TrackDto;
@@ -291,6 +292,7 @@ impl Editor {
         }
         let out = self.audio_file(&src.stem, track);
         if out.is_file() {
+            mark_used(&out);
             return Ok(Some(out));
         }
         let caps = self.lib.ffmpeg().await?;
@@ -345,6 +347,7 @@ impl Editor {
         }
         let out = self.peaks_file(&src.stem, track);
         if let Some(p) = read_peaks(&out) {
+            mark_used(&out);
             return Ok(p);
         }
         let caps = self.lib.ffmpeg().await?;

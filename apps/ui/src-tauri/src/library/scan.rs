@@ -9,7 +9,7 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use yoink_mp4::TrackKind;
@@ -17,6 +17,7 @@ use yoink_proto::ClipMetadata;
 
 use super::guard::{ATTR_HIDDEN, ATTR_REPARSE_POINT, ATTR_SYSTEM, has_mp4_extension, relative_to};
 use super::names::{cache_stem, hashed_clip_id, parse_utc_iso_ms, title_for};
+use super::upkeep::{LISTED_TOUCH_AGE, mark_used_if_older};
 use super::{FilmstripInfo, Library};
 
 /// Files read in parallel by at most this many threads on a rescan.
@@ -385,12 +386,15 @@ impl ScanCache {
     }
 }
 
-/// File names in `dir` (empty if it cannot be listed).
-fn names_in(dir: &Path) -> HashSet<String> {
+/// File names in `dir` with their modification times (empty if it cannot be listed).
+fn names_in(dir: &Path) -> HashMap<String, Option<SystemTime>> {
     std::fs::read_dir(dir)
         .map(|rd| {
             rd.filter_map(|e| e.ok())
-                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .map(|e| {
+                    let modified = e.metadata().and_then(|m| m.modified()).ok();
+                    (e.file_name().to_string_lossy().into_owned(), modified)
+                })
                 .collect()
         })
         .unwrap_or_default()
@@ -411,7 +415,20 @@ pub fn read_strip(strips_dir: &Path, stem: &str) -> Option<FilmstripInfo> {
 
 impl Library {
     /// Lists the clips directory (blocking: call from a worker thread).
+    #[cfg(test)]
     pub fn list(&self) -> LibraryListing {
+        self.list_keyed().0
+    }
+
+    /// Lists the clips directory, with the cache stems of the listed clips (the cache files that
+    /// belong to a clip; empty unless the folder was listed). Blocking.
+    pub fn list_keyed(&self) -> (LibraryListing, HashSet<String>) {
+        let mut keys = HashSet::new();
+        let listing = self.list_into(&mut keys);
+        (listing, keys)
+    }
+
+    fn list_into(&self, keys: &mut HashSet<String>) -> LibraryListing {
         let settings = self.settings();
         let dir = self.paths.clips_dir(&settings);
         let default_dir = settings
@@ -455,6 +472,15 @@ impl Library {
         };
         let mut clips = self.scan.resolve(&files, true);
         self.attach_cache_files(&mut clips, &files);
+        let by_path: HashMap<&str, &FoundFile> = files
+            .iter()
+            .filter_map(|f| f.path.to_str().map(|p| (p, f)))
+            .collect();
+        keys.extend(clips.iter().filter_map(|c| {
+            by_path
+                .get(c.path.as_str())
+                .map(|f| cache_stem(&c.clip_id, f.size, f.mtime_ms))
+        }));
         clips.sort_by(|a, b| {
             b.created_ms
                 .cmp(&a.created_ms)
@@ -484,10 +510,22 @@ impl Library {
             }
             let stem = cache_stem(&c.clip_id, f.size, f.mtime_ms);
             let jpg = format!("{stem}.jpg");
+            let json = format!("{stem}.json");
+            // The page shows these files straight from the listing, so being listed is a use
+            // (D-44); the time is set at most once per `LISTED_TOUCH_AGE`.
+            for (dir, names, name) in [
+                (&thumbs_dir, &thumbs, &jpg),
+                (&strips_dir, &strips, &jpg),
+                (&strips_dir, &strips, &json),
+            ] {
+                if let Some(modified) = names.get(name) {
+                    mark_used_if_older(&dir.join(name), *modified, LISTED_TOUCH_AGE);
+                }
+            }
             c.thumb = thumbs
-                .contains(&jpg)
+                .contains_key(&jpg)
                 .then(|| thumbs_dir.join(&jpg).to_string_lossy().into_owned());
-            if strips.contains(&jpg) && strips.contains(&format!("{stem}.json")) {
+            if strips.contains_key(&jpg) && strips.contains_key(&json) {
                 if c.strip.is_none() {
                     c.strip = read_strip(&strips_dir, &stem);
                     if let Some(s) = &c.strip {

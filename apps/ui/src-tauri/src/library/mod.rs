@@ -15,6 +15,7 @@ pub(crate) mod names;
 pub(crate) mod ops;
 pub(crate) mod scan;
 pub(crate) mod shell;
+pub(crate) mod upkeep;
 
 #[cfg(test)]
 mod tests;
@@ -107,6 +108,8 @@ pub struct Library {
     pub(crate) paths: Paths,
     pub(crate) scan: scan::ScanCache,
     pub(crate) media: media::Media,
+    /// The once-per-start cache pass (D-44).
+    pub(crate) upkeep: upkeep::Upkeep,
     /// Directories already added to the asset protocol scope.
     pub(crate) allowed: Mutex<Vec<PathBuf>>,
 }
@@ -118,6 +121,7 @@ impl Library {
             paths,
             scan: scan::ScanCache::default(),
             media: media::Media::default(),
+            upkeep: upkeep::Upkeep::default(),
             allowed: Mutex::new(Vec::new()),
         })
     }

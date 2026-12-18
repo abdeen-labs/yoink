@@ -21,6 +21,7 @@ import {
   sessionChoices,
   shortVersion,
   suggestedBitrateMbps,
+  suggestionNote,
 } from './settings-format.ts';
 
 let checks = 0;
@@ -51,6 +52,8 @@ eq(suggestedBitrateMbps(outputHeight('native', 1200) ?? 0, 60), 30, 'Native on 1
 eq(suggestedBitrateMbps(outputHeight('native', 2880) ?? 0, 120), 80, 'above 2160p: the last row');
 eq(outputHeight('1080p', 2160), 1080, 'explicit resolution');
 eq(outputHeight('2160p', 1440), 1440, 'never above the display');
+eq(suggestionNote(1080, 60), 'Suggested for 1080p at 60 fps', 'suggestion note');
+eq(suggestionNote(outputHeight('native', 1440) ?? 0, 30), 'Suggested for 1440p at 30 fps', 'Native names its height');
 
 // Slider stops: 1 Mbps to 50, then 5 Mbps to 150.
 eq([BITRATE_STOPS[0], BITRATE_STOPS[48], BITRATE_STOPS[49], BITRATE_STOPS[BITRATE_STOPS.length - 1]], [2, 50, 55, 150], 'stops');

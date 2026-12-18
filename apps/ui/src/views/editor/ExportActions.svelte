@@ -24,6 +24,12 @@
   const stage = $derived(exportPanel.stage);
   const percent = $derived(percentText(exportPanel.fraction));
   const details = $derived(exportPanel.failure?.details ? lastLines(exportPanel.failure.details, DETAIL_LINES) : '');
+  /** The Details disclosure; closed again for every new failure. */
+  let showDetails = $state(false);
+  $effect(() => {
+    void exportPanel.failure;
+    showDetails = false;
+  });
 
   // Focus follows the action area's state so keyboard users stay in place.
   let lastPhase = exportPanel.phase;
@@ -108,10 +114,21 @@
         <span class="body sentence">{failure.message}</span>
       </div>
       {#if details}
-        <details class="details">
-          <summary class="small">Details</summary>
-          <pre class="log num-s" tabindex="-1">{details}</pre>
-        </details>
+        <!-- A disclosure with the project's chevron, not the browser's triangle. A native
+             button, so Enter and Space toggle it. -->
+        <button
+          type="button"
+          class="disclosure small"
+          aria-expanded={showDetails}
+          aria-controls="export-details"
+          onclick={() => (showDetails = !showDetails)}
+        >
+          <span class="chevron" class:open={showDetails}><Icon name="chevron-down" /></span>
+          Details
+        </button>
+        {#if showDetails}
+          <pre class="log num-s" id="export-details" tabindex="-1">{details}</pre>
+        {/if}
       {/if}
     </div>
     <Button bind:el={retryEl} large onclick={() => void exportPanel.start()} disabled={!exportPanel.canExport}>Try again</Button>
@@ -252,11 +269,34 @@
     width: auto;
   }
 
-  .details summary {
+  /* A text disclosure: `small` in --fg-1, the chevron points right when closed, down when open. */
+  .disclosure {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-4);
     width: fit-content;
-    color: var(--fg-1);
-    cursor: pointer;
+    padding: 0;
+    border: none;
     border-radius: var(--r-1);
+    background: none;
+    color: var(--fg-1);
+    font-family: var(--font-ui);
+    cursor: pointer;
+    transition: color var(--t-fast) var(--ease);
+  }
+
+  .disclosure:hover {
+    color: var(--fg-0);
+  }
+
+  .chevron {
+    display: inline-flex;
+    transform: rotate(-90deg);
+    transition: transform var(--t-fast) var(--ease);
+  }
+
+  .chevron.open {
+    transform: none;
   }
 
   .log {

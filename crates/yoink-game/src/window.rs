@@ -19,7 +19,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::Threading::{
-    GetProcessTimes, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
+    GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::HiDpi::{
@@ -146,6 +146,13 @@ fn read_process(info: &mut WindowInfo) {
         .unwrap_or("")
         .to_lowercase();
     info.elevated = token_elevated(h.0);
+}
+
+/// Whether this process runs elevated (`TokenElevation` of its own token); None when it cannot
+/// be read.
+pub fn current_process_elevated() -> Option<bool> {
+    // SAFETY: plain call; the pseudo-handle needs no closing.
+    token_elevated(unsafe { GetCurrentProcess() })
 }
 
 /// `TokenElevation` of a process; see [`WindowInfo::elevated`] for the failure mapping.

@@ -282,12 +282,14 @@ fn run_inner(settings: &Settings, a: &BenchArgs) -> Result<(), String> {
     daemon::tune_process(settings);
     let helper = if a.animate {
         let h = HelperProcess::spawn(&[args::ANIMATE_HELPER_CMD])?;
-        h.wait_for(Duration::from_secs(10), |l| (l == "ready").then_some(()))?;
+        h.wait_for(Duration::from_secs(10), |l| {
+            (l == "ready" || l.starts_with("ready ")).then_some(())
+        })?;
         Some(h)
     } else {
         None
     };
-    let pipeline = Pipeline::start(settings, None).map_err(|e| format!("pipeline: {e}"))?;
+    let pipeline = Pipeline::start(settings, None, None).map_err(|e| format!("pipeline: {e}"))?;
     let info = pipeline.info().clone();
     let header = Header {
         width: info.width,

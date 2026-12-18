@@ -14,8 +14,13 @@
 //! - [`WM_APP_KICK`]: run supervision now (start a pipeline without waiting for the tick);
 //! - [`WM_APP_TRAY`]: the tray icon's callback (click, double-click, context menu);
 //! - [`WM_APP_HOOK`]: the keyboard hook saw the hotkey (hook mode; does what `WM_HOTKEY` does);
+//! - [`WM_APP_GAME`]: the foreground window changed (game detection looks again);
 //! - the registered `TaskbarCreated` message (Explorer restarted: add the tray icon again);
-//! - `WM_DISPLAYCHANGE` (add the tray icon again at the new small-icon size);
+//! - `WM_DISPLAYCHANGE` (add the tray icon again at the new small-icon size at once; the rest
+//!   is debounced on the tick, see [`crate::display_change`]);
+//! - `WM_WTSSESSION_CHANGE` (lock, unlock, disconnect, connect; registered with
+//!   `WTSRegisterSessionNotification`) and `WM_POWERBROADCAST` (suspend, resume), see
+//!   [`crate::away_watch`];
 //! - `WM_CLOSE` (also from Ctrl+C in `--console`), `WM_QUERYENDSESSION`, `WM_ENDSESSION`.
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -33,7 +38,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     GetMessageW, MSG, MSGFLT_ALLOW, PostMessageW, PostQuitMessage, RegisterClassExW,
     TranslateMessage, WM_APP, WM_CLOSE, WM_DISPLAYCHANGE, WM_ENDSESSION, WM_HOTKEY,
-    WM_QUERYENDSESSION, WM_TIMER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_OVERLAPPED,
+    WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSEXW,
+    WS_EX_TOOLWINDOW, WS_OVERLAPPED,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 use yoink_proto::paths::{Paths, daemon_mutex_name};
@@ -62,6 +68,8 @@ pub const WM_APP_KICK: u32 = WM_APP + 3;
 pub const WM_APP_TRAY: u32 = WM_APP + 4;
 /// Posted by the keyboard hook thread when the hotkey goes down (hook mode).
 pub const WM_APP_HOOK: u32 = WM_APP + 5;
+/// Posted by the foreground WinEvent hook when the foreground window changes.
+pub const WM_APP_GAME: u32 = WM_APP + 6;
 
 /// `RegisterWindowMessageW("TaskbarCreated")`, set before the main window exists (0 = unknown).
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
@@ -287,6 +295,15 @@ fn on_tray_message(hwnd: HWND, wp: WPARAM, lp: LPARAM) {
     }
 }
 
+/// A session, power or display message arrived while the app was borrowed (a nested message
+/// loop): it must not be lost, so it goes back into the queue. Not after shutdown took the app.
+fn retry_later(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) {
+    if APP.with(|a| a.busy_or_present()) {
+        // SAFETY: posting to our own window.
+        let _ = unsafe { PostMessageW(Some(hwnd), msg, wp, lp) };
+    }
+}
+
 /// Posts `msg` to `hwnd` (given as an integer so other threads can hold it).
 pub fn post(hwnd: isize, msg: u32) {
     // SAFETY: posting to a window handle is safe even if the window is gone (it fails).
@@ -311,14 +328,34 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             with_app(|a| a.on_hotkey());
             LRESULT(0)
         }
+        WM_APP_GAME => {
+            // Skipped while the app is borrowed: the 2 s poll catches up.
+            with_app(|a| a.on_foreground());
+            LRESULT(0)
+        }
         WM_APP_TRAY => {
             on_tray_message(hwnd, wp, lp);
             LRESULT(0)
         }
         WM_DISPLAYCHANGE => {
-            with_app(|a| a.on_display_change());
+            if !with_app(|a| a.on_display_change()) {
+                retry_later(hwnd, msg, wp, lp);
+            }
             // SAFETY: default handling as well.
             unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
+        }
+        WM_WTSSESSION_CHANGE => {
+            if !with_app(|a| a.on_session_change(wp.0)) {
+                retry_later(hwnd, msg, wp, lp);
+            }
+            LRESULT(0)
+        }
+        WM_POWERBROADCAST => {
+            // A suspend stops the pipeline before this returns.
+            if !with_app(|a| a.on_power(wp.0)) {
+                retry_later(hwnd, msg, wp, lp);
+            }
+            LRESULT(1)
         }
         m if m != 0 && m == TASKBAR_CREATED.load(Ordering::Relaxed) => {
             with_app(|a| a.on_taskbar_created());

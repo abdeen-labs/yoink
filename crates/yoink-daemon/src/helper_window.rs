@@ -167,6 +167,11 @@ impl HelperWindow {
         Ok((r.left, r.top, r.right - r.left, r.bottom - r.top))
     }
 
+    /// The window handle as an integer (printed by the animation helper for the game tests).
+    pub fn handle(&self) -> isize {
+        self.hwnd.0 as isize
+    }
+
     /// Sets what the window shows and repaints it now (synchronously).
     pub fn show(&self, value: u32) {
         PAINT.store(value, Ordering::Relaxed);
@@ -246,7 +251,9 @@ pub fn watch_stdin() -> Receiver<Stdin> {
 }
 
 /// `bench-animate-helper`: a 480 x 270 window in the top-left corner of the primary display whose
-/// bars move on every display refresh, until stdin closes. Prints `ready` once shown.
+/// bars move on every display refresh, until stdin closes. Prints `ready <hwnd>` once shown
+/// (the handle in decimal: the hardware tests use this window as a stand-in game and write the
+/// handle into the daemon's `YOINK_TEST_FOREGROUND_FILE`).
 pub fn run_animate() -> i32 {
     set_dpi_aware();
     let win = match HelperWindow::create(0, 0, ANIMATE_SIZE.0, ANIMATE_SIZE.1) {
@@ -257,7 +264,7 @@ pub fn run_animate() -> i32 {
         }
     };
     let stdin = watch_stdin();
-    println!("ready");
+    println!("ready {}", win.handle());
     let end = Instant::now() + ANIMATE_MAX;
     let mut n: u32 = 0;
     while Instant::now() < end {

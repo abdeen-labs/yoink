@@ -37,6 +37,7 @@ yoink-encode = { path = "crates/yoink-encode" }
 yoink-audio = { path = "crates/yoink-audio" }
 yoink-export = { path = "crates/yoink-export" }
 yoink-shell = { path = "crates/yoink-shell" }
+yoink-game = { path = "crates/yoink-game" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

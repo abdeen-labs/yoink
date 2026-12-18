@@ -16,6 +16,7 @@ mod process;
 mod runner;
 mod tools;
 mod types;
+mod winpath;
 
 #[cfg(test)]
 mod hw_tests;

@@ -2,7 +2,7 @@
      Copyright 2026 Abdeen Industries -->
 <!-- Settings, Video (ui-spec 8, 8.1). Every row here restarts the buffer. -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { backend } from '../../lib/api';
   import type {
     BufferEstimate,
@@ -11,7 +11,9 @@
     EncoderPreset,
     RateControl,
     Resolution,
+    Settings,
   } from '../../lib/api/types';
+  import { LatestRequest } from '../../lib/latest-request';
   import {
     approxMb,
     bitrateAt,
@@ -22,6 +24,7 @@
     outputHeight,
     RESOLUTIONS,
     suggestedBitrateMbps,
+    suggestionNote,
   } from '../../lib/settings-format';
   import { recorder } from '../../lib/stores/recorder.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
@@ -43,18 +46,16 @@
   const off = $derived(!settingsStore.ready);
 
   // The recorder's own buffer figures for the settings as edited.
+  // One request at a time; edits made meanwhile send their latest state when it returns.
   let estimate: BufferEstimate | null = $state(null);
-  let estimateSeq = 0;
+  const estimates = new LatestRequest<Settings, BufferEstimate>(
+    (x) => backend.settingsEstimate(x),
+    (e) => (estimate = e),
+  );
   $effect(() => {
-    const snapshot = $state.snapshot(s);
-    const mine = ++estimateSeq;
-    backend.settingsEstimate(snapshot).then(
-      (e) => {
-        if (mine === estimateSeq) estimate = e;
-      },
-      () => {},
-    );
+    estimates.request($state.snapshot(s) as Settings);
   });
+  onDestroy(() => estimates.close());
 
   const display = $derived(captureDisplay(displays, s.capture.display));
   const displayHeight = $derived(display?.height ?? null);
@@ -158,11 +159,17 @@
     </span>
   {/snippet}
   {#snippet below()}
-    {#if mbps !== suggested}
-      <Button variant="ghost" disabled={off} onclick={() => setBitrate(suggested * 1000)}>
-        Use suggested ({suggested} Mbps)
-      </Button>
-    {/if}
+    <!-- The line is always there (one row height while the slider moves): the button, or the
+         note naming the height and frame rate the suggestion is for. -->
+    <span class="suggestion">
+      {#if mbps !== suggested}
+        <Button variant="ghost" disabled={off} onclick={() => setBitrate(suggested * 1000)}>
+          Use suggested ({suggested} Mbps)
+        </Button>
+      {:else}
+        <span class="small limit">{suggestionNote(height, s.video.fps)}</span>
+      {/if}
+    </span>
   {/snippet}
 </Row>
 
@@ -241,6 +248,12 @@
 
   .number {
     width: var(--settings-number-w);
+  }
+
+  .suggestion {
+    display: flex;
+    align-items: center;
+    min-height: var(--control-h);
   }
 
   .toggle-text {

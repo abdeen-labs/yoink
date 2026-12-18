@@ -110,8 +110,8 @@ pub fn exclude_union(user: &[String]) -> Vec<String> {
     out
 }
 
-/// The audio routing policy. `game_pid` is the current game (None until game detection exists,
-/// task T2.3); `own_pid` is this process.
+/// The audio routing policy. `game_pid` is the current game (none without one); `own_pid` is
+/// this process.
 pub fn routing_policy(s: &Settings, game_pid: Option<u32>, own_pid: u32) -> RoutingPolicy {
     let a = &s.audio;
     RoutingPolicy {
@@ -133,24 +133,62 @@ pub fn routing_policy(s: &Settings, game_pid: Option<u32>, own_pid: u32) -> Rout
     }
 }
 
-/// The monitor to capture for `capture.display`: `"auto"` is the primary monitor (no game
-/// detection yet); anything else is matched against the GDI device names (`\\.\DISPLAY1`), and
+/// The monitor to capture for `capture.display`: `"auto"` is the primary monitor (a game's
+/// monitor is chosen by the caller, `Pipeline::start`); anything else is matched against the GDI device names (`\\.\DISPLAY1`), and
 /// falls back to the primary monitor with a warning when no monitor matches.
 pub fn resolve_monitor(display: &str) -> isize {
     let primary = yoink_win::gpu::primary_monitor();
-    if display.eq_ignore_ascii_case("auto") {
+    if crate::game_state::is_auto(display) {
         return primary;
     }
-    match monitors()
-        .into_iter()
-        .find(|(_, n)| n.eq_ignore_ascii_case(display))
-    {
-        Some((m, _)) => m,
+    match find_monitor(display) {
+        Some(m) => m,
         None => {
             log::warn!("capture.display {display:?} not found; capturing the primary display");
             primary
         }
     }
+}
+
+/// The monitor whose GDI device name is `display` (trimmed, case-insensitive), if one is
+/// connected.
+pub fn find_monitor(display: &str) -> Option<isize> {
+    let display = display.trim();
+    monitors()
+        .into_iter()
+        .find(|(_, n)| n.eq_ignore_ascii_case(display))
+        .map(|(m, _)| m)
+}
+
+/// The pixel size of monitor `m` (physical pixels in the per-monitor DPI-aware daemon), or None
+/// when Windows no longer knows it.
+pub fn monitor_size(m: isize) -> Option<(u32, u32)> {
+    if m == 0 {
+        return None;
+    }
+    let mut mi = MONITORINFOEXW::default();
+    mi.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+    // SAFETY: `mi` is a MONITORINFOEXW with cbSize set; an invalid handle only makes the call
+    // fail.
+    if !unsafe { GetMonitorInfoW(HMONITOR(m as *mut _), &mut mi.monitorInfo) }.as_bool() {
+        return None;
+    }
+    let r = mi.monitorInfo.rcMonitor;
+    let w = u32::try_from(r.right - r.left).ok()?;
+    let h = u32::try_from(r.bottom - r.top).ok()?;
+    Some((w, h))
+}
+
+/// True when `m` is a monitor handle Windows still knows.
+pub fn monitor_exists(m: isize) -> bool {
+    if m == 0 {
+        return false;
+    }
+    let mut mi = MONITORINFOEXW::default();
+    mi.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+    // SAFETY: `mi` is a MONITORINFOEXW with cbSize set; an invalid handle only makes the call
+    // fail.
+    unsafe { GetMonitorInfoW(HMONITOR(m as *mut _), &mut mi.monitorInfo) }.as_bool()
 }
 
 /// Every monitor with its GDI device name.
@@ -298,6 +336,23 @@ mod tests {
         sorted.sort();
         sorted.dedup();
         assert_eq!(sorted.len(), d.len());
+    }
+
+    #[test]
+    fn auto_is_the_same_everywhere() {
+        // A padded or differently cased "auto" is auto for the pipeline start as for game
+        // detection; it never goes looking for a display of that name.
+        for v in ["auto", " Auto ", "AUTO\t"] {
+            assert!(crate::game_state::is_auto(v), "{v:?}");
+            assert_eq!(
+                resolve_monitor(v),
+                yoink_win::gpu::primary_monitor(),
+                "{v:?}"
+            );
+        }
+        assert!(!crate::game_state::is_auto("automatic"));
+        // A display name is matched trimmed as well.
+        assert_eq!(find_monitor(" "), None);
     }
 
     #[test]

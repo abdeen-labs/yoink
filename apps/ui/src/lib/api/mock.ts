@@ -242,6 +242,8 @@ export function createMockBackend(search: string): Backend {
     status: () => status,
     setStatus: (s) => setStatus(s),
   });
+  // The status follows the settings (replay length, resolution, frame rate, buffer limit, mic).
+  if (status) status = settingsMock.follow(status);
   const walks: Record<TrackRole, LevelWalk> = {
     game: new LevelWalk(-16, 6, 0.01),
     comms: new LevelWalk(-30, 10),
@@ -318,8 +320,8 @@ export function createMockBackend(search: string): Backend {
   const topics = new TopicSet(applyTopics);
 
   function setStatus(next: RecorderStatus): void {
-    status = next;
-    if (subscribed.includes('status')) emit('status', next);
+    status = settingsMock.follow(next);
+    if (subscribed.includes('status')) emit('status', status);
   }
 
   function requireStatus(): RecorderStatus {
@@ -371,7 +373,7 @@ export function createMockBackend(search: string): Backend {
           // The mock treats a resume in the error state as a successful retry.
           const recovered = statusFixture('buffering') ?? current;
           setStatus(recovered);
-          return recovered;
+          return status ?? recovered;
         }
         if (paused === (current.state === 'paused')) return current;
         let next: RecorderStatus;
@@ -388,7 +390,7 @@ export function createMockBackend(search: string): Backend {
           beforePause = null;
         }
         setStatus(next);
-        return next;
+        return status ?? next;
       }
       case 'audio.capture_devices':
         return settingsMock.devices();
@@ -407,7 +409,7 @@ export function createMockBackend(search: string): Backend {
   }
 
   function connect(next: RecorderStatus): void {
-    status = next;
+    status = settingsMock.follow(next);
     connection = { connected: true, daemon_version: '0.1.0', profile: 'mock' };
     emit('connection', connection);
     applyTopics(subscribed);

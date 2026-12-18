@@ -120,8 +120,9 @@
     gap: var(--s-4);
   }
 
+  /* 16 px between to-out and loop: this spacer plus the row's two 4 px gaps around it. */
   .gap {
-    width: var(--s-16);
+    width: calc(var(--s-16) - var(--s-4) * 2);
     flex: none;
   }
 
