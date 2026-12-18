@@ -13,10 +13,10 @@
   import { library } from '../../lib/stores/library.svelte';
   import { nav } from '../../lib/stores/nav.svelte';
   import Button from '../../lib/ui/Button.svelte';
+  import GameDot from '../../lib/ui/GameDot.svelte';
   import InlineStatus from '../../lib/ui/InlineStatus.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
   import { tooltip } from '../../lib/ui/tooltip-action.svelte';
-  import HeaderGameDot from './HeaderGameDot.svelte';
 
   const open = $derived(editor.open);
   const clip = $derived(open?.clip ?? null);
@@ -112,7 +112,7 @@
 <div class="header">
   <Button icon="chevron-left" shortcut="Esc" onclick={() => nav.go('clips')}>Clips</Button>
   <div class="title-block">
-    <span class="dot">{#if open}<HeaderGameDot game={open.clip.game} />{/if}</span>
+    <span class="dot">{#if open}<GameDot game={open.clip.game} />{/if}</span>
     {#if renaming}
       <div class="rename">
         <TextField

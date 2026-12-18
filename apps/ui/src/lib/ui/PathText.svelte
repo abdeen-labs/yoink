@@ -24,23 +24,52 @@
   // Squeezed to its smallest (one ellipsis wide), the middle shows a plain `…`: Chromium would
   // otherwise show a clipped first letter there. Both layers keep their size either way, so
   // switching never changes the layout.
+  // Partly squeezed, the browser puts its `…` right after the last whole character that fits and
+  // leaves the rest of the box empty, a gap of up to a character before the `\`. `pull` is that
+  // gap; the `\` and the last name are moved left by it (a transform, so no layout changes).
   let collapsed = $state(false);
-  function watch(el: HTMLElement) {
+  let pull = $state(0);
+  function watch(el: HTMLElement, _middle: string) {
     const size = el.firstElementChild as HTMLElement;
     const text = el.lastElementChild as HTMLElement;
-    const ro = new ResizeObserver(() => {
+    const measure = () => {
       const w = el.getBoundingClientRect().width;
-      collapsed = w <= size.getBoundingClientRect().width + 0.5 && text.scrollWidth > text.clientWidth;
-    });
+      const ellipsis = size.getBoundingClientRect().width;
+      const cut = text.scrollWidth > text.clientWidth;
+      collapsed = w <= ellipsis + 0.5 && cut;
+      pull = cut && !collapsed ? Math.max(0, text.getBoundingClientRect().right - ellipsis - fitRight(text)) : 0;
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    return { destroy: () => ro.disconnect() };
+    return { update: measure, destroy: () => ro.disconnect() };
+  }
+
+  /** The right edge of the longest start of the text that leaves room for an ellipsis. */
+  function fitRight(text: HTMLElement): number {
+    const node = text.firstChild;
+    const box = text.getBoundingClientRect();
+    const limit = box.right - (text.previousElementSibling as HTMLElement).getBoundingClientRect().width;
+    if (!(node instanceof Text)) return box.left;
+    const range = document.createRange();
+    range.setStart(node, 0);
+    let [lo, hi, right] = [0, node.length, box.left];
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      range.setEnd(node, mid);
+      const r = range.getBoundingClientRect().right;
+      if (r <= limit + 0.01) [lo, right] = [mid, r];
+      else hi = mid - 1;
+    }
+    return right;
   }
 </script>
 
 <span class="path {size}" class:muted title={path}>
-  {#if parts.root}<span class="root">{parts.root}</span>{/if}{#if parts.middle}<span class="middle" class:collapsed use:watch
+  {#if parts.root}<span class="root">{parts.root}</span>{/if}{#if parts.middle}<span class="middle" class:collapsed use:watch={parts.middle}
       ><span class="ellipsis-size" aria-hidden="true">…</span><span class="middle-text">{parts.middle}</span></span
-    ><span class="sep">\</span>{/if}<span class="last">{parts.last}</span>
+    ><span class="sep" style:translate={pull ? `${-pull}px` : null}>\</span>{/if}<span
+    class="last"
+    style:translate={parts.middle && pull ? `${-pull}px` : null}>{parts.last}</span>
 </span>
 
 <style>

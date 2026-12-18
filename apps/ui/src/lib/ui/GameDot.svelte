@@ -5,7 +5,6 @@
   `Desktop` and unknown are --fg-2. Decoration: the game's name is in the text beside it.
 -->
 <script lang="ts">
-  import '../../styles/tokens-clips.css';
   import { gameColor } from '../game-color';
 
   interface Props {
@@ -23,8 +22,8 @@
   .dot {
     display: inline-block;
     flex: none;
-    width: var(--clips-game-dot);
-    height: var(--clips-game-dot);
+    width: var(--game-dot);
+    height: var(--game-dot);
     border-radius: var(--r-pill);
   }
 </style>

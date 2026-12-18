@@ -27,9 +27,7 @@
      of an untrimmed clip (before 0 s and after the end) are whole and inside the well. */
   --ed-well-inset: var(--ed-grip-w);
 
-  /* 6.1 Header: the game dot. */
-  --ed-game-dot: 8px;
-  /* Chosen: the longest the title and the rename field grow. */
+  /* 6.1 Header, chosen: the longest the title and the rename field grow. */
   --ed-title-max: 360px;
 
   /* 6.1 Transport: the capsule's padding, the play button 36, the other buttons 32 (icons 18),

@@ -63,15 +63,10 @@
   --selection: rgba(255, 210, 63, 0.3);
   /* 2.5: the buddy's cheeks are --candy-1 at this opacity (docs/design/buddy-*.svg). */
   --buddy-cheek-opacity: 0.75;
-  /* Kept for the views until they are restyled: the duration pill is --dim now (5.2). */
-  --badge-bg: var(--dim);
 
   /* 2.2 Type */
   --font: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
-  /* Kept for the views: one family for everything now. */
-  --font-ui: var(--font);
-  --font-display: var(--font);
   /* Roundness (the ROND axis): running text, and titles, buttons, tabs, chips, keycaps. */
   --rond-text: 80;
   --rond-round: 100;
@@ -136,8 +131,6 @@
   --shadow-float: 0 12px 32px rgba(8, 6, 16, 0.55);
   --shadow-knob: 0 2px 6px rgba(8, 6, 16, 0.45);
   --shadow-lift: 0 10px 24px rgba(8, 6, 16, 0.5);
-  /* Kept for the views: popovers and menus use --shadow-float. */
-  --shadow-popover: var(--shadow-float);
   /* Thin rounded scroll bars: the bar's width and the transparent gap around its thumb. */
   --scrollbar: 10px;
   --scrollbar-gap: 2px;
@@ -168,9 +161,6 @@
   --h-control: 32px;
   --h-large: 44px;
   --h-compact: 22px;
-  /* Kept for the views: --h-control and --h-large. */
-  --control-h: var(--h-control);
-  --control-h-large: var(--h-large);
   --icon: 16px;
   /* 2.4: icons inside round icon buttons; the stroke in units of the 16-unit viewBox. */
   --icon-l: 18px;
@@ -229,6 +219,8 @@
   --r-track-badge-s: 6px;
   --track-badge-icon: 14px;
   --track-badge-icon-s: 12px;
+  /* 2.1 Game dot: an 8 px circle in the game's colour (library and editor). */
+  --game-dot: 8px;
   /* Meter: a 6 px pill, a 2 px peak tick. */
   --meter-thickness: 6px;
   --peak-tick: 2px;
@@ -278,80 +270,15 @@
   --status-popover-w: 320px;
   --status-word-max: 200px;
   --status-meter-w: 64px;
-  /* Kept for the views (a track's colour marker); the track badge replaces it. */
-  --track-marker-w: 3px;
-  --track-marker-h: 12px;
+
 
   /* 5.4, 8 Views */
-  --empty-w: 360px;
   --toolbar-search-w: 240px;
-  /* 5.1 Library toolbar: the game filter grows with its longest game name up to this width. */
-  --game-filter-max-w: 240px;
   /* 5.1 Library grid: minimum column width. */
   --clip-min-w: 240px;
-  /* 5.2 Clip cell: thumbnail shape, duration badge padding (2 6), hover brightness, selection
-     outline, scrub position line. */
+  /* 5.2 Clip cell: thumbnail shape. */
   --thumb-aspect: 16 / 9;
-  --badge-pad-y: 2px;
-  --badge-pad-x: 6px;
-  --thumb-hover-brightness: 1.1;
-  --clip-selected-width: 2px;
-  --clip-selected-offset: 2px;
-  --scrub-line: 2px;
-  /* 5.4 Hover scrub: the pointer rests this long before a filmstrip is made. Read by scripts. */
-  --t-filmstrip-delay: 300ms;
-  --settings-index-w: 200px;
   --settings-content-max: 720px;
-  /* 8 Settings: the label column of a row, the track meters (Audio), the Add app… popover
-     (8.1). */
-  --settings-label-w: 240px;
-  --settings-meter-w: 96px;
-  --add-app-w: 320px;
-  /* 8 Settings, chosen where the spec gives no size: the number fields beside a Segmented or a
-     Slider, the Bitrate and Gain sliders (one fixed width, so a status or text button appearing
-     never resizes them), the hotkey field, the Performance value column (fixed so nothing
-     shifts), the longest the Add app… list grows before it scrolls. */
-  --settings-number-w: 96px;
-  --settings-slider-w: 200px;
-  --hotkey-field-w: 200px;
-  --readout-value-w: 280px;
-  --add-app-list-max-h: 200px;
-  /* 6 Editor: layout heights and the lane header column (6.1, 6.2). */
-  --editor-preview-min: 240px;
-  --transport-h: 40px;
-  --editor-footer-h: 28px;
-  --ruler-h: 24px;
-  --lane-video-h: 48px;
-  --lane-audio-h: 56px;
-  --lane-header-w: 216px;
-  /* 6.1 Transport: play button, master meter (two 96 x 3 bars, 2 apart), limiter dot. */
-  --play-button: 32px;
-  --mix-meter-w: 96px;
-  --mix-meter-h: 3px;
-  --mix-meter-gap: 2px;
-  --limiter-dot: 6px;
-  /* 6.2 Audio lane header: rows, M/S toggles, gain slider, dB field, focused-lane bar. The rows
-     are as high as a compact control (the compact gain slider and dB field). */
-  --lane-row-h: var(--h-compact);
-  --lane-toggle: 22px;
-  --lane-slider-w: 124px;
+  /* 6.2 Audio lane header: the dB field. */
   --lane-db-w: 56px;
-  --lane-focus-bar: 2px;
-  /* 6.2 Playhead cap, trim tabs and their pointer hit area, zoom scroll bar. */
-  --playhead-cap-w: 9px;
-  --playhead-cap-h: 6px;
-  --trim-tab-w: 10px;
-  --trim-tab-h: 16px;
-  --trim-hit: 16px;
-  --timeline-scrollbar-h: 6px;
-  /* 6.2 Waveform bars in the track colour at this opacity. Read by scripts. */
-  --waveform-opacity: 0.85;
-  /* 7 Export panel: column width, preset rows and their selection bar, the Custom row's field,
-     the progress line and the Details box. */
-  --export-panel-w: 380px;
-  --preset-row-h: 44px;
-  --preset-bar-w: 2px;
-  --preset-custom-w: 72px;
-  --export-progress-h: 2px;
-  --export-details-max-h: 160px;
 }

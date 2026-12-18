@@ -42,7 +42,10 @@ Version 0.1. Early.
   elevated games, HDR displays, two monitors, sleep and lock, unplugging devices, and uploads to
   Discord. Where this README describes such a case, it says so.
 - The window (library, editor, export and settings) has been checked by automated tests and in a
-  browser against simulated data, but has not yet been used by a person in the real window.
+  browser against simulated data, but has not yet been used by a person in the real window. That
+  includes its current look.
+- The installer has been built, but installing, updating and uninstalling with it have not yet
+  been tried on a real machine.
 - The list of checks still waiting for a person is `docs/manual-tests.md` in the source
   repository.
 
@@ -114,29 +117,34 @@ A game stays the current game while you alt-tab, and for 15 seconds after it clo
 - A preview of the clip with a lane per audio track, each with its own waveform.
 - Per-track gain from -60 dB (silence) to +12 dB, mute and solo. What you hear in the preview is
   what is exported.
-- Trim with in and out handles; frame-by-frame stepping, loop, zoom, undo and redo.
+- Trim with two grips at the ends of the video strip; frame-by-frame stepping, loop, zoom, undo
+  and redo.
 - Edits are saved automatically and restored when you open the clip again. The clip file itself
   is never changed.
 
 **Export**
 
-- Presets: **Full quality**, **10 MB**, **20 MB**, **50 MB**, **100 MB**, **1 GB** and **Custom**
-  (1 to 10000 MB). Sizes are decimal: 20 MB is 20,000,000 bytes, and Yoink aims about 3 % under
-  it.
+- Sizes, shown as tiles: **Full quality**, **10 MB**, **20 MB**, **50 MB**, **100 MB**, **1 GB**
+  and **Custom** (1 to 10000 MB). Sizes are decimal: 20 MB is 20,000,000 bytes, and Yoink aims
+  about 3 % under it.
 - **Full quality** keeps the original video and, by default, the three separate tracks ("Keep
   separate tracks"); turn that off to mix them into one track.
-- The size presets mix the audio into **one track**, because Discord and most players only play
+- The other sizes mix the audio into **one track**, because Discord and most players only play
   the first audio track of a file. They lower the frame rate and resolution only when the size
   needs it, and check the result: a file over the target is encoded again, at most twice.
-- Before you export, each preset shows what it will produce (for example `720p30 · 2.4 Mbps`, or
-  `Fits already · video copied`) and its size. A clip too long for a size says so.
+- Before you export, each tile shows in short what it will produce (for example `720p30`), and
+  a line under the tiles shows the whole plan for the selected size (for example
+  `720p30 · 2.4 Mbps`, or `Fits already · video copied`) and its size. A clip too long for a
+  size says so.
 - Optionally copies the exported file to the clipboard when done.
 
 **Feedback**
 
-- A tray icon with a menu (save, open the window or the clips folder, pause, settings, quit).
-- A small "Clip saved" notification at the bottom right of the recorded display. It is kept out
-  of your clips and never takes focus.
+- A tray icon, a small sparkle, with a menu (save, open the window or the clips folder, pause,
+  settings, quit).
+- A small "Yoinked!" notification at the bottom right of the recorded display, with the game and
+  the clip's length. It is kept out of your clips and never takes focus. Turn it off in
+  **Settings, General, Save notification**.
 - An optional short sound on save (off by default).
 
 ## Requirements
@@ -158,11 +166,53 @@ No Visual C++ redistributable is needed: both programs carry their C runtime.
 
 ## Install and first run
 
-Yoink 0.1 comes as a portable folder (and a zip of it), `Yoink-<version>-win-x64`. There is no
-download page yet; you can make the package yourself as described in
-[Building from source](#building-from-source).
+Yoink 0.1 comes in two forms with the same two programs in them: an installer,
+`Yoink-<version>-win-x64-setup.exe`, and a portable folder (and a zip of it),
+`Yoink-<version>-win-x64`. There is no download page yet; you can make both yourself as
+described in [Make a package](#make-a-package).
 
-The package contains:
+The installer has been built, but installing, updating and uninstalling with it have not yet
+been tried on a real machine.
+
+### With the installer
+
+The installer installs Yoink for your user account only. It needs no administrator rights, shows
+no UAC prompt and makes no network connections. It does not install or download WebView2:
+Windows 11 already has it.
+
+1. Run `Yoink-<version>-win-x64-setup.exe`. The installer is not code-signed in 0.1, so the first
+   time Windows SmartScreen shows "Windows protected your PC": choose **More info**, then **Run
+   anyway**. To check that the file is the one that was built, compare its SHA-256 with its line
+   in `SHA256SUMS.txt`, which is made next to the installer:
+
+   ```powershell
+   (Get-FileHash .\Yoink-<version>-win-x64-setup.exe -Algorithm SHA256).Hash
+   ```
+
+   The two must be the same (upper or lower case does not matter).
+2. The installer suggests the folder `%LOCALAPPDATA%\Yoink`; you can choose another. It adds
+   Yoink to the Start menu. The last page has a **Create desktop shortcut** box (ticked) and a
+   **Run Yoink** box.
+3. Start Yoink from the Start menu, or leave **Run Yoink** ticked. The installer itself starts no
+   recorder; the window starts it when it opens. Then go on with [First run](#first-run).
+
+The install folder holds the same files as the portable folder below except `BUILD-INFO.txt`,
+plus the uninstaller, `uninstall.exe`.
+
+**Updating.** Run a newer installer over the installed one. A recorder running from the install
+folder is asked to quit (it finishes a save in progress first) and is started again when the
+installer has finished; one that was not running stays stopped. If it does not quit within about
+10 seconds the installer ends it, and if even that fails the installer stops with a message
+asking you to quit it from the tray. Your settings, saved edits and clips are kept. If the window
+is open, the installer says that Yoink is running and offers to close it (OK) or to stop
+(Cancel).
+
+A portable copy of Yoink running from another folder is never stopped, restarted or changed by
+the installer or the uninstaller.
+
+### With the portable folder
+
+The portable folder contains:
 
 | File | What it is |
 |---|---|
@@ -174,46 +224,66 @@ The package contains:
 | `BUILD-INFO.txt` | The commit, tool versions, and whether FFmpeg and all licence texts are included. |
 | `ffmpeg.exe`, `FFMPEG-LICENSE.txt` | Only in packages built with FFmpeg included. |
 
-Steps:
+Unzip the package into a folder where it can stay, for example a folder in your user profile. No
+installation and no administrator rights are needed. Then start `yoink.exe` and go on with
+[First run](#first-run).
 
-1. Unzip the package into a folder where it can stay, for example a folder in your user profile.
-   No installation and no administrator rights are needed.
-2. Start `yoink.exe`. The window opens and starts the recorder, `yoinkd.exe`, if it is not
-   running. The tray icon appears (an orange ring with a dot while buffering). You can also start
-   `yoinkd.exe` alone, without the window.
-3. **Start with Windows is on by default.** When the recorder starts for the first time it adds
+### First run
+
+1. Start Yoink: from the Start menu or the desktop shortcut if you used the installer, or
+   `yoink.exe` in the portable folder. The window opens and starts the recorder, `yoinkd.exe`, if
+   it is not running. The tray icon appears (a yellow sparkle while buffering). You can also
+   start `yoinkd.exe` alone, without the window.
+2. **Start with Windows is on by default.** When the recorder starts for the first time it adds
    itself to your account's startup programs (the value `Yoink` under
    `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`), so it is running after
-   you sign in. It updates that entry every time it starts, so if you move the folder, start
-   `yoinkd.exe` once from the new place. Turn it off in **Settings, General, Start with
+   you sign in. It updates that entry every time it starts, so if you move the portable folder,
+   start `yoinkd.exe` once from the new place. Turn it off in **Settings, General, Start with
    Windows**.
-4. Press `Alt+F8`. A "Clip saved" notification appears and the clip is in
+3. Press `Alt+F8`. A "Yoinked!" notification appears and the clip is in
    `%USERPROFILE%\Videos\Yoink\Desktop\` (or in a folder named after the game).
-5. For thumbnails, the editor's audio and export, install FFmpeg (next section).
-6. Close the window when you are done. Closing it ends the window program completely; the
+4. For thumbnails, the editor's audio and export, install FFmpeg (next section).
+5. Close the window when you are done. Closing it ends the window program completely; the
    recorder keeps buffering in the tray. To stop the recorder, choose **Quit Yoink** in the tray
    menu.
 
-Where Yoink keeps its files:
+### Where Yoink keeps its files
 
 | What | Where |
 |---|---|
+| Program files (installer) | `%LOCALAPPDATA%\Yoink\` unless you chose another folder |
+| Program files (portable) | The folder you unzipped |
 | Clips | `%USERPROFILE%\Videos\Yoink\` (change it in Settings, Storage) |
 | Exports | `Exports` inside the clips folder (change it in Settings, Storage, or in the export panel) |
 | Settings, saved edits | `%APPDATA%\Yoink\` (`settings.json`, `edits\`) |
 | Logs | `%LOCALAPPDATA%\Yoink\logs\` (`yoinkd.log`, `yoink-ui.log`) |
 | Cache (thumbnails, waveforms, preview audio) and the window's WebView2 data | `%LOCALAPPDATA%\Yoink\` |
 
+With the installer's default folder, the program files and the cache and logs share
+`%LOCALAPPDATA%\Yoink`.
+
 The cache cleans itself up: files that belong to clips that no longer exist are removed after a
 day, and the cache is kept under 1 GiB by dropping the least recently used files. It is safe to
 delete by hand, because everything in it is made again from the clips. Saved edits
 (`%APPDATA%\Yoink\edits\`) are not cache and are never removed automatically.
 
-To remove Yoink: turn off Start with Windows in Settings, choose Quit Yoink in the tray menu, and
-delete the folder. Delete `%APPDATA%\Yoink` and `%LOCALAPPDATA%\Yoink` too if you want the
-settings, logs and cache gone; your clips stay in the clips folder until you delete them. If you
-deleted the folder without turning Start with Windows off first, remove the `Yoink` value from
-the Run key named above.
+### Removing Yoink
+
+**If you used the installer:** in Windows Settings, Apps, Installed apps, choose Yoink, then
+Uninstall. The uninstaller stops the recorder and removes the program files, the shortcuts and
+the `Yoink` value under the Run key named above (it leaves that value alone when it points at a
+portable copy). Your settings, saved edits, cache and logs are removed only if you tick
+**Delete the application data**; then only the files Yoink itself writes in `%APPDATA%\Yoink` and
+`%LOCALAPPDATA%\Yoink` are deleted, and anything else you put there stays. Clips and exports are
+never removed.
+
+**If you used the portable folder:** turn off Start with Windows in Settings, choose Quit Yoink
+in the tray menu, and delete the folder. Delete `%APPDATA%\Yoink` and `%LOCALAPPDATA%\Yoink` too
+if you want the settings, logs and cache gone; your clips stay in the clips folder until you
+delete them. If you deleted the folder without turning Start with Windows off first, remove the
+`Yoink` value from the Run key named above. If Yoink is also installed with the installer in its
+default folder, the installed program is in `%LOCALAPPDATA%\Yoink`: delete only `cache`, `logs`,
+`webview` and `ui-state.json` there, or remove the installed copy with its uninstaller.
 
 ## FFmpeg
 
@@ -270,10 +340,11 @@ otherwise it says the origin is not recorded.
 
 Press the hotkey (`Alt+F8` by default), choose **Save replay** in the tray menu, or click
 `Save replay` in the recorder status at the top right of the window. Yoink writes the last 30
-seconds (or your replay length) to an MP4 file, usually in well under a second, and shows "Clip
-saved" with the game's name and the clip's length. If the save fails, the notification says
-"Couldn't save the clip" and why. If the recorder is not buffering when you press the hotkey (it
-is paused, starting, or waiting for a game), the notification says so.
+seconds (or your replay length) to an MP4 file, usually in well under a second, and shows
+"Yoinked!" with the game's name and the clip's length on a second line
+(`Counter-Strike 2 · 0:30`). If the save fails, the notification says "Couldn't save the clip"
+and why. If the recorder is not buffering when you press the hotkey (it is paused, starting, or
+waiting for a game), the notification says so.
 
 The notification is not shown over a game in exclusive fullscreen, because a window on top would
 minimise the game. Turn on **Settings, General, Save sound** if you want a confirmation there.
@@ -299,9 +370,10 @@ Yoink, use a player that can switch audio tracks, for example `ffplay -ast 1 cli
 
 ### The tray icon
 
-The icon is an orange ring with a dot while buffering, a grey ring while paused, and a grey ring
-with a red dot when the recorder has an error. Hover it for the state; a second line warns when
-the hotkey is taken by another program or the current game runs as administrator.
+The icon is a four-point sparkle: yellow while buffering, grey while paused, starting or waiting
+for a game, and grey with a red dot when the recorder has an error. Hover it for the state; a
+second line warns when the hotkey is taken by another program or the current game runs as
+administrator.
 
 Click or double-click the icon to open the window. Right-click for the menu:
 
@@ -326,9 +398,9 @@ the clips are listed without thumbnails.
 ### Editing a clip
 
 In the editor each audio track has a lane with its waveform, a gain slider (double-click resets it
-to 0 dB), `M` (mute) and `S` (solo). Drag the two trim handles, or press `I` and `O` at the
-playhead. Your edits are kept with the clip and come back when you open it again; the clip file is
-not changed. Some keys:
+to 0 dB), `M` (mute) and `S` (solo). To trim, drag the two grips at the ends of the video strip,
+or press `I` and `O` at the playhead. Your edits are kept with the clip and come back when you
+open it again; the clip file is not changed. Some keys:
 
 | Key | Action |
 |---|---|
@@ -346,21 +418,23 @@ not changed. Some keys:
 
 1. Open the clip in the editor and set the trim and the track volumes. Mute Mic if you do not want
    your voice in it.
-2. Click `Export…` (or press Ctrl+E). Pick a preset. Each row shows the resolution, frame rate and
-   bitrate it will use, and the resulting size.
-3. Check the file name and folder, and whether to copy the file to the clipboard when done.
+2. Click `Export…` (or press Ctrl+E). Under **Size**, pick a tile. Each tile shows in short what
+   it will make (`720p30`, `Fits already`); the line under the tiles shows the resolution, frame
+   rate and bitrate the selected size will use (`720p30 · 2.4 Mbps`) and the resulting size.
+3. Check the file name and folder, and "Copy the file to the clipboard when done".
 4. Click `Export`. When it is done, paste the file into Discord, or use `Show in folder`.
 
-Which preset to choose: the **20 MB** preset is labelled "Discord" and **50 MB** "Nitro Basic".
-When last checked (August 2026), Discord's upload limit was 20 MB without Nitro (it used to be
-10 MB) and 50 MB with Nitro Basic. Services change their limits, so check the current one; the
-**10 MB** preset fits under both. Sizes are decimal megabytes with a 3 % margin, so the file is
+Which size to choose: the **20 MB** tile carries a "Discord" sticker and **50 MB** a "Nitro
+Basic" one. When last checked (August 2026), Discord's upload limit was 20 MB without Nitro (it
+used to be 10 MB) and 50 MB with Nitro Basic. Services change their limits, so check the current
+one; **10 MB** fits under both. Sizes are decimal megabytes with a 3 % margin, so the file is
 under the limit whichever definition of a megabyte the service uses. Uploading these exports to
 Discord has not yet been tested in practice.
 
-The size presets put all audio into one track, so the people you send it to hear the game, the
-voices and your mic together, as you set them in the editor. If a clip is too long for a size, the
-preset says "Too long for this size" and how short the clip must be; trim it or choose a larger
+Every size except **Full quality** puts all audio into one track, so the people you send it to
+hear the game, the voices and your mic together, as you set them in the editor. If a clip is too
+long for a size, its tile says "Too long" and the line under the tiles says how short the clip
+must be ("Too long for this size. Trim the clip to 42.0 s or less."); trim it or choose a larger
 size. **Full quality** with "Keep separate tracks" keeps the three tracks for later editing in
 another program, but most players and Discord will only play the Game track of such a file.
 
@@ -472,8 +546,8 @@ To see your own numbers:
   frames per second (encoded, repeated, dropped) and audio gaps, live. The recorder status at the
   top right of the window shows a short version. The recorder only measures CPU and GPU load while
   one of these is on screen.
-- From a PowerShell window in the Yoink folder, with the recorder quit from the tray first (only
-  one recorder runs at a time):
+- From a PowerShell window in the Yoink folder, with the recorder quit first (from the tray, or
+  with `.\yoinkd.exe quit`; only one recorder runs at a time):
 
   ```powershell
   .\yoinkd.exe --console
@@ -571,7 +645,14 @@ The window shows "Recorder not running" at the top right, with a `Start recorder
 Settings cannot be changed. The library, editor and export still work. If the recorder does not
 start or stops again, look at `yoinkd.log` (below), or quit any running copy and start
 `.\yoinkd.exe --console` in PowerShell to see its messages. If the recorder is in an error state,
-the status popover in the window shows the message and a `Retry` button. Common causes:
+the status popover in the window shows the message and a `Retry` button.
+
+To stop a running recorder without the tray, for example from a script, run
+`.\yoinkd.exe quit [--wait N]` in the Yoink folder. It asks the recorder to shut down and waits up
+to N seconds (default 10) for it to go. Exit code 0 means it has gone or none was running, 1 that
+it is still running, 2 bad arguments.
+
+Common causes of a recorder that does not run:
 
 - No usable hardware H.264 encoder: the recorder reports that no encoder is available.
 - A Windows N edition without the Media Feature Pack: Windows refuses to start `yoinkd.exe` and
@@ -587,7 +668,7 @@ logs folder** opens the folder. Game window titles are never written to the log.
 
 ### The 15 seconds after a game
 
-When a game closes, Yoink still treats it as the current game for 15 seconds: a clip saved then
+When a game closes, Yoink still treats it as the current game for 15 seconds: a clip you save then
 is named after the game and goes into its folder, and in "Only in games" mode the buffer keeps
 running, so you can still save the moment the match ended. After 15 seconds, clips are named
 Desktop again, and "Only in games" stops buffering and drops the buffer ("Waiting for a game").
@@ -597,11 +678,15 @@ Desktop again, and "Only in games" stops buffering and drops the buffer ("Waitin
 - Yoink makes no network connections and listens on none. There is no telemetry, no update check
   and no account. The recorder and the window talk through a local named pipe that only your own
   user account can open and that refuses connections from other computers.
-- Yoink never downloads anything, including FFmpeg.
+- Yoink never downloads anything, including FFmpeg. The window's typeface, Allo, is built into
+  `yoink.exe`; no font is fetched from the network. The installer makes no network connections
+  either.
 - What Yoink writes to disk: your clips and exports (where you choose); `settings.json` and the
   saved edits in `%APPDATA%\Yoink\`; logs, thumbnails, waveforms, preview audio and the window's
   WebView2 data in `%LOCALAPPDATA%\Yoink\`; and, while Start with Windows is on, the `Yoink`
-  value in `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`.
+  value in `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`. The installer also
+  writes the program files to the install folder, a Start menu entry, a desktop shortcut if you
+  keep that box ticked, and the entry that lists Yoink under Installed apps.
 - Clips contain a small block of metadata: the app name and version, a random clip id, the time,
   the game's name and `.exe` name (if any), and the video settings.
 - The buffer exists only in memory. Nothing is written until you save a clip.
@@ -640,9 +725,14 @@ Desktop again, and "Only in games" stops buffering and drops the buffer ("Waitin
 - **Pausing is not remembered**: after the recorder restarts, it buffers again.
 - **Settings need the recorder**: without it running, Settings cannot be changed.
 - **The window has a dark theme only** in 0.1.
+- **The installer is not code-signed** in 0.1, so Windows SmartScreen warns the first time you
+  run it.
+- **No updater.** Yoink makes no network connections, so it never looks for a new version. To
+  update, run a newer installer over the installed one.
 - **Not yet tested in practice**: real games and launchers, a live voice call, audio routers,
   exclusive fullscreen, elevated games, two monitors, HDR, sleep and lock, unplugged devices,
-  long sessions, the effect on a game's frame rate, and uploads to Discord. See
+  long sessions, the effect on a game's frame rate, uploads to Discord, and installing, updating
+  and uninstalling with the installer. See
   `docs/manual-tests.md` in the source repository.
 
 ## Building from source
@@ -690,7 +780,9 @@ npm run tauri build -- --no-bundle
 
 The result is `target\release\yoink.exe`. It must be built this way: a plain `cargo build` of the
 `yoink-ui` crate produces a development binary that loads the page from the Vite development
-server (`npm run dev`, on `127.0.0.1:1420`) and shows an empty window without it.
+server (`npm run dev`, on `127.0.0.1:1420`) and shows an empty window without it. If the
+typeface package `allo-font` is missing, the build and `npm run dev` stop with a message saying so;
+`npm ci` fixes it.
 
 ### Development builds and profiles
 
@@ -710,7 +802,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
 
 It runs, in order and stopping at the first failure: the licence-header check
 (`scripts\check-headers.ps1`), `cargo fmt --all --check`, `npm ci` in `apps\ui` if `node_modules`
-is missing, `npm run check` (svelte-check, the TypeScript check and the UI's unit test),
+is missing or older than `package-lock.json`, `npm run check` (svelte-check, the TypeScript check
+and the UI's unit tests),
 `npm run build`, `cargo clippy --workspace --all-targets -- -D warnings` and
 `cargo test --workspace`.
 
@@ -744,14 +837,15 @@ This checks the licence headers, builds both programs in release mode (`cargo bu
 first when `node_modules` is missing or older than `package-lock.json`), generates
 `THIRD_PARTY_LICENSES.txt` with `scripts\licenses.mjs`, checks that both executables are x64 and
 import no C runtime DLL, stages `dist\Yoink-<version>-win-x64\` and zips it. It never downloads
-anything, never starts `yoink.exe`, and warns when the working tree has uncommitted changes.
-Options:
+anything, never starts `yoink.exe`, never runs the installer, and warns when the working tree has
+uncommitted changes. Options:
 
 | Option | Effect |
 |---|---|
 | `-OutDir <dir>` | Output folder (default `dist`, relative to the repository root) |
 | `-SkipBuild` | Use the binaries already in the cargo target folder |
-| `-Ffmpeg <path>` | Include this `ffmpeg.exe`, with `FFMPEG-LICENSE.txt` (see [FFmpeg](#ffmpeg)) |
+| `-Ffmpeg <path>` | Include this `ffmpeg.exe`, with `FFMPEG-LICENSE.txt` (see [FFmpeg](#ffmpeg)), in the folder and the installer |
+| `-Installer` | Also build the per-user installer, `dist\Yoink-<version>-win-x64-setup.exe`, from the same binaries and licence bundle as the portable folder |
 | `-NoZip` | Stage the folder only |
 | `-SmokeTest` | Run the staged `yoinkd.exe selftest clip` under a test profile and a temporary data folder |
 | `-VerifyOnly <exe>` | Only check that an executable is x64 and imports no C runtime DLL; builds nothing |
@@ -760,7 +854,11 @@ Options:
 licence texts, and the build fails if one has a licence outside the allow-list of permissive
 licences or if `THIRD_PARTY_NOTICES` does not list a direct dependency with its current version.
 
-There is no installer in this version; the portable package is the way to install Yoink.
+The script writes `dist\SHA256SUMS.txt` with the SHA-256 of the zip and, with `-Installer`, of
+the installer. The installer is made by the Tauri bundler with NSIS, using the overlay
+`apps\ui\src-tauri\tauri.installer.conf.json` and the hooks in `apps\ui\src-tauri\installer\`.
+The bundler keeps NSIS in its own cache (`%LOCALAPPDATA%\tauri`) and fetches it the first time on
+a machine that has never built a Tauri installer; the script itself downloads nothing.
 
 ## Project layout
 
@@ -777,8 +875,9 @@ There is no installer in this version; the portable package is the way to instal
 | `crates/yoink-game` | Foreground window probe, game classifier, current-game tracker |
 | `crates/yoink-shell` | Tray icon and menu, save notification and sound, keyboard-hook hotkey |
 | `crates/yoink-daemon` | `yoinkd.exe`: the recorder, IPC server, self-tests and bench |
-| `apps/ui` | `yoink.exe`: the Tauri 2 window, Svelte 5 and TypeScript in `src/`, the Rust side in `src-tauri/` |
-| `docs` | Architecture, decisions, UI specification, research notes, manual tests, build plan |
+| `apps/ui` | `yoink.exe`: the Tauri 2 window, Svelte 5 and TypeScript in `src/` (design tokens in `src/styles/`), the Rust side in `src-tauri/` |
+| `apps/ui/src-tauri/installer`, `tauri.installer.conf.json` | The installer's hooks and the bundle settings used only for the installer build |
+| `docs` | Architecture, decisions, UI specification, research notes, manual tests, build plan, and in `docs/design` the drawings of the mark, the buddy and the app icon |
 | `scripts` | The gate, the licence-header check, packaging, the licence bundle, the FFmpeg fetch |
 
 The design is described in [docs/architecture.md](docs/architecture.md), the reasons behind it in
@@ -816,6 +915,9 @@ Yoink is built with [windows-rs](https://github.com/microsoft/windows-rs), Tauri
 TypeScript, serde, tokio, log, thiserror and anyhow. The window runs on the
 [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) runtime, and
 editing and export use [FFmpeg](https://ffmpeg.org/) as a separate program.
+
+The window's typeface is [Allo](https://github.com/joshpuckett/allo) by Josh Puckett, under the
+SIL Open Font License 1.1, built into `yoink.exe` unmodified.
 
 ## Licence
 

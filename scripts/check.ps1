@@ -34,8 +34,18 @@ Invoke-Step 'cargo fmt' { & cargo fmt --all --check }
 $ui = Join-Path $root 'apps\ui'
 if (Test-Path -LiteralPath (Join-Path $ui 'package.json')) {
     Push-Location $ui
-    if (-not (Test-Path -LiteralPath (Join-Path $ui 'node_modules'))) {
+    # npm ci when node_modules is missing or older than package-lock.json (the rule of
+    # Update-NodeModules in package.ps1), so a stale install never reaches the build.
+    $stamp = Join-Path $ui 'node_modules\.package-lock.json'
+    $lock = Join-Path $ui 'package-lock.json'
+    if (-not (Test-Path -LiteralPath $stamp)) {
+        Write-Host '  node_modules is missing: npm ci'
         Invoke-Step 'npm ci' { & npm ci }
+    } elseif ((Get-Item -LiteralPath $stamp).LastWriteTimeUtc -lt (Get-Item -LiteralPath $lock).LastWriteTimeUtc) {
+        Write-Host '  node_modules is older than package-lock.json: npm ci'
+        Invoke-Step 'npm ci' { & npm ci }
+    } else {
+        Write-Host '  node_modules is up to date'
     }
     Invoke-Step 'npm run check' { & npm run check }
     Invoke-Step 'npm run build' { & npm run build }

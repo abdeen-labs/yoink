@@ -13,8 +13,12 @@
   import type { ClipEntry, FilmstripInfo } from '../lib/api/types';
   import ClipCell from './clips/ClipCell.svelte';
   import DayHeader from './clips/DayHeader.svelte';
-  import { gameColor } from '../lib/game-color';
+  import { CANDY_TOKENS, gameColor } from '../lib/game-color';
+  import AppList from '../lib/ui/AppList.svelte';
   import GameDot from '../lib/ui/GameDot.svelte';
+  import HotkeyField, { type HotkeyCheck } from '../lib/ui/HotkeyField.svelte';
+  import ReadoutTable from '../lib/ui/ReadoutTable.svelte';
+  import SettingRow from '../lib/ui/SettingRow.svelte';
   import { dbValueText, formatDayHeader, formatDb } from '../lib/format';
   import { iconNames } from '../lib/icons';
   import Badge from '../lib/ui/Badge.svelte';
@@ -129,18 +133,50 @@
     [formatDayHeader(galleryNow - 3 * DAY_MS, galleryNow), 1],
     [formatDayHeader(new Date(new Date(galleryNow).getFullYear() - 1, 11, 14).getTime(), galleryNow), 128],
   ];
-  // Game dots (2.1): one name for each candy colour, then the desktop and an unknown game.
-  const dotGames: (string | null)[] = [
-    'Rocket League',
-    'Valorant',
+  // Game dots (2.1): for each candy colour in order the first of these names that gets it, then
+  // the desktop and an unknown game.
+  const DOT_CANDIDATES = [
     'Counter-Strike 2',
+    'Valorant',
     'Apex Legends',
-    "Baldur's Gate 3",
-    'Deadlock',
+    'Dota 2',
     'Hades II',
+    'Halo Infinite',
+    'Rocket League',
+    'Deadlock',
+    'Portal 2',
+    'Celeste',
+  ];
+  const dotGames: (string | null)[] = [
+    ...CANDY_TOKENS.flatMap((token) => DOT_CANDIDATES.filter((g) => gameColor(g) === token).slice(0, 1)),
     'Desktop',
     null,
   ];
+
+  // Settings pieces (8): plain props, no store and no backend.
+  const READOUT = [
+    { label: 'Encoder', value: 'NVIDIA H.264 (NVENC)' },
+    { label: 'Capture', value: '1920 x 1080 at 60 fps' },
+    { label: 'Dropped frames', value: '0 of 1834' },
+    { label: 'Buffer in memory', value: '214 MB' },
+  ] as const;
+  let hotkey = $state('Alt+F8');
+  let hotkeyMessage: string | null = $state(null);
+  // Takes any combination with a modifier, or a function key alone.
+  async function checkHotkey(text: string): Promise<HotkeyCheck> {
+    const parts = text.split('+');
+    const key = (parts.pop() ?? '').replace(/^Key|^Digit/, '');
+    if (parts.length === 0 && !/^F\d+$/.test(key)) return { ok: false, message: 'Add Ctrl, Alt or Shift' };
+    return { ok: true, canonical: [...parts, key].join('+') };
+  }
+  let gameApps = $state(['cs2.exe', 'valorant.exe']);
+  async function demoSessions() {
+    return [
+      { exe: 'discord.exe', name: 'Discord' },
+      { exe: 'spotify.exe', name: 'Spotify' },
+      { exe: 'cs2.exe', name: 'Counter-Strike 2' },
+    ];
+  }
 
   const TYPE_ROLES = [
     ['micro', '11 / 14 · 700 · round', 'Discord  M  S'],
@@ -841,6 +877,7 @@
       {#each dayHeaders as [label, count] (label)}<DayHeader {label} {count} />{/each}
     </div>
     <div class="game-dots">
+      <span class="small muted row-label">Game dot</span>
       {#each dotGames as game, i (i)}
         <span class="game-dot small"><GameDot {game} />{game ?? 'unknown (null)'} <span class="muted">{gameColor(game)}</span></span>
       {/each}
@@ -851,6 +888,41 @@
   <section>
     <h2 class="caption">Top bar (4), live</h2>
     <div class="topbar-frame"><TopBar bind:this={topBar} /></div>
+  </section>
+
+  <!-- Settings pieces -->
+  <section>
+    <h2 class="caption">Settings pieces (8)</h2>
+    <div class="surface bg-1 setting-rows">
+      <SettingRow label="Replay length" help="How much is kept in memory.">
+        {#snippet children(id)}
+          <span class="w96"><NumberField label="Replay length" aria-labelledby={id} bind:value={seconds} min={5} max={600} unit="s" /></span>
+        {/snippet}
+      </SettingRow>
+      <SettingRow label="Save replay" status={hotkeyMessage ? { tone: 'err', text: hotkeyMessage } : { tone: 'ok', text: 'Registered' }}>
+        {#snippet children(id)}
+          <HotkeyField
+            value={hotkey}
+            defaultValue="Alt+F8"
+            check={checkHotkey}
+            onchange={(c) => (hotkey = c)}
+            onmessage={(m) => (hotkeyMessage = m)}
+            aria-labelledby={id}
+          />
+        {/snippet}
+      </SettingRow>
+      <SettingRow label="Hotkey, disabled">
+        {#snippet children(id)}
+          <HotkeyField value="Ctrl+Shift+F9" defaultValue="Alt+F8" check={checkHotkey} onchange={() => {}} disabled aria-labelledby={id} />
+        {/snippet}
+      </SettingRow>
+      <SettingRow label="Always a game" help="Buffer while one of these runs.">
+        {#snippet children(id)}
+          <AppList apps={gameApps} label="Always a game" sessions={demoSessions} onchange={(a) => (gameApps = a)} aria-labelledby={id} />
+        {/snippet}
+      </SettingRow>
+      <ReadoutTable label="Performance" rows={READOUT} />
+    </div>
   </section>
 </div>
 
@@ -1162,6 +1234,13 @@
     display: flex;
     flex-direction: column;
     gap: var(--s-4);
+  }
+
+  .setting-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-16);
+    max-width: var(--settings-content-max);
   }
 
   .topbar-frame {
