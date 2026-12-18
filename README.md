@@ -362,7 +362,8 @@ and why. If the recorder is not buffering when you press the hotkey (it is pause
 waiting for a game), the notification says so.
 
 The notification is not shown over a game in exclusive fullscreen, because a window on top would
-minimise the game. Turn on **Settings, General, Save sound** if you want a confirmation there.
+minimise the game. Turn on **Settings, General, Save sound** if you want a confirmation there:
+a rising two-note chime of about half a second.
 
 ### Where clips go and how they are named
 
@@ -423,9 +424,10 @@ the clips are listed without thumbnails.
 ### Editing a clip
 
 In the editor each audio track has a lane with its waveform, a gain slider (double-click resets it
-to 0 dB), `M` (mute) and `S` (solo). To trim, drag the two grips at the ends of the video strip,
-or press `I` and `O` at the playhead. Your edits are kept with the clip and come back when you
-open it again; the clip file is not changed. Some keys:
+to 0 dB), `M` (mute) and `S` (solo). A click anywhere in the timeline, in the ruler or in any lane,
+moves the playhead there; hold the button and drag to scrub. To trim, drag the two grips at the
+ends of the video strip, or press `I` and `O` at the playhead. Your edits are kept with the clip
+and come back when you open it again; the clip file is not changed. Some keys:
 
 | Key | Action |
 |---|---|

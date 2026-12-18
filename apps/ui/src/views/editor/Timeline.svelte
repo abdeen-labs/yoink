@@ -12,7 +12,7 @@
   import { tokenPx } from '../../lib/ui/tokens';
   import AudioLaneHeader from './AudioLaneHeader.svelte';
   import Filmstrip from './Filmstrip.svelte';
-  import { rulerTicks } from './timeline';
+  import { rulerTicks, timeAtX } from './timeline';
   import TrimLayer, { type TrimTip } from './TrimLayer.svelte';
   import Waveform from './Waveform.svelte';
 
@@ -125,24 +125,47 @@
 
   function timeAt(clientX: number): number {
     const left = axisEl?.getBoundingClientRect().left ?? 0;
-    return Math.max(0, Math.min(editor.duration, start + (clientX - left) / pps));
+    return timeAtX(clientX - left, start, pps, editor.duration);
   }
 
-  // Ruler: click or drag scrubs.
-  let scrubbing = false;
-  function rulerDown(e: PointerEvent) {
+  // Scrubbing (6.2): a main-button press anywhere in the well (ruler, every lane's body, the
+  // inset strips, the scroll bar's track) seeks, and the playhead follows the pointer until the
+  // button is let go, also outside the well (the well captures the pointer). The trim handles,
+  // the move bar and the scroll bar's thumb stop their presses from reaching the well. The move
+  // listener exists only while the button is held. A press from another pointer during a scrub
+  // (a second finger) is ignored; a press from the same pointer means its release was missed, so
+  // the old scrub ends and a new one starts.
+  let scrubId: number | null = null;
+  function scrubDown(e: PointerEvent) {
     if (e.button !== 0) return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    scrubbing = true;
+    if (scrubId !== null && e.pointerId !== scrubId) return;
+    const el = e.currentTarget as HTMLElement;
+    scrubId = e.pointerId;
+    try {
+      // Taking the capture again is harmless when the old scrub still holds it.
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // Not an active pointer (a synthetic event): the press still scrubs within the well.
+    }
+    listen(el, true); // adding a listener that is already there does nothing
     seek(timeAt(e.clientX));
   }
-  function rulerMove(e: PointerEvent) {
-    if (scrubbing) seek(timeAt(e.clientX));
+  function listen(el: HTMLElement, on: boolean) {
+    const f = on ? el.addEventListener.bind(el) : el.removeEventListener.bind(el);
+    f('pointermove', scrubMove as EventListener);
+    f('pointerup', scrubEnd as EventListener);
+    f('pointercancel', scrubEnd as EventListener);
+    f('lostpointercapture', scrubEnd as EventListener);
   }
-  function rulerUp(e: PointerEvent) {
-    if (!scrubbing) return;
-    scrubbing = false;
-    (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+  function scrubMove(e: PointerEvent) {
+    if (e.pointerId === scrubId) seek(timeAt(e.clientX));
+  }
+  function scrubEnd(e: PointerEvent) {
+    if (e.pointerId !== scrubId) return;
+    scrubId = null;
+    const el = e.currentTarget as HTMLElement;
+    listen(el, false);
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
   }
 
   // Ctrl+wheel zooms about the pointer; Shift+wheel and horizontal wheels scroll.
@@ -170,6 +193,7 @@
   let thumbGrab: { x: number; start: number } | null = null;
   function thumbDown(e: PointerEvent) {
     if (e.button !== 0) return;
+    e.stopPropagation(); // the thumb's press scrolls, it does not scrub
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     thumbGrab = { x: e.clientX, start };
   }
@@ -210,16 +234,9 @@
   <!-- The well: focusable, so the keyboard reaches the timeline (its keys are the editor's:
        arrows, Home, End, I, O). -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="well" role="group" aria-label="Timeline" tabindex="0" {onwheel}>
-    <div
-      class="row ruler"
-      role="presentation"
-      bind:this={rulerEl}
-      onpointerdown={rulerDown}
-      onpointermove={rulerMove}
-      onpointerup={rulerUp}
-      onpointercancel={rulerUp}
-    >
+  <!-- Its pointer press scrubs (6.2). -->
+  <div class="well" role="group" aria-label="Timeline" tabindex="0" {onwheel} onpointerdown={scrubDown}>
+    <div class="row ruler" role="presentation" bind:this={rulerEl}>
       <div class="axis" bind:this={axisEl}>
         {#each ticks as tick (tick.t)}
           <span class="tick" class:major={tick.major} style:left="{tick.x}px"></span>
@@ -322,6 +339,8 @@
     margin-right: var(--ed-well-right);
     border-radius: var(--r-2);
     background: var(--bg-0);
+    /* A touch or pen press scrubs like the mouse, it does not pan. */
+    touch-action: none;
   }
 
   /* Rows span the well; a hairline under each but the last. */
@@ -336,8 +355,6 @@
 
   .ruler {
     height: var(--ed-ruler-h);
-    cursor: col-resize;
-    touch-action: none;
   }
 
   .video {

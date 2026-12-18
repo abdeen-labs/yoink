@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-// Timeline arithmetic: ruler ticks, snapping, the waveform drawing. No framework imports.
+// Timeline arithmetic: ruler ticks, the time under the pointer, snapping, the waveform drawing. No framework imports.
 
 /** Major tick intervals (s), smallest first (ui-spec 6.2). */
 const MAJORS = [0.1, 0.5, 1, 5, 10, 30, 60] as const;
@@ -44,6 +44,16 @@ export function rulerTicks(start: number, pps: number, width: number, duration: 
     ticks.push({ t, x: (t - start) * pps, major: isMajor, label: isMajor ? label(t, major) : '' });
   }
   return ticks;
+}
+
+/**
+ * The time under a pointer `x` px from the start of the time axis (negative or past its end in
+ * the well's inset strips, or outside the well while a press is held), kept within the clip.
+ */
+export function timeAtX(x: number, start: number, pps: number, duration: number): number {
+  const end = Math.max(0, duration);
+  const t = pps > 0 && Number.isFinite(x) ? start + x / pps : start;
+  return Math.max(0, Math.min(end, Number.isFinite(t) ? t : 0));
 }
 
 /** `t` moved to the nearest target within SNAP_PX, if any. */

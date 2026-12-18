@@ -13,10 +13,10 @@
 // Run A: the recorder runs before the window starts (every launch after the first): the
 // frameless window and its top bar (no native title bar, the window controls, the drag regions,
 // Maximise and Restore), status, typeface, settings (with the Game track recording an output
-// device for a few seconds, then put back), subscriptions, and a synthetic clip through
-// the library, the editor and an export; closed with WM_CLOSE. Run B: the window starts the
-// recorder itself (the first launch), comes back at the size and place run A left, and is closed
-// with the page's own Close button.
+// device for a few seconds, then put back; the help lines of the game lists), subscriptions, and
+// a synthetic clip through the library, the editor (scrubbing in the timeline) and an export;
+// closed with WM_CLOSE. Run B: the window starts the recorder itself (the first launch), comes
+// back at the size and place run A left, and is closed with the page's own Close button.
 //
 // The script takes no screenshot, sends no keyboard or mouse input to the system (events are
 // dispatched inside the page), never uses the clipboard, never opens a system dialog, and only
@@ -60,6 +60,8 @@ const PROFILE = 'smoke';
 /** A hotkey no keyboard has, so the test recorder never competes with an installed copy. */
 const SMOKE_HOTKEY = 'Ctrl+Alt+Shift+F24';
 const CLIP_NAME = 'Desktop 2026-12-18 10-00-00.mp4';
+/** The synthetic clip's frame rate (makeClip). */
+const CLIP_FPS = 30;
 const EXPORT_LIMIT = 10_000_000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -188,7 +190,7 @@ function findFfmpeg() {
 function makeClip(ffmpeg, out) {
   mkdirSync(path.dirname(out), { recursive: true });
   const tone = (f) => `sine=frequency=${f}:sample_rate=48000,volume=-30dB`;
-  const args = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30,noise=alls=20:allf=t'];
+  const args = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=1280x720:rate=${CLIP_FPS},noise=alls=20:allf=t`];
   for (const f of [220, 440, 660]) args.push('-f', 'lavfi', '-i', tone(f));
   args.push('-map', '0:v', '-map', '1:a', '-map', '2:a', '-map', '3:a');
   args.push('-t', '6', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '24M', '-maxrate', '24M', '-bufsize', '24M');
@@ -337,6 +339,22 @@ const PAGE_HELPERS = `
       return false;
     },
     controls: () => [...document.querySelectorAll('header.topbar .controls button')],
+    // The editor's timeline: a pointer event (a DOM event, never system input) on el at the
+    // fraction f of the time axis, mouse main button by default.
+    pointer: (el, type, f, o = {}) => {
+      const axis = document.querySelector('section.editor .well .row.ruler .axis').getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const up = type === 'pointerup';
+      const button = type === 'pointermove' ? -1 : (o.button ?? 0);
+      const buttons = up ? 0 : (o.buttons ?? 1);
+      el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: o.id ?? 41, pointerType: o.type ?? 'mouse', isPrimary: true, button, buttons, clientX: axis.left + f * axis.width, clientY: r.top + r.height / 2 }));
+    },
+    // The time the transport shows (MM:SS.cc, in seconds) and the video element's.
+    now: () => {
+      const m = /^(\\d+):(\\d+(?:\\.\\d+)?)$/.exec(document.querySelector('section.editor .transport .now')?.innerText.trim() ?? '');
+      const v = document.querySelector('section.editor video');
+      return { shown: m ? Number(m[1]) * 60 + Number(m[2]) : null, video: v ? v.currentTime : null, duration: v ? v.duration : null };
+    },
     // The page asks through @tauri-apps/api's Window.isMaximized, which is this command.
     isMaximized: () => window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' }),
   };
@@ -553,6 +571,105 @@ class Run {
       const shown = await this.page.js(`[...document.querySelectorAll('section.settings kbd.keys')].map((k) => k.getAttribute('aria-label'))`);
       if (!shown.includes(want)) throw new Error(`recorder says ${want}, page shows ${JSON.stringify(shown)}`);
       return { recorder: want, shown: want };
+    });
+  }
+
+  /** Settings, Recording: each game list has its own help line (ui-spec 8.1). */
+  async gameListHelp() {
+    return this.step('Recording: Always a game and Never a game each have their help line', async () => {
+      const help = await this.page.js(`(() => {
+        const rows = [...document.querySelectorAll('#settings-recording .row')];
+        const help = (label) => { const r = rows.find((x) => x.querySelector('.name')?.innerText.trim() === label); return r ? (r.querySelector('.help')?.innerText.trim() ?? '') : null; };
+        return { always: help('Always a game'), never: help('Never a game') };
+      })()`);
+      const want = { always: 'For games Yoink does not recognise.', never: 'For programs Yoink wrongly takes for games.' };
+      if (JSON.stringify(help) !== JSON.stringify(want)) throw new Error(`help lines ${JSON.stringify(help)}, expected ${JSON.stringify(want)}`);
+      return help;
+    });
+  }
+
+  /**
+   * Editor, timeline (ui-spec 6.2): a main-button press anywhere in the time area moves the
+   * playhead to the time under the pointer and a drag follows the pointer; a press on a lane
+   * header does not. The events are dispatched in the page. `fps` is the clip's frame rate: the
+   * time may be off by up to two frames (the preview shows whole frames).
+   */
+  async timelineScrub(fps) {
+    const tol = 2 / fps + 0.005;
+    const lane = (sel) => `document.querySelector('section.editor .well ${sel} .axis')`;
+    // Waits until the transport and the video both show `want` (seconds, ± tol).
+    const at = (want, what) =>
+      this.page.until(
+        `(() => { const n = __smoke.now(); const ok = (t) => t !== null && Math.abs(t - ${want}) <= ${tol}; return ok(n.shown) && ok(n.video) ? n : null; })()`,
+        5_000,
+        `${what}: the transport and the video do not show ${want.toFixed(3)} s`,
+        this.win,
+      );
+    const fmt = (n) => ({ shown: n.shown, video: Math.round(n.video * 1000) / 1000 });
+    let duration = null;
+    await this.step('timeline: a press in the middle of the video lane seeks to half the clip', async () => {
+      duration = await this.page.js(`__smoke.now().duration`);
+      if (!(duration > 0)) throw new Error(`no clip duration (${duration})`);
+      await this.page.js(`(() => { const el = ${lane('.row.video')}; __smoke.pointer(el, 'pointerdown', 0.5); __smoke.pointer(el, 'pointerup', 0.5); })()`);
+      const n = await at(duration / 2, 'video lane');
+      return { duration, want: duration / 2, ...fmt(n) };
+    });
+    if (!duration) return;
+    await this.step('timeline: a press at a quarter of the second audio lane seeks to a quarter of the clip', async () => {
+      await this.page.js(`(() => { const el = document.querySelectorAll('section.editor .well .row.audio .axis')[1]; __smoke.pointer(el, 'pointerdown', 0.25); __smoke.pointer(el, 'pointerup', 0.25); })()`);
+      return { want: duration / 4, ...fmt(await at(duration / 4, 'audio lane')) };
+    });
+    await this.step('timeline: press, move and release across a lane: the time follows, then stays', async () => {
+      const el = `document.querySelectorAll('section.editor .well .row.audio .axis')[0]`;
+      const seen = [];
+      await this.page.js(`__smoke.pointer(${el}, 'pointerdown', 0.2)`);
+      seen.push(fmt(await at(duration * 0.2, 'press at 0.2')));
+      await this.page.js(`__smoke.pointer(${el}, 'pointermove', 0.6)`);
+      seen.push(fmt(await at(duration * 0.6, 'moved to 0.6')));
+      await this.page.js(`__smoke.pointer(${el}, 'pointermove', 0.8)`);
+      seen.push(fmt(await at(duration * 0.8, 'moved to 0.8')));
+      await this.page.js(`__smoke.pointer(${el}, 'pointerup', 0.8)`);
+      // After the release a move changes nothing.
+      await this.page.js(`__smoke.pointer(${el}, 'pointermove', 0.1, { buttons: 0 })`);
+      await sleep(300);
+      seen.push(fmt(await at(duration * 0.8, 'after the release')));
+      return { want: [0.2, 0.6, 0.8, 0.8].map((f) => Math.round(f * duration * 1000) / 1000), seen };
+    });
+    await this.step('timeline: after a press whose release was missed, the next press of that pointer still seeks', async () => {
+      const el = `document.querySelectorAll('section.editor .well .row.audio .axis')[2]`;
+      // A press and no release: the scrub stays open.
+      await this.page.js(`__smoke.pointer(${el}, 'pointerdown', 0.3, { id: 42 })`);
+      const first = fmt(await at(duration * 0.3, 'the press without a release'));
+      // A press from another pointer meanwhile is ignored (a second finger).
+      await this.page.js(`__smoke.pointer(${el}, 'pointerdown', 0.1, { id: 43, type: 'touch' })`);
+      await sleep(300);
+      const other = fmt(await at(duration * 0.3, 'a press of another pointer'));
+      await this.page.js(`__smoke.pointer(${el}, 'pointerup', 0.1, { id: 43, type: 'touch' })`);
+      // The same pointer presses again elsewhere and lets go.
+      await this.page.js(`(() => { const e = ${el}; __smoke.pointer(e, 'pointerdown', 0.7, { id: 42 }); __smoke.pointer(e, 'pointerup', 0.7, { id: 42 }); })()`);
+      const second = fmt(await at(duration * 0.7, 'the second press'));
+      // Then the scrub is over: a move changes nothing; a new press at 0.8 for the next step.
+      await this.page.js(`__smoke.pointer(${el}, 'pointermove', 0.2, { id: 42, buttons: 0 })`);
+      await sleep(300);
+      await at(duration * 0.7, 'a move after the release');
+      await this.page.js(`(() => { const e = ${el}; __smoke.pointer(e, 'pointerdown', 0.8); __smoke.pointer(e, 'pointerup', 0.8); })()`);
+      await at(duration * 0.8, 'a later press');
+      return { want: [0.3, 0.3, 0.7].map((f) => Math.round(f * duration * 1000) / 1000), first, otherPointer: other, second };
+    });
+    await this.step('timeline: presses on the lane headers and with another button do not move the time', async () => {
+      const before = await at(duration * 0.8, 'before');
+      await this.page.js(`(() => {
+        for (const el of [document.querySelector('section.editor .heads .video-head'), ...document.querySelectorAll('section.editor .heads .audio-head')]) {
+          __smoke.pointer(el, 'pointerdown', 0.3);
+          __smoke.pointer(el, 'pointerup', 0.3);
+        }
+        const v = ${lane('.row.video')};
+        __smoke.pointer(v, 'pointerdown', 0.3, { button: 2, buttons: 2 });
+        __smoke.pointer(v, 'pointerup', 0.3, { button: 2 });
+      })()`);
+      await sleep(500);
+      const n = await at(duration * 0.8, 'after the header presses');
+      return { before: fmt(before), after: fmt(n) };
     });
   }
 
@@ -830,6 +947,7 @@ async function runA() {
   await run.tab('Settings');
   await run.settingsScroll();
   await run.hotkeyMatches();
+  await run.gameListHelp();
   await run.audioOutput();
   await run.subscriptions();
   await run.tab('Clips');
@@ -889,6 +1007,7 @@ async function runA() {
       await page().until(`${q}.getAttribute('aria-pressed') === 'false'`, 3_000, 'not un-muted', win);
       return page().js(`${q}.getAttribute('aria-label')`);
     });
+    await run.timelineScrub(CLIP_FPS);
     if (ffmpegOk === false) {
       for (const n of ['open the export panel', 'choose 10 MB and export', 'exported file exists and is at most 10 MB', 'close the export panel'])
         report('skip', n, 'the window reports FFmpeg as not usable');

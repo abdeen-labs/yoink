@@ -125,11 +125,7 @@
   {/snippet}
 </Row>
 
-<Row
-  label="Always a game"
-  help="For games Yoink does not recognise, and programs it wrongly takes for games."
-  paths={['games.always']}
->
+<Row label="Always a game" help="For games Yoink does not recognise." paths={['games.always']}>
   {#snippet children(id)}
     <AppList
       apps={s.games.always}
@@ -142,7 +138,7 @@
   {/snippet}
 </Row>
 
-<Row label="Never a game" paths={['games.never']}>
+<Row label="Never a game" help="For programs Yoink wrongly takes for games." paths={['games.never']}>
   {#snippet children(id)}
     <AppList
       apps={s.games.never}
