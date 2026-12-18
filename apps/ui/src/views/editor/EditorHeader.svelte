@@ -109,12 +109,14 @@
   }
 </script>
 
-<div class="header">
+<!-- Part of the window's title bar (D-49): the empty parts, the game dot, a title that cannot be
+     renamed and the metadata drag the window; the buttons and the name field never do. -->
+<div class="header" data-tauri-drag-region>
   <Button icon="chevron-left" shortcut="Esc" onclick={() => nav.go('clips')}>Clips</Button>
-  <div class="title-block">
+  <div class="title-block" data-tauri-drag-region="deep">
     <span class="dot">{#if open}<GameDot game={open.clip.game} />{/if}</span>
     {#if renaming}
-      <div class="rename">
+      <div class="rename" data-tauri-drag-region="false">
         <TextField
           bind:value
           bind:el={input}
@@ -141,7 +143,7 @@
     {/if}
     <span class="meta small">{meta}</span>
   </div>
-  <div class="actions">
+  <div class="actions" data-tauri-drag-region>
     <InlineStatus message={editor.status} />
     <Button disabled={!clip} onclick={reveal}>Show in folder</Button>
     <span class="export-wrap" class:missing={editor.ffmpegMissing} use:tooltip={editor.ffmpegMissing ? 'FFmpeg was not found' : ''}>

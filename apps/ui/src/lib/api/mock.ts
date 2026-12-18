@@ -422,6 +422,11 @@ export function createMockBackend(search: string): Backend {
     applyTopics(subscribed);
   }
 
+  // The window controls in the browser preview do nothing but remember a maximised flag, so
+  // Maximise switches to Restore and back (ui-spec 4.2).
+  let maximized = false;
+  const maximizedWatchers = new Set<(maximized: boolean) => void>();
+
   return {
     kind: 'mock',
 
@@ -508,5 +513,20 @@ export function createMockBackend(search: string): Backend {
     openLogsFolder: () => delay(LATENCY_MS),
     exportOpenFolder: () => delay(LATENCY_MS),
     openNotices: () => delay(LATENCY_MS),
+
+    windowMinimize: async () => {},
+    windowToggleMaximize: async () => {
+      maximized = !maximized;
+      for (const w of maximizedWatchers) w(maximized);
+    },
+    windowClose: async () => {},
+    windowIsMaximized: async () => maximized,
+    watchMaximized(handler: (maximized: boolean) => void): Unsubscribe {
+      maximizedWatchers.add(handler);
+      handler(maximized);
+      return () => {
+        maximizedWatchers.delete(handler);
+      };
+    },
   };
 }

@@ -45,6 +45,7 @@
   import Toggle from '../lib/ui/Toggle.svelte';
   import RecorderStatusButton from '../shell/RecorderStatus.svelte';
   import TopBar from '../shell/TopBar.svelte';
+  import WindowControls from '../shell/WindowControls.svelte';
 
   const COLOURS = [
     ['--bg-0', 'Window background, the timeline well'],
@@ -209,7 +210,16 @@
     { scenario: 'error', name: 'Error' },
     { scenario: 'nodaemon', name: 'No daemon' },
   ];
-  const connected: ConnectionInfo = { connected: true, daemon_version: '0.1.0', profile: 'mock' };
+  // Window controls (4.2): every button of a group in the same forced state.
+  const WINDOW_CONTROL_CASES = [
+    { name: 'normal', demo: { maximized: false } },
+    { name: 'maximised (Restore)', demo: { maximized: true } },
+    { name: 'hover', demo: { maximized: false, state: 'hover' } },
+    { name: 'pressed', demo: { maximized: false, state: 'active' } },
+    { name: 'focused', demo: { maximized: false, state: 'focus' } },
+  ] as const;
+
+  const connected: ConnectionInfo ={ connected: true, daemon_version: '0.1.0', profile: 'mock' };
   const offline: ConnectionInfo = { connected: false };
   const recorderCases = RECORDER_STATES.map((r) => ({
     ...r,
@@ -888,6 +898,20 @@
   <section>
     <h2 class="caption">Top bar (4), live</h2>
     <div class="topbar-frame"><TopBar bind:this={topBar} /></div>
+    <div class="row">
+      <span class="small muted row-label">window controls (4.2)</span>
+      {#each WINDOW_CONTROL_CASES as c (c.name)}
+        <span class="figure">
+          <span class="winctl-stage"><WindowControls demo={c.demo} /></span>
+          <span class="num-s muted">{c.name}</span>
+        </span>
+      {/each}
+    </div>
+    <p class="small muted">
+      The bar above has the live controls (in this preview Maximise only switches to Restore). Here they are
+      drawn on <code class="num">--bg-0</code> and do nothing; the maximised ones have a clickable area that reaches the
+      top edge of the window (and Close's the right edge).
+    </p>
   </section>
 
   <!-- Settings pieces -->
@@ -1245,6 +1269,16 @@
 
   .topbar-frame {
     border-radius: var(--r-3);
+    box-shadow: inset 0 0 0 var(--hairline) var(--line-1);
+  }
+
+  /* A strip of top bar for one group of window controls; the top padding leaves room for the
+     maximised buttons' clickable area above them. */
+  .winctl-stage {
+    display: flex;
+    padding: var(--winctl-reach-top) var(--topbar-pad-r);
+    border-radius: var(--r-3);
+    background: var(--bg-0);
     box-shadow: inset 0 0 0 var(--hairline) var(--line-1);
   }
 </style>

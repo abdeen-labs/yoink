@@ -1,7 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: events and the app's own commands.",
+  "description": "The main window: events, the app's own commands, and the five window actions of the top bar (D-49): start a drag, minimise, toggle maximise (the Maximise button, and a double click on a drag region, which Tauri's drag script sends as internal-toggle-maximize), close, and whether it is maximised.",
   "windows": ["main"],
-  "permissions": ["core:event:default"]
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-is-maximized"
+  ]
 }

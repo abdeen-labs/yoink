@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod chrome;
 mod commands;
 mod daemon;
 mod editor;
@@ -30,8 +31,8 @@ use crate::window_state::{MIN_SIZE, WindowState};
 
 /// Label of the one window.
 const MAIN_WINDOW: &str = "main";
-/// `--bg-0`, painted before the page loads so the window never flashes white.
-const WINDOW_BACKGROUND: Color = Color(0x0C, 0x0D, 0x0F, 0xFF);
+/// `--bg-0` (`#14121F`), painted before the page loads so the window never flashes white.
+const WINDOW_BACKGROUND: Color = Color(0x14, 0x12, 0x1F, 0xFF);
 
 fn main() {
     let paths = match Paths::from_process_env() {
@@ -192,8 +193,13 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             if let Some(args) = test_port::from_env(&paths.profile) {
                 builder = builder.additional_browser_args(&args);
             }
+            // Frameless (D-49): the page's top bar is the title bar. The shadow keeps Windows'
+            // own shadow, rounded corners and resizing edges; the title stays for the taskbar
+            // and Alt+Tab.
             let window = builder
                 .title("Yoink")
+                .decorations(false)
+                .shadow(true)
                 .inner_size(geometry.width, geometry.height)
                 .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
                 .theme(Some(Theme::Dark))
@@ -201,6 +207,7 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
                 .data_directory(paths.local_dir.join("webview"))
                 .visible(false)
                 .build()?;
+            chrome::set_border_color(&window);
             window_state::apply_position(&window, &geometry);
             if geometry.maximized {
                 let _ = window.maximize();

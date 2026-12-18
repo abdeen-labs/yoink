@@ -252,6 +252,18 @@
 
   /* 4 Window */
   --topbar-h: 52px;
+  /* The top bar's padding is 0 10 0 16: the window controls end 10 px from the right edge. */
+  --topbar-pad-r: 10px;
+  /* 4.2 Window controls: 32 px circles 4 apart, 12 px after the recorder status. */
+  --winctl: 32px;
+  --winctl-gap: 4px;
+  --winctl-offset: 12px;
+  /* While maximised, each control's clickable area reaches the window's top edge (the space
+     above a control centred in the bar) and Close's also the right edge (the bar's padding). */
+  --winctl-reach-top: calc((var(--topbar-h) - var(--winctl)) / 2);
+  --winctl-reach-right: var(--topbar-pad-r);
+  /* 4.2 Close, pressed: --err mixed 85 % with --bg-0. */
+  --winctl-close-press: color-mix(in srgb, var(--err) 85%, var(--bg-0));
   /* The mark and the wordmark, 8 apart; 24 px on, the tab capsule (padding 4, tabs 32 high,
      padding 0 16). */
   --brand-gap: 8px;

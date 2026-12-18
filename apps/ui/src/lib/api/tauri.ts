@@ -5,6 +5,7 @@
 
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 import { BackendError, TopicSet, type Backend, type Unsubscribe } from './backend';
 import type {
@@ -139,7 +140,65 @@ export function createTauriBackend(): Backend {
     openLogsFolder: () => command<void>('open_logs_folder'),
     exportOpenFolder: () => command<void>('export_open_folder'),
     openNotices: () => command<void>('open_notices'),
+
+    // Tauri's own window commands; the capability grants exactly these (capabilities/default.json).
+    windowMinimize: () => windowAction('minimize', () => getCurrentWindow().minimize()),
+    windowToggleMaximize: () => windowAction('toggle maximize', () => getCurrentWindow().toggleMaximize()),
+    // `close` sends the close request (CloseRequested in main.rs), like the native button did.
+    windowClose: () => windowAction('close', () => getCurrentWindow().close()),
+    windowIsMaximized: async () => {
+      try {
+        return await getCurrentWindow().isMaximized();
+      } catch (e) {
+        console.warn('isMaximized failed', e);
+        return false;
+      }
+    },
+    watchMaximized(handler: (maximized: boolean) => void): Unsubscribe {
+      let stopped = false;
+      // One question at a time; resize events that arrive meanwhile ask once more after it.
+      let asking = false;
+      let again = false;
+      const ask = (): void => {
+        if (stopped) return;
+        if (asking) {
+          again = true;
+          return;
+        }
+        asking = true;
+        getCurrentWindow()
+          .isMaximized()
+          .then(
+            (m) => {
+              if (!stopped) handler(m);
+            },
+            (e: unknown) => console.warn('isMaximized failed', e),
+          )
+          .finally(() => {
+            asking = false;
+            if (again) {
+              again = false;
+              ask();
+            }
+          });
+      };
+      window.addEventListener('resize', ask);
+      ask();
+      return () => {
+        stopped = true;
+        window.removeEventListener('resize', ask);
+      };
+    },
   };
+}
+
+/** One window action; a failure is logged, never thrown (the button simply does nothing). */
+async function windowAction(what: string, action: () => Promise<void>): Promise<void> {
+  try {
+    await action();
+  } catch (e) {
+    console.warn(`window ${what} failed`, e);
+  }
 }
 
 /** One UI backend command; rejects with a BackendError. */

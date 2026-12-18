@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- The 52 px top bar (ui-spec 4): the mark, the wordmark and the view tabs on the left (the
-     editor header in the editor), the recorder status on the right. The mark pops once when a
-     clip is saved (2.5). -->
+<!-- The 52 px top bar (ui-spec 4), which is also the window's title bar: the mark, the wordmark
+     and the view tabs on the left (the editor header in the editor), the recorder status and the
+     window controls (4.2) on the right. The mark pops once when a clip is saved (2.5). -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { backend } from '../lib/api';
@@ -10,6 +10,7 @@
   import Mark from '../lib/ui/Mark.svelte';
   import EditorHeader from '../views/editor/EditorHeader.svelte';
   import RecorderStatus from './RecorderStatus.svelte';
+  import WindowControls from './WindowControls.svelte';
 
   const TABS = [
     { view: 'clips', label: 'Clips', shortcut: 'Ctrl+1' },
@@ -37,12 +38,16 @@
   });
 </script>
 
-<header class="topbar">
+<!-- The bar is the window's title bar (D-49): its empty parts, the mark and the wordmark drag the
+     window and a double click there maximises or restores it. A bare data-tauri-drag-region
+     counts only for clicks on that element itself; "deep" for everything inside it. Buttons
+     never drag. -->
+<header class="topbar" data-tauri-drag-region>
   {#if nav.view === 'editor'}
     <EditorHeader />
   {:else}
-    <div class="left">
-      <div class="brand">
+    <div class="left" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region="deep">
         <Mark bind:this={mark} size="var(--brand-mark)" />
         <span class="wordmark title-s">Yoink</span>
       </div>
@@ -61,8 +66,11 @@
       </nav>
     </div>
   {/if}
-  <div class="status">
-    <RecorderStatus />
+  <div class="right" data-tauri-drag-region>
+    <div class="status">
+      <RecorderStatus />
+    </div>
+    <WindowControls />
   </div>
 </header>
 
@@ -73,7 +81,7 @@
     justify-content: space-between;
     gap: var(--s-16);
     height: var(--topbar-h);
-    padding: 0 var(--s-16);
+    padding: 0 var(--topbar-pad-r) 0 var(--s-16);
     background: var(--bg-0);
     flex: none;
   }
@@ -132,6 +140,14 @@
   .tab:focus-visible {
     position: relative;
     z-index: 1;
+  }
+
+  /* The recorder status, then 12 px on the window controls (4.2). */
+  .right {
+    display: flex;
+    align-items: center;
+    gap: var(--winctl-offset);
+    flex: none;
   }
 
   .status {

@@ -122,6 +122,23 @@ export interface Backend {
   openNotices(): Promise<void>;
   /** A line for the UI log (debug builds, or with YOINK_UI_LOG set). Never rejects. */
   uiLog(level: 'info' | 'warn' | 'error', message: string): void;
+
+  // The window (ui-spec 4.2, D-49): the top bar's window controls. Dragging is done by the
+  // `data-tauri-drag-region` attribute, not through here. None of these rejects.
+  /** Minimises the window. */
+  windowMinimize(): Promise<void>;
+  /** Maximises the window, or restores it when it is maximised. */
+  windowToggleMaximize(): Promise<void>;
+  /** Closes the window as its native close button did (a close request: state saved, exit). */
+  windowClose(): Promise<void>;
+  /** Whether the window is maximised. */
+  windowIsMaximized(): Promise<boolean>;
+  /**
+   * Calls `handler` with the maximised state now and whenever it may have changed (the page's
+   * `resize` event: nothing runs while the window keeps its size). Call the returned function
+   * to stop.
+   */
+  watchMaximized(handler: (maximized: boolean) => void): Unsubscribe;
 }
 
 /** A failed daemon request: the daemon's code and message, or a client code. */

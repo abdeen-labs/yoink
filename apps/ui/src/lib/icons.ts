@@ -41,6 +41,16 @@ export const icons = {
     paths: ['M2.75 4.5h10.5', 'M6 4.5V3.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 .75.75V4.5', 'M4.25 4.5l.6 8.1a1 1 0 0 0 1 .9h4.3a1 1 0 0 0 1-.9l.6-8.1'],
   },
   close: { paths: ['M4.25 4.25l7.5 7.5', 'M11.75 4.25l-7.5 7.5'] },
+  // 4.2 Window controls: a line, a rounded square, and that square smaller with a second one
+  // behind it (drawn like `copy`, the other way round).
+  minimise: { paths: ['M3.75 8h8.5'] },
+  maximise: { paths: ['M3.5 4.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1z'] },
+  restore: {
+    paths: [
+      'M2.5 7a1 1 0 0 1 1-1H9a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1z',
+      'M6 3.5a1 1 0 0 1 1-1h5.5a1 1 0 0 1 1 1V9a1 1 0 0 1-1 1',
+    ],
+  },
   check: { paths: ['M3.25 8.5l3 3L12.75 5'] },
   warning: { paths: ['M8 2.75l5.75 10H2.25z', 'M8 6.75v2.5', 'M8 11.5v.01'] },
   more: { paths: ['M3 8h.01', 'M8 8h.01', 'M13 8h.01'] },

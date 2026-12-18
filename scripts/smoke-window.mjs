@@ -10,9 +10,12 @@
 // opens only in a non-default profile when YOINK_TEST_WEBVIEW_PORT is set. Node 22 or later,
 // built-in modules only.
 //
-// Run A: the recorder runs before the window starts (every launch after the first): status,
-// typeface, settings, subscriptions, and a synthetic clip through the library, the editor and
-// an export. Run B: the window starts the recorder itself (the first launch).
+// Run A: the recorder runs before the window starts (every launch after the first): the
+// frameless window and its top bar (no native title bar, the window controls, the drag regions,
+// Maximise and Restore), status, typeface, settings, subscriptions, and a synthetic clip through
+// the library, the editor and an export; closed with WM_CLOSE. Run B: the window starts the
+// recorder itself (the first launch), comes back at the size and place run A left, and is closed
+// with the page's own Close button.
 //
 // The script takes no screenshot, sends no keyboard or mouse input to the system (events are
 // dispatched inside the page), never uses the clipboard, never opens a system dialog, and only
@@ -311,9 +314,76 @@ const PAGE_HELPERS = `
     text: (el) => (el?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
     button: (root, re) => [...(root ?? document).querySelectorAll('button')].find((b) => re.test(b.innerText.replace(/\\s+/g, ' ').trim()) || re.test(b.getAttribute('aria-label') ?? '')),
     wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+    // Whether a mouse press on el starts a window drag: the rule of Tauri's drag script
+    // (tauri/src/window/scripts/drag.js) over the path a press on el would have.
+    drags: (el) => {
+      const clickable = (e) =>
+        ['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'LABEL', 'SUMMARY'].includes(e.tagName) ||
+        (e.hasAttribute('contenteditable') && e.getAttribute('contenteditable') !== 'false') ||
+        (e.hasAttribute('tabindex') && e.getAttribute('tabindex') !== '-1') ||
+        ['button', 'link', 'menuitem', 'tab', 'checkbox', 'radio', 'switch', 'option'].includes(e.getAttribute('role'));
+      const path = [];
+      for (let n = el; n; n = n.parentNode) path.push(n);
+      for (const e of path) {
+        if (!(e instanceof HTMLElement)) continue;
+        const attr = e.getAttribute('data-tauri-drag-region');
+        if (clickable(e) && attr === null) return false;
+        if (attr === null) continue;
+        if (attr === 'false') return false;
+        if (attr === 'deep') return true;
+        if (attr === '' || attr === 'true') return e === path[0];
+      }
+      return false;
+    },
+    controls: () => [...document.querySelectorAll('header.topbar .controls button')],
+    // The page asks through @tauri-apps/api's Window.isMaximized, which is this command.
+    isMaximized: () => window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' }),
   };
   true;
 `;
+
+/**
+ * The test window's frame seen from outside (per-monitor DPI aware, physical pixels): how far
+ * the client area starts below the window's top edge (a native title bar is 30 px or more), and
+ * the border colour if DWM tells it.
+ */
+function windowFrame(pid) {
+  const script = `
+    $ErrorActionPreference = 'Stop'
+    Add-Type -Namespace Smoke -Name W -MemberDefinition @"
+      [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+      [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+      [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+      [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr h);
+      [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out uint v, int size);
+      [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+      [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+"@
+    [void][Smoke.W]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
+    $h = (Get-Process -Id ${Number(pid)}).MainWindowHandle
+    if ($h -eq [IntPtr]::Zero) { 'nohandle'; exit 0 }
+    $r = New-Object Smoke.W+RECT
+    [void][Smoke.W]::GetWindowRect($h, [ref]$r)
+    $p = New-Object Smoke.W+POINT
+    [void][Smoke.W]::ClientToScreen($h, [ref]$p)
+    $v = [uint32]0
+    $hr = [Smoke.W]::DwmGetWindowAttribute($h, 34, [ref]$v, 4)
+    '{0}|{1}|{2}|{3}|{4}' -f $r.Top, $p.Y, $hr, $v, (Get-Process -Id ${Number(pid)}).MainWindowTitle
+  `;
+  const ps = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+  if (ps.status !== 0) throw new Error(`could not read the window frame: ${(ps.stderr || ps.error?.message || '').trim().slice(0, 200)}`);
+  const out = ps.stdout.trim();
+  if (out === 'nohandle') throw new Error('the process has no main window');
+  const [top, clientTop, hr, color, title] = out.split('|');
+  return { gap: Number(clientTop) - Number(top), border: Number(hr) === 0 ? Number(color) : null, title };
+}
+
+/** `<data>\local\ui-state.json` (the window's remembered geometry), or null. */
+function readWindowState() {
+  const f = path.join(dataDir, 'local', 'ui-state.json');
+  if (!existsSync(f)) return null;
+  return JSON.parse(readFileSync(f, 'utf8'));
+}
 
 // ---------------------------------------------------------------------------------------------
 // Steps
@@ -499,6 +569,68 @@ class Run {
     });
   }
 
+  /** The frameless window and its top bar (ui-spec 4, 4.2). */
+  async windowChrome() {
+    await this.step('no native title bar (the client area starts at the window top)', async () => {
+      const f = windowFrame(this.win.child.pid);
+      if (f.title !== 'Yoink') throw new Error(`window title ${JSON.stringify(f.title)}, expected "Yoink"`);
+      if (!(f.gap >= 0 && f.gap < 8)) throw new Error(`the client area starts ${f.gap} px below the window top`);
+      const hex = f.border === null ? 'not readable' : '#' + [0, 8, 16].map((s) => ((f.border >> s) & 0xff).toString(16).padStart(2, '0')).join('').toUpperCase();
+      return { title: f.title, clientTopBelowWindowTop: f.gap, dwmBorderColor: hex };
+    });
+    await this.step('the three window controls with their accessible names', async () => {
+      const labels = await this.page.js(`__smoke.controls().map((b) => b.getAttribute('aria-label'))`);
+      if (JSON.stringify(labels) !== JSON.stringify(['Minimise', 'Maximise', 'Close'])) throw new Error(`controls ${JSON.stringify(labels)}`);
+      return labels;
+    });
+    await this.step('the top bar drags; no tab, status pill or window control does', async () => {
+      const r = await this.page.js(`(() => {
+        const bar = document.querySelector('header.topbar');
+        const want = ['header.topbar', 'header.topbar .left', 'header.topbar .right', 'header.topbar .brand .wordmark', 'header.topbar .brand svg'];
+        const notDragging = want.filter((s) => { const e = document.querySelector(s); return !e || !__smoke.drags(e); });
+        const controls = [...bar.querySelectorAll('nav.tabs, nav.tabs *, .status, .status *, .controls, .controls *')];
+        const dragging = controls.filter((e) => __smoke.drags(e)).map((e) => e.tagName + '.' + (e.getAttribute('class') ?? ''));
+        return { notDragging, dragging, checked: controls.length, regions: bar.querySelectorAll('[data-tauri-drag-region]').length + (bar.hasAttribute('data-tauri-drag-region') ? 1 : 0) };
+      })()`);
+      if (r.notDragging.length) throw new Error(`these do not drag: ${r.notDragging.join(', ')}`);
+      if (r.dragging.length) throw new Error(`these drag: ${r.dragging.join(', ')}`);
+      if (r.checked < 10) throw new Error(`only ${r.checked} control elements found`);
+      return `${r.regions} drag regions; ${r.checked} control elements, none drags`;
+    });
+    await this.step('Maximise maximises the window and becomes Restore', async () => {
+      if (await this.page.js(`__smoke.isMaximized()`)) throw new Error('already maximised');
+      await this.page.js(`__smoke.controls()[1].click()`);
+      await this.page.until(`__smoke.isMaximized()`, 5_000, 'isMaximized stayed false', this.win);
+      const r = await this.page.until(
+        `(() => { const b = __smoke.controls()[1]; if (b.getAttribute('aria-label') !== 'Restore') return null; const corner = document.elementFromPoint(innerWidth - 1, 0)?.closest('button')?.getAttribute('aria-label'); return { label: 'Restore', cornerButton: corner ?? null, viewport: innerWidth + 'x' + innerHeight }; })()`,
+        5_000,
+        'the button did not become Restore',
+        this.win,
+      );
+      if (r.cornerButton !== 'Close') throw new Error(`the top right corner is ${r.cornerButton}, not Close`);
+      return r;
+    });
+    await this.step('Restore restores the window and becomes Maximise', async () => {
+      await this.page.js(`__smoke.controls()[1].click()`);
+      await this.page.until(`__smoke.isMaximized().then((m) => !m)`, 5_000, 'isMaximized stayed true', this.win);
+      return this.page.until(
+        `__smoke.controls()[1].getAttribute('aria-label') === 'Maximise' ? { label: 'Maximise', viewport: innerWidth + 'x' + innerHeight } : null`,
+        5_000,
+        'the button did not become Maximise',
+        this.win,
+      );
+    });
+  }
+
+  /** The page's size (CSS pixels, logical) is `w` x `h`. */
+  async viewportIs(what, w, h) {
+    return this.step(what, async () => {
+      const v = await this.page.js(`[innerWidth, innerHeight]`);
+      if (Math.abs(v[0] - w) > 1 || Math.abs(v[1] - h) > 1) throw new Error(`the page is ${v[0]} x ${v[1]}, expected ${w} x ${h}`);
+      return `${v[0]} x ${v[1]}`;
+    });
+  }
+
   async pageErrors() {
     const ex = this.page?.exceptions ?? [];
     const ce = this.page?.consoleErrors ?? [];
@@ -519,6 +651,30 @@ class Run {
     terminate(pid);
     await waitExit(pid, 5_000);
     report('fail', 'close the window (WM_CLOSE)', 'it did not exit within 15 s; ended by process id');
+  }
+
+  /** Closes the window with the page's own Close button (the close request, as WM_CLOSE). */
+  async closeWithButton() {
+    const rec = this.win;
+    const name = "close the window with the top bar's Close button";
+    if (!alive(rec)) return report('fail', name, `it had already exited ${JSON.stringify(rec.exit)}`);
+    try {
+      // Clicked a moment after the evaluation returns, so the answer is not lost with the page.
+      const label = await this.page.js(`(() => { const b = __smoke.controls()[2]; setTimeout(() => b.click(), 100); return b.getAttribute('aria-label'); })()`);
+      if (label !== 'Close') throw new Error(`the third control is ${label}`);
+    } catch (e) {
+      report('fail', name, String(e.message || e));
+    }
+    const end = Date.now() + 15_000;
+    while (Date.now() < end && alive(rec)) await sleep(200);
+    this.page?.close();
+    if (alive(rec)) {
+      terminate(rec.child.pid);
+      await waitExit(rec.child.pid, 5_000);
+      return report('fail', name, 'it did not exit within 15 s; ended by process id');
+    }
+    if (rec.exit.code !== 0) return report('fail', name, `exit code ${rec.exit.code}`);
+    report('ok', name, `exit code ${rec.exit.code}`);
   }
 }
 
@@ -569,6 +725,8 @@ async function runA() {
   const run = new Run(win);
   await run.open(opts.port);
   await run.connected();
+  await run.viewportIs('first launch: the page is 1280 x 800', 1280, 800);
+  await run.windowChrome();
   await run.appInfo();
   await run.font();
   await run.statusPopover();
@@ -714,7 +872,19 @@ async function runA() {
   await sleep(1000);
   if (alive(daemon)) report('ok', 'the recorder still runs after the window closed', `pid ${daemon.child.pid}`);
   else report('fail', 'the recorder still runs after the window closed', `yoinkd.exe exited ${JSON.stringify(daemon.exit)}`);
+  try {
+    savedState = readWindowState();
+    if (!savedState) throw new Error('no ui-state.json');
+    if (savedState.maximized) throw new Error('saved as maximised after Restore');
+    report('ok', 'the window state was saved', savedState);
+  } catch (e) {
+    savedState = null;
+    report('fail', 'the window state was saved', String(e.message || e));
+  }
 }
+
+/** ui-state.json as run A left it. */
+let savedState = null;
 
 async function runB() {
   header('Run B: the window starts the recorder (first launch)');
@@ -733,6 +903,8 @@ async function runB() {
   const run = new Run(win);
   await run.open(opts.port);
   await run.connected();
+  if (savedState) await run.viewportIs('the remembered size comes back', savedState.width, savedState.height);
+  else report('fail', 'the remembered size comes back', 'run A saved no window state');
   await run.step('the window started yoinkd.exe from its folder', async () => {
     const d = ours().filter((p) => samePath(p.exe, DAEMON_EXE));
     if (!d.length) throw new Error('no yoinkd.exe from --dir is running');
@@ -749,7 +921,17 @@ async function runB() {
     return 'yes';
   });
   await run.pageErrors();
-  await run.close();
+  await run.closeWithButton();
+  await sleep(1000);
+  const d = ours().filter((p) => samePath(p.exe, DAEMON_EXE));
+  if (d.length) report('ok', 'the recorder still runs after the window closed', `pid ${d.map((p) => p.pid).join(', ')}`);
+  else report('fail', 'the recorder still runs after the window closed', 'no yoinkd.exe from --dir is running');
+  // Restored, saved and restored again without being moved: the same place and size.
+  const after = readWindowState();
+  const keys = ['x', 'y', 'width', 'height', 'maximized'];
+  const same = savedState && after && keys.every((k) => after[k] === savedState[k]);
+  if (same) report('ok', 'the window came back at the same place and size', keys.map((k) => `${k} ${after[k]}`).join(', '));
+  else report('fail', 'the window came back at the same place and size', { runA: savedState, runB: after });
 }
 
 async function cleanup() {
