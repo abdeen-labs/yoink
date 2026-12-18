@@ -46,3 +46,6 @@ vendor/
 # Packaging: what package.ps1 -Installer stages for the Tauri bundler (the recorder as an external
 # binary, the license files, the README, FFmpeg with -Ffmpeg)
 apps/ui/src-tauri/installer/stage/
+
+# Design and planning documents: kept locally, not part of the repository
+docs/
