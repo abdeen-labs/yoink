@@ -1,0 +1,142 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Copyright 2026 Abdeen Industries */
+
+/*
+ * Design tokens (docs/ui-spec.md section 2). This is the only file that defines colours,
+ * sizes and durations; everything else refers to these properties.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* 2.1 Colour */
+  --bg-0: #0C0D0F;
+  --bg-1: #131518;
+  --bg-2: #1A1D21;
+  --bg-3: #23272D;
+  --bg-4: #2D323A;
+  --line-1: #24282E;
+  --line-2: #363C45;
+  --fg-0: #E9EBEE;
+  --fg-1: #A4ABB5;
+  --fg-2: #7C838E;
+  --fg-3: #474D56;
+  --accent: #FF5B33;
+  --accent-hover: #FF7350;
+  --accent-press: #E64A25;
+  --accent-ink: #1A0B06;
+  --ok: #4CC38A;
+  --warn: #E5A83B;
+  --err: #F0554E;
+  --track-game: #46C2A0;
+  --track-comms: #6E9BF5;
+  --track-mic: #E2B94A;
+  --scrim: rgba(12, 13, 15, 0.62);
+  /* 5.2: duration badge background. */
+  --badge-bg: rgba(12, 13, 15, 0.8);
+  /* 2.3: popovers and menus only. */
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+  /* 2.2 Type */
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  --fs-caption: 11px;
+  --lh-caption: 16px;
+  --fs-small: 12px;
+  --lh-small: 16px;
+  --fs-body: 13px;
+  --lh-body: 20px;
+  --fs-title-s: 15px;
+  --lh-title-s: 20px;
+  --fs-title: 20px;
+  --lh-title: 28px;
+  --fs-num-s: 11px;
+  --lh-num-s: 16px;
+  --fs-num: 13px;
+  --lh-num: 20px;
+  --fw-regular: 400;
+  --fw-semibold: 600;
+  --caption-tracking: 0.06em;
+
+  /* 2.3 Space (the only spacing values) */
+  --s-4: 4px;
+  --s-8: 8px;
+  --s-12: 12px;
+  --s-16: 16px;
+  --s-24: 24px;
+  --s-32: 32px;
+  --s-48: 48px;
+
+  /* 2.3 Shape */
+  --r-1: 3px;
+  --r-2: 6px;
+  --hairline: 1px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  /* 2.3 Motion */
+  --t-fast: 120ms;
+  --t-panel: 160ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* 3: tooltip delay, inline status lifetime; 3 Meter: peak hold. Read by scripts. */
+  --t-tooltip-delay: 500ms;
+  --t-status: 3000ms;
+  --t-peak-hold: 1000ms;
+
+  /* 2.3 Targets and controls */
+  --target-min: 24px;
+  --control-h: 28px;
+  --control-h-large: 36px;
+  --icon: 16px;
+
+  /* 3 Components */
+  --toggle-w: 32px;
+  --toggle-h: 18px;
+  --toggle-knob: 14px;
+  --toggle-radius: 9px;
+  --checkbox: 16px;
+  --slider-h: 20px;
+  --slider-track: 4px;
+  --slider-thumb-w: 12px;
+  --slider-thumb-h: 16px;
+  --slider-thumb-radius: 2px;
+  --tick-w: 1px;
+  --tick-h: 4px;
+  --chip-h: 24px;
+  --keycap-h: 20px;
+  --keycap-min-w: 20px;
+  --keycap-pad: 6px;
+  --keycap-bottom: 2px;
+  --meter-thickness: 4px;
+  --peak-tick: 1px;
+  --notice-h: 32px;
+  --menu-min-w: 160px;
+  --tooltip-max-w: 320px;
+
+  /* 4 Window */
+  --topbar-h: 44px;
+  --tab-gap: 24px;
+  --tab-underline: 2px;
+  --status-dot: 8px;
+  --status-dot-ring: 1.5px;
+  --status-popover-w: 300px;
+  --status-word-max: 200px;
+  --status-meter-w: 64px;
+  --track-marker-w: 3px;
+  --track-marker-h: 12px;
+
+  /* 5.4, 8 Views */
+  --empty-w: 360px;
+  --toolbar-search-w: 240px;
+  --settings-index-w: 200px;
+  --settings-content-max: 720px;
+}
+
+/* 1.7: prefers-reduced-motion removes transitions. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t-panel: 0ms;
+  }
+}

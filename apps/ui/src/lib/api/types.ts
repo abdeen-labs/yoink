@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Abdeen Industries
+
+// TypeScript mirrors of the JSON shapes in crates/yoink-proto (status.rs, ipc.rs, settings/)
+// and of the UI backend's own commands (apps/ui/src-tauri). Field names are the wire names.
+
+// ---------------------------------------------------------------------------------------------
+// Errors
+
+/** Daemon error codes (`yoink_proto::ipc::ErrorCode`). */
+export type DaemonErrorCode =
+  | 'bad_request'
+  | 'unknown_method'
+  | 'not_buffering'
+  | 'buffer_empty'
+  | 'save_in_progress'
+  | 'save_failed'
+  | 'hotkey_taken'
+  | 'invalid_settings'
+  | 'no_encoder'
+  | 'capture_failed'
+  | 'internal';
+
+/** Codes produced by the UI backend's pipe client. */
+export type ClientErrorCode = 'not_connected' | 'disconnected' | 'timeout';
+
+export type ErrorCode = DaemonErrorCode | ClientErrorCode;
+
+/** `IpcError` on the wire, and `IpcErrorDto` from `daemon_request`. */
+export interface IpcError {
+  code: ErrorCode;
+  message: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Status, stats, meters, saves (status.rs)
+
+export type RecorderState = 'starting' | 'buffering' | 'paused' | 'waiting' | 'error';
+export type PausedReason = 'user' | 'locked' | 'sleep';
+/** Known values of `RecorderStatus.warnings`; others may appear. */
+export type Warning = 'hotkey_unregistered' | 'game_elevated';
+export type HotkeyMode = 'register' | 'hook';
+
+export interface GameInfo {
+  name: string;
+  exe: string;
+  pid: number;
+}
+
+export interface VideoStatus {
+  width: number;
+  height: number;
+  fps: number;
+  bitrate_kbps: number;
+  encoder: string;
+  source_hdr: boolean;
+}
+
+export interface BufferStatus {
+  seconds: number;
+  seconds_filled: number;
+  bytes: number;
+  max_bytes: number;
+}
+
+export interface TrackStatus {
+  enabled: boolean;
+  feeds: number;
+  description: string;
+}
+
+export type TrackRole = 'game' | 'comms' | 'mic';
+
+export interface AudioStatus {
+  game: TrackStatus;
+  comms: TrackStatus;
+  mic: TrackStatus;
+}
+
+export interface HotkeyStatus {
+  combo: string;
+  registered: boolean;
+  mode: HotkeyMode;
+}
+
+export interface RecorderStatus {
+  state: RecorderState;
+  error: IpcError | null;
+  paused_reason: PausedReason | null;
+  warnings: string[];
+  game: GameInfo | null;
+  video: VideoStatus | null;
+  buffer: BufferStatus;
+  audio: AudioStatus;
+  hotkey: HotkeyStatus;
+  clips_dir: string;
+}
+
+export interface Stats {
+  cpu_core_percent: number;
+  cpu_total_percent: number;
+  working_set_bytes: number;
+  private_bytes: number;
+  ring_bytes: number;
+  gpu_encode_percent: number;
+  gpu_3d_percent: number;
+  fps_encoded: number;
+  frames_repeated: number;
+  frames_dropped: number;
+  encode_ms_avg: number;
+  encode_ms_max: number;
+  audio_gaps: number;
+  audio_late: number;
+  uptime_s: number;
+}
+
+/** Peak dBFS per track, `[left, right]`; -120 is silence. */
+export interface Meters {
+  game: [number, number];
+  comms: [number, number];
+  mic: [number, number];
+}
+
+/** dBFS value the daemon uses for silence. */
+export const SILENCE_DBFS = -120;
+
+export interface ClipSaved {
+  path: string;
+  clip_id: string;
+  duration_s: number;
+  bytes: number;
+  game: string | null;
+  created_utc: string;
+  save_ms: number;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Settings (settings/mod.rs)
+
+export type CaptureWhen = 'always' | 'games_only';
+export type CaptureMode = 'display' | 'game_window';
+export type Resolution = 'native' | '2160p' | '1440p' | '1080p' | '720p';
+export type RateControl = 'vbr' | 'cbr';
+export type EncoderChoice = 'auto' | 'nvidia' | 'amd' | 'intel';
+export type EncoderPreset = 'performance' | 'balanced' | 'quality';
+export type GameAudioSource = 'game_only' | 'all_other';
+export type GpuPriority = 'low' | 'normal';
+
+export interface GeneralSettings {
+  start_with_windows: boolean;
+  clips_dir: string | null;
+  save_toast: boolean;
+  save_sound: boolean;
+}
+
+export interface ReplaySettings {
+  seconds: number;
+  hotkey: string;
+  hotkey_mode: HotkeyMode;
+}
+
+export interface CaptureSettings {
+  when: CaptureWhen;
+  /** `"auto"` or a display id from `displays.list`. */
+  display: string;
+  cursor: boolean;
+  mode: CaptureMode;
+}
+
+export interface VideoSettings {
+  resolution: Resolution;
+  fps: number;
+  bitrate_kbps: number;
+  rate_control: RateControl;
+  encoder: EncoderChoice;
+  preset: EncoderPreset;
+  hdr_tonemap: boolean;
+}
+
+export interface MicSettings {
+  enabled: boolean;
+  device: string | null;
+  gain_db: number;
+}
+
+export interface CommsSettings {
+  enabled: boolean;
+  apps: string[];
+}
+
+export interface GameAudioSettings {
+  enabled: boolean;
+  source: GameAudioSource;
+  exclude: string[];
+}
+
+export interface AudioSettings {
+  bitrate_kbps: number;
+  mic: MicSettings;
+  comms: CommsSettings;
+  game: GameAudioSettings;
+}
+
+export interface GamesSettings {
+  always: string[];
+  never: string[];
+}
+
+export interface PerformanceSettings {
+  gpu_priority: GpuPriority;
+}
+
+export interface ExportSettings {
+  ffmpeg_path: string | null;
+  dir: string | null;
+  copy_to_clipboard: boolean;
+  /** `full`, `10mb`, `20mb`, `50mb`, `100mb`, `1gb` or `custom:<megabytes>`. */
+  last_preset: string;
+}
+
+export interface Settings {
+  version: number;
+  general: GeneralSettings;
+  replay: ReplaySettings;
+  capture: CaptureSettings;
+  video: VideoSettings;
+  audio: AudioSettings;
+  games: GamesSettings;
+  performance: PerformanceSettings;
+  export: ExportSettings;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Other IPC payloads (ipc.rs)
+
+export type Topic = 'status' | 'stats' | 'meters' | 'clips';
+
+/** `{}` params or result. */
+export type Empty = Record<string, never>;
+
+export interface HelloResult {
+  daemon_version: string;
+  protocol: number;
+  pid: number;
+  profile: string;
+}
+
+export interface CaptureDevice {
+  id: string;
+  name: string;
+  is_default: boolean;
+}
+
+export type SessionTrack = 'game' | 'comms' | 'none';
+
+export interface AudioSession {
+  pid: number;
+  exe: string;
+  name: string;
+  track: SessionTrack;
+}
+
+export interface DisplayInfo {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  refresh_hz: number;
+  hdr: boolean;
+  primary: boolean;
+}
+
+export interface EncoderInfo {
+  name: string;
+  vendor: string;
+  hardware: boolean;
+}
+
+export interface SettingsSetResult {
+  settings: Settings;
+  restarted: boolean;
+}
+
+/** Every daemon method the frontend may call, with its params and result. */
+export interface Methods {
+  'status.get': { params: Empty; result: RecorderStatus };
+  'stats.get': { params: Empty; result: Stats };
+  'settings.get': { params: Empty; result: Settings };
+  'settings.set': { params: { settings: Settings }; result: SettingsSetResult };
+  'hotkey.suspend': { params: { suspended: boolean }; result: Empty };
+  'clip.save': { params: { seconds?: number }; result: ClipSaved };
+  'buffer.set_paused': { params: { paused: boolean }; result: RecorderStatus };
+  'audio.capture_devices': { params: Empty; result: CaptureDevice[] };
+  'audio.sessions': { params: Empty; result: AudioSession[] };
+  'displays.list': { params: Empty; result: DisplayInfo[] };
+  'encoders.list': { params: Empty; result: EncoderInfo[] };
+  'daemon.shutdown': { params: Empty; result: Empty };
+}
+
+export type Method = keyof Methods;
+export type ParamsOf<M extends Method> = Methods[M]['params'];
+export type ResultOf<M extends Method> = Methods[M]['result'];
+
+// ---------------------------------------------------------------------------------------------
+// UI backend commands (apps/ui/src-tauri/src/commands.rs)
+
+/** `daemon_connection()` and the `daemon://connection` event. */
+export interface ConnectionInfo {
+  connected: boolean;
+  daemon_version?: string;
+  profile?: string;
+}
+
+export interface AppInfo {
+  version: string;
+  profile: string;
+  debug: boolean;
+}
+
+export type LaunchView = 'clips' | 'settings' | 'editor';
+
+/** `launch_args()` and the `app://launch` event. */
+export interface LaunchArgs {
+  view: LaunchView;
+  clip: string | null;
+}
+
+/** Events a Backend delivers, by name. Daemon events use the daemon's event names. */
+export interface BackendEvents {
+  connection: ConnectionInfo;
+  status: RecorderStatus;
+  stats: Stats;
+  meters: Meters;
+  'clip.saved': ClipSaved;
+  launch: LaunchArgs;
+}
+
+export type BackendEvent = keyof BackendEvents;

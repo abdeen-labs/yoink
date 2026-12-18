@@ -37,3 +37,6 @@ ffprobe*.exe
 
 # Reference clones
 clip-refs/
+
+# UI generated files (Tauri schemas)
+apps/ui/src-tauri/gen/

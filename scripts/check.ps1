@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Abdeen Industries
 
-# The gate: licence headers, rustfmt, clippy, tests and (once it exists) the UI check and build.
+# The gate: licence headers, rustfmt, the UI check and build (apps/ui, before the cargo steps,
+# so apps/ui/dist exists for yoink-ui), clippy and tests.
 # Run from any directory. Stops at the first failing step with a non-zero exit code.
 # -Hardware additionally runs the #[ignore = "hardware"] tests (needs the dev machine's desktop,
 # GPU and audio devices). PowerShell 5.1 compatible.
@@ -27,12 +28,9 @@ function Invoke-Step([string]$name, [scriptblock]$body) {
 
 Invoke-Step 'licence headers' { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\check-headers.ps1') }
 Invoke-Step 'cargo fmt' { & cargo fmt --all --check }
-Invoke-Step 'cargo clippy' { & cargo clippy --workspace --all-targets -- -D warnings }
-Invoke-Step 'cargo test' { & cargo test --workspace }
-if ($Hardware) {
-    Invoke-Step 'cargo test (hardware)' { & cargo test --workspace -- --ignored }
-}
 
+# The UI runs before the cargo steps so apps/ui/dist exists when yoink-ui (apps/ui/src-tauri) is
+# compiled: tauri embeds it when built with its custom-protocol feature (tauri build).
 $ui = Join-Path $root 'apps\ui'
 if (Test-Path -LiteralPath (Join-Path $ui 'package.json')) {
     Push-Location $ui
@@ -42,6 +40,12 @@ if (Test-Path -LiteralPath (Join-Path $ui 'package.json')) {
     Invoke-Step 'npm run check' { & npm run check }
     Invoke-Step 'npm run build' { & npm run build }
     Pop-Location
+}
+
+Invoke-Step 'cargo clippy' { & cargo clippy --workspace --all-targets -- -D warnings }
+Invoke-Step 'cargo test' { & cargo test --workspace }
+if ($Hardware) {
+    Invoke-Step 'cargo test (hardware)' { & cargo test --workspace -- --ignored }
 }
 
 Write-Host ""

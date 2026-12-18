@@ -1,0 +1,121 @@
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright 2026 Abdeen Industries -->
+<!-- The recorder status control at the right of the top bar (ui-spec 4.1). -->
+<script lang="ts">
+  import type { ConnectionInfo, RecorderStatus } from '../lib/api/types';
+  import { formatSeconds, formatVideoMode } from '../lib/format';
+  import { recorder, recorderView, type RecorderView } from '../lib/stores/recorder.svelte';
+  import Button from '../lib/ui/Button.svelte';
+  import StatusPopover from './StatusPopover.svelte';
+
+  interface Props {
+    /** Overrides for the gallery; the live recorder state otherwise. */
+    connection?: ConnectionInfo | undefined;
+    status?: RecorderStatus | null | undefined;
+    /** Gallery only: forced visual state of the button. */
+    'data-state'?: string | undefined;
+  }
+
+  let { connection, status, 'data-state': dataState }: Props = $props();
+
+  const conn = $derived(connection ?? recorder.connection);
+  const stat = $derived(status === undefined ? recorder.status : status);
+  const view: RecorderView = $derived(recorderView(conn, stat));
+
+  const DOTS: Record<RecorderView, { tone: string; ring: boolean }> = {
+    buffering: { tone: 'ok', ring: false },
+    game: { tone: 'ok', ring: false },
+    paused: { tone: 'muted', ring: true },
+    waiting: { tone: 'warn', ring: true },
+    starting: { tone: 'muted', ring: false },
+    error: { tone: 'err', ring: false },
+    nodaemon: { tone: 'muted', ring: true },
+  };
+
+  const word = $derived.by(() => {
+    switch (view) {
+      case 'buffering':
+        return 'Buffering';
+      case 'game':
+        return stat?.game?.name ?? 'Buffering';
+      case 'paused':
+        return 'Paused';
+      case 'waiting':
+        return 'Waiting for a game';
+      case 'starting':
+        return 'Starting';
+      case 'error':
+        return 'Recorder error';
+      case 'nodaemon':
+        return 'Recorder not running';
+    }
+  });
+
+  const details = $derived.by(() => {
+    if ((view !== 'buffering' && view !== 'game') || !stat) return '';
+    const parts = [formatSeconds(stat.buffer.seconds)];
+    if (stat.video) parts.push(formatVideoMode(stat.video.height, stat.video.fps));
+    return parts.join(' · ');
+  });
+
+  const dot = $derived(DOTS[view]);
+  let open = $state(false);
+  let button: HTMLButtonElement | undefined = $state();
+</script>
+
+<Button
+  variant="ghost"
+  bind:el={button}
+  aria-haspopup="dialog"
+  aria-expanded={open}
+  data-state={dataState}
+  onclick={() => (open = !open)}
+>
+  <span class="dot {dot.tone}" class:ring={dot.ring} aria-hidden="true"></span>
+  <span class="word label">{word}</span>
+  {#if details}<span class="details num">{details}</span>{/if}
+</Button>
+
+<StatusPopover bind:open anchor={button} connection={conn} status={stat} />
+
+<style>
+  .dot {
+    width: var(--status-dot);
+    height: var(--status-dot);
+    border-radius: 50%;
+    flex: none;
+    background: var(--dot);
+  }
+
+  .ring {
+    background: transparent;
+    border: var(--status-dot-ring) solid var(--dot);
+  }
+
+  .ok {
+    --dot: var(--ok);
+  }
+
+  .warn {
+    --dot: var(--warn);
+  }
+
+  .err {
+    --dot: var(--err);
+  }
+
+  .muted {
+    --dot: var(--fg-2);
+  }
+
+  .word {
+    max-width: var(--status-word-max);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--fg-0);
+  }
+
+  .details {
+    color: var(--fg-1);
+  }
+</style>

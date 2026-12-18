@@ -11,11 +11,23 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-yoink-media.workspace = true
 yoink-mp4.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 log.workspace = true
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+]
+
+[dev-dependencies]
+serde_json.workspace = true
+yoink-win.workspace = true
 
 [lints]
 workspace = true

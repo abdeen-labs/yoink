@@ -43,6 +43,54 @@ anyhow 1.0.105
     Licence:  MIT OR Apache-2.0
     Upstream: https://github.com/dtolnay/anyhow
 
+tauri 2.13.1
+    Licence:  Apache-2.0 OR MIT
+    Upstream: https://github.com/tauri-apps/tauri
+
+tauri-build 2.8.1
+    Licence:  Apache-2.0 OR MIT
+    Upstream: https://github.com/tauri-apps/tauri
+
+tauri-plugin-single-instance 2.5.5
+    Licence:  Apache-2.0 OR MIT
+    Upstream: https://github.com/tauri-apps/plugins-workspace
+
+tokio 1.54.2
+    Licence:  MIT
+    Upstream: https://github.com/tokio-rs/tokio
+
+
+npm packages (direct dependencies of the UI, apps/ui)
+------------------------------------------------------
+
+@tauri-apps/api 2.13.0
+    Licence:  Apache-2.0 OR MIT
+    Upstream: https://github.com/tauri-apps/tauri
+
+svelte 5.61.1
+    Licence:  MIT
+    Upstream: https://github.com/sveltejs/svelte
+
+vite 8.4.4 (build tool)
+    Licence:  MIT
+    Upstream: https://github.com/vitejs/vite
+
+@sveltejs/vite-plugin-svelte 7.3.3 (build tool)
+    Licence:  MIT
+    Upstream: https://github.com/sveltejs/vite-plugin-svelte
+
+typescript 6.0.3 (build tool)
+    Licence:  Apache-2.0
+    Upstream: https://github.com/microsoft/TypeScript
+
+svelte-check 4.8.1 (build tool)
+    Licence:  MIT
+    Upstream: https://github.com/sveltejs/language-tools
+
+@tauri-apps/cli 2.13.1 (build tool)
+    Licence:  Apache-2.0 OR MIT
+    Upstream: https://github.com/tauri-apps/tauri
+
 
 FFmpeg (separate executable)
 ----------------------------

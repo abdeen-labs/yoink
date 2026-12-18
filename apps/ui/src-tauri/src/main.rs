@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Abdeen Industries
+
+//! `yoink.exe`: the Yoink window (clip library, editor, settings). Started on demand; talks to
+//! the daemon over its named pipe and exits when the window closes.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod daemon;
+mod launch;
+mod logger;
+mod window_state;
+
+use std::sync::Arc;
+
+use tauri::utils::config::Color;
+use tauri::{Emitter, Manager, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use yoink_proto::Paths;
+
+use crate::commands::AppInfo;
+use crate::daemon::{ClientConfig, ClientEvent, DaemonClient};
+use crate::launch::{LAUNCH_EVENT, LaunchArgs};
+use crate::window_state::{MIN_SIZE, WindowState};
+
+/// Label of the one window.
+const MAIN_WINDOW: &str = "main";
+/// `--bg-0`, painted before the page loads so the window never flashes white.
+const WINDOW_BACKGROUND: Color = Color(0x0C, 0x0D, 0x0F, 0xFF);
+
+fn main() {
+    let paths = match Paths::from_process_env() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("yoink: {e}");
+            std::process::exit(2);
+        }
+    };
+    logger::init(&paths.logs_dir());
+    log::info!(
+        "yoink {} starting (profile {}, {} build)",
+        env!("CARGO_PKG_VERSION"),
+        paths.profile,
+        if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        }
+    );
+
+    match run(paths) {
+        Ok(code) => {
+            log::info!("yoink exiting (code {code})");
+            log::logger().flush();
+            std::process::exit(code);
+        }
+        Err(e) => {
+            log::error!("fatal: {e:#}");
+            log::logger().flush();
+            std::process::exit(1);
+        }
+    }
+}
+
+/// Builds and runs the app; returns the exit code once the window has closed.
+fn run(paths: Paths) -> anyhow::Result<i32> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cwd = std::env::current_dir().ok();
+    let launch_args = LaunchArgs::parse(&args, cwd.as_deref());
+
+    let mut context = tauri::generate_context!();
+    // The single-instance lock is keyed by the identifier; give every non-default profile its
+    // own so a development UI and an installed one do not capture each other's launches.
+    if paths.profile != yoink_proto::DEFAULT_PROFILE_RELEASE {
+        let id = format!("{}.{}", context.config().identifier, paths.profile);
+        context.config_mut().identifier = id;
+    }
+
+    let app_info = AppInfo {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        profile: paths.profile.clone(),
+        debug: cfg!(debug_assertions),
+    };
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            let args: Vec<String> = argv.into_iter().skip(1).collect();
+            let launch = LaunchArgs::parse(&args, Some(std::path::Path::new(&cwd)));
+            log::info!("second launch forwarded: {launch:?}");
+            if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+            if let Err(e) = app.emit(LAUNCH_EVENT, launch) {
+                log::warn!("could not emit {LAUNCH_EVENT}: {e}");
+            }
+        }))
+        .manage(app_info)
+        .manage(launch_args)
+        .invoke_handler(tauri::generate_handler![
+            commands::daemon_request,
+            commands::daemon_subscribe,
+            commands::daemon_connection,
+            commands::daemon_start,
+            commands::app_info,
+            commands::launch_args,
+        ])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+
+            // Daemon connection.
+            let session = yoink_win::util::current_session_id();
+            let pipe = yoink_proto::pipe_name(&paths.profile, session);
+            log::info!("daemon pipe {pipe}");
+            let sink_handle = handle.clone();
+            let sink = Arc::new(move |ev: ClientEvent| {
+                let res = match ev {
+                    ClientEvent::Connection(info) => {
+                        sink_handle.emit(daemon::CONNECTION_EVENT, info)
+                    }
+                    ClientEvent::Daemon { event, data } => {
+                        sink_handle.emit(&daemon::tauri_event_name(&event), data)
+                    }
+                };
+                if let Err(e) = res {
+                    log::warn!("could not emit a daemon event: {e}");
+                }
+            });
+            let client = DaemonClient::new(ClientConfig::new(pipe), sink);
+            app.manage(client.clone());
+            tauri::async_runtime::spawn(
+                client.run(Some(Box::new(daemon::start_daemon) as daemon::StartHook)),
+            );
+
+            // The window.
+            let state = WindowState::load(&paths.local_dir);
+            let monitors = app.available_monitors().unwrap_or_default();
+            let geometry = state.initial(&monitors);
+            let window = WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::default())
+                .title("Yoink")
+                .inner_size(geometry.width, geometry.height)
+                .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
+                .theme(Some(Theme::Dark))
+                .background_color(WINDOW_BACKGROUND)
+                .data_directory(paths.local_dir.join("webview"))
+                .visible(false)
+                .build()?;
+            window_state::apply_position(&window, &geometry);
+            if geometry.maximized {
+                let _ = window.maximize();
+            }
+            window.show()?;
+            let _ = window.set_focus();
+            state.track(&window);
+            log::info!(
+                "window created ({} x {}{})",
+                geometry.width,
+                geometry.height,
+                if geometry.maximized {
+                    ", maximised"
+                } else {
+                    ""
+                }
+            );
+
+            let state = Arc::new(state);
+            let tracked = window.clone();
+            window.on_window_event(move |event| match event {
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) => state.track(&tracked),
+                WindowEvent::CloseRequested { .. } => {
+                    state.save(&tracked);
+                    log::info!("window closing");
+                }
+                _ => {}
+            });
+            Ok(())
+        })
+        .build(context)?;
+
+    Ok(app.run_return(|_, _| {}))
+}

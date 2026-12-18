@@ -1,0 +1,9 @@
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright 2026 Abdeen Industries -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- docs/ui-spec.md section 11: rounded square (radius 22 %), white ring (outer radius 31 %,
+       stroke 9 %) and a white centre dot (radius 9 %). -->
+  <rect width="1024" height="1024" rx="225.28" ry="225.28" fill="#FF5B33"/>
+  <circle cx="512" cy="512" r="271.36" fill="none" stroke="#FFFFFF" stroke-width="92.16"/>
+  <circle cx="512" cy="512" r="92.16" fill="#FFFFFF"/>
+</svg>

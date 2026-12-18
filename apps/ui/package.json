@@ -1,0 +1,25 @@
+{
+  "name": "yoink-ui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Yoink: the clip library, editor and settings window",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc --noEmit -p tsconfig.json",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@tauri-apps/cli": "2.13.1",
+    "svelte": "5.61.1",
+    "svelte-check": "4.8.1",
+    "typescript": "6.0.3",
+    "vite": "8.4.4"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0"
+  }
+}

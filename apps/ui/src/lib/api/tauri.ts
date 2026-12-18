@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Abdeen Industries
+
+// Backend over Tauri commands and events (apps/ui/src-tauri/src/commands.rs).
+
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+
+import { BackendError, TopicSet, type Backend, type Unsubscribe } from './backend';
+import type {
+  AppInfo,
+  BackendEvent,
+  BackendEvents,
+  ConnectionInfo,
+  LaunchArgs,
+  Method,
+  ParamsOf,
+  ResultOf,
+  Topic,
+} from './types';
+
+/**
+ * Tauri event name of a Backend event. Daemon events arrive as `daemon://<event>` with
+ * characters Tauri does not allow in event names (the `.` of `clip.saved`) replaced by `_`.
+ */
+function tauriEventName(event: BackendEvent): string {
+  if (event === 'launch') return 'app://launch';
+  return `daemon://${event.replace(/[^A-Za-z0-9\-/:_]/g, '_')}`;
+}
+
+export function createTauriBackend(): Backend {
+  const topics = new TopicSet((set: Topic[]) => {
+    invoke('daemon_subscribe', { topics: set }).catch((e: unknown) => {
+      console.warn('daemon_subscribe failed', e);
+    });
+  });
+
+  return {
+    kind: 'tauri',
+
+    async request<M extends Method>(method: M, params?: ParamsOf<M>): Promise<ResultOf<M>> {
+      try {
+        return await invoke<ResultOf<M>>('daemon_request', { method, params: params ?? {} });
+      } catch (e) {
+        throw BackendError.from(e);
+      }
+    },
+
+    subscribe(list: readonly Topic[]): Unsubscribe {
+      return topics.add(list);
+    },
+
+    on<E extends BackendEvent>(event: E, handler: (payload: BackendEvents[E]) => void): Unsubscribe {
+      let stopped = false;
+      let unlisten: UnlistenFn | null = null;
+      listen<BackendEvents[E]>(tauriEventName(event), (e) => {
+        if (!stopped) handler(e.payload);
+      }).then(
+        (fn) => {
+          if (stopped) fn();
+          else unlisten = fn;
+        },
+        (e: unknown) => console.warn(`listen ${event} failed`, e),
+      );
+      return () => {
+        stopped = true;
+        unlisten?.();
+        unlisten = null;
+      };
+    },
+
+    connection(): Promise<ConnectionInfo> {
+      return invoke<ConnectionInfo>('daemon_connection');
+    },
+
+    async startDaemon(): Promise<void> {
+      try {
+        await invoke('daemon_start');
+      } catch (e) {
+        throw new Error(typeof e === 'string' ? e : String(e));
+      }
+    },
+
+    appInfo(): Promise<AppInfo> {
+      return invoke<AppInfo>('app_info');
+    },
+
+    launchArgs(): Promise<LaunchArgs> {
+      return invoke<LaunchArgs>('launch_args');
+    },
+  };
+}
