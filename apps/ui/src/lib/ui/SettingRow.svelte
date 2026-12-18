@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
-  One settings row (ui-spec 8): a 240 px label column (label in `body` --fg-0, optional help in
+  One settings row (ui-spec 8): a 240 px label column, 16 px from the control column (label in `body` --fg-0, optional help in
   `small` --fg-1), then the control cell. The control's line holds the control and, after it,
   the inline status (which wraps below when there is no room, never resizing the control). An
   optional `below` line under it holds occasional text buttons (`Use suggested`), so they come
@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import '../../styles/tokens-settings.css';
   import InlineStatus, { type StatusMessage } from './InlineStatus.svelte';
 
   interface Props {
@@ -59,16 +60,16 @@
 <style>
   .row {
     display: grid;
-    grid-template-columns: var(--settings-label-w) minmax(0, 1fr);
-    column-gap: var(--s-16);
+    grid-template-columns: var(--set-label-w) minmax(0, 1fr);
+    column-gap: var(--set-col-gap);
     align-items: start;
   }
 
-  /* The label line sits level with the middle of a 28 px control. */
+  /* The label's first line sits level with the middle of a 32 px control. */
   .label-cell {
     display: flex;
     flex-direction: column;
-    padding-top: calc((var(--control-h) - var(--lh-body)) / 2);
+    padding-top: calc((var(--h-control) - var(--lh-body)) / 2);
     min-width: 0;
   }
 
@@ -97,23 +98,31 @@
   .control {
     display: flex;
     flex-direction: column;
-    gap: var(--s-8);
+    gap: var(--set-line-gap-y);
     min-width: 0;
   }
 
   .line {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--s-8) var(--s-12);
-    min-height: var(--control-h);
+    gap: var(--set-line-gap-y) var(--set-line-gap-x);
+    min-height: var(--h-control);
     min-width: 0;
+  }
+
+  /* No status: the empty live region takes no room (not even the gap before it), so it never
+     wraps onto a line of its own. It stays rendered so a status appearing is announced. */
+  .line > :global(.status:empty) {
+    position: absolute;
   }
 
   .below {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--s-8);
+    align-items: center;
+    gap: var(--set-line-gap-y);
   }
 
   /* No button to show: no line, and no gap for it. */

@@ -181,6 +181,7 @@
 
 <style>
   .number {
-    width: var(--settings-number-w);
+    flex: none;
+    width: var(--set-seconds-w);
   }
 </style>

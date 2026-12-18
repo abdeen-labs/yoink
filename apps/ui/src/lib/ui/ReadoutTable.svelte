@@ -6,6 +6,8 @@
   live region (ui-spec 12: readouts update outside ARIA live regions).
 -->
 <script lang="ts">
+  import '../../styles/tokens-settings.css';
+
   interface Props {
     rows: readonly { label: string; value: string }[];
     /** Accessible name of the table. */
@@ -27,23 +29,25 @@
 </table>
 
 <style>
+  /* Its own width (label column + value column), even as a stretched flex item. */
   .readout {
+    align-self: flex-start;
     border-collapse: collapse;
   }
 
   th {
-    width: calc(var(--settings-label-w) + var(--s-16));
-    padding: var(--s-4) var(--s-16) var(--s-4) 0;
+    width: calc(var(--set-label-w) + var(--set-col-gap));
+    padding: var(--set-readout-pad-y) var(--set-col-gap) var(--set-readout-pad-y) 0;
     color: var(--fg-1);
-    font-weight: var(--fw-regular);
+    font-weight: var(--fw-medium);
     text-align: left;
     vertical-align: baseline;
   }
 
   td {
-    width: var(--readout-value-w);
-    max-width: var(--readout-value-w);
-    padding: var(--s-4) 0;
+    width: var(--set-readout-value-w);
+    max-width: var(--set-readout-value-w);
+    padding: var(--set-readout-pad-y) 0;
     color: var(--fg-0);
     text-align: right;
     white-space: nowrap;

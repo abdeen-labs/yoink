@@ -1,14 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- The transport row (ui-spec 6.1): time readout, transport buttons, loop, the master meter and
-     the limiter dot. The time and meters are written to the DOM by the frame callback. -->
+<!-- The transport (ui-spec 6.1), 48 px, padding 0 16: the time at the left; in the centre a
+     capsule with to-in, frame-back, play/pause, frame-forward, to-out and, 8 px on, loop; at the
+     right "Mix", the stereo master meter and the limiter dot. The time and meters are written to
+     the DOM by the frame callback. -->
 <script lang="ts">
   import { formatDurationPrecise, formatTimecode } from '../../lib/format';
   import { editor } from '../../lib/stores/editor.svelte';
-  import Button from '../../lib/ui/Button.svelte';
-  import Icon from '../../lib/ui/Icon.svelte';
   import Meter from '../../lib/ui/Meter.svelte';
-  import { tooltip } from '../../lib/ui/tooltip-action.svelte';
+  import TransportButton from './TransportButton.svelte';
 
   interface Props {
     disabled: boolean;
@@ -56,29 +56,21 @@
     <span class="total" aria-hidden="true">/ {formatTimecode(editor.duration)}</span>
   </div>
 
-  <div class="buttons">
-    <Button variant="ghost" icon="to-in" label="Go to in point" shortcut="Home" {disabled} onclick={toIn} />
-    <Button variant="ghost" icon="frame-back" label="Previous frame" shortcut="←" {disabled} onclick={() => step(-1)} />
-    <button
-      type="button"
-      class="play"
-      aria-label={editor.playing ? 'Pause' : 'Play'}
-      use:tooltip={{ text: editor.playing ? 'Pause' : 'Play', shortcut: 'Space' }}
+  <div class="capsule">
+    <TransportButton icon="to-in" label="Go to in point" shortcut="Home" {disabled} onclick={toIn} />
+    <TransportButton icon="frame-back" label="Previous frame" shortcut="←" {disabled} onclick={() => step(-1)} />
+    <TransportButton
+      play
+      icon={editor.playing ? 'pause' : 'play'}
+      label={editor.playing ? 'Pause' : 'Play'}
+      shortcut="Space"
       {disabled}
       onclick={toggle}
-    >
-      <Icon name={editor.playing ? 'pause' : 'play'} />
-    </button>
-    <Button variant="ghost" icon="frame-forward" label="Next frame" shortcut="→" {disabled} onclick={() => step(1)} />
-    <Button variant="ghost" icon="to-out" label="Go to out point" shortcut="End" {disabled} onclick={toOut} />
-    <span class="gap"></span>
-    <Button
-      variant="ghost"
-      icon="loop"
-      label="Loop selection"
-      pressed={editor.loop}
-      onclick={() => (editor.loop = !editor.loop)}
     />
+    <TransportButton icon="frame-forward" label="Next frame" shortcut="→" {disabled} onclick={() => step(1)} />
+    <TransportButton icon="to-out" label="Go to out point" shortcut="End" {disabled} onclick={toOut} />
+    <span class="gap"></span>
+    <TransportButton icon="loop" label="Loop selection" pressed={editor.loop} onclick={() => (editor.loop = !editor.loop)} />
   </div>
 
   <div class="mix">
@@ -96,9 +88,8 @@
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    height: var(--transport-h);
+    height: var(--ed-transport-h);
     padding: 0 var(--s-16);
-    border-bottom: var(--hairline) solid var(--line-1);
     flex: none;
   }
 
@@ -108,45 +99,25 @@
 
   .now {
     color: var(--fg-0);
+    font-weight: var(--fw-bold);
   }
 
   .total {
     color: var(--fg-2);
   }
 
-  .buttons {
+  /* --bg-2, pill, padding 4. */
+  .capsule {
     display: flex;
     align-items: center;
-    gap: var(--s-4);
-  }
-
-  /* 16 px between to-out and loop: this spacer plus the row's two 4 px gaps around it. */
-  .gap {
-    width: calc(var(--s-16) - var(--s-4) * 2);
-    flex: none;
-  }
-
-  /* 32 x 32 on --bg-2: the only filled icon. */
-  .play {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--play-button);
-    height: var(--play-button);
-    padding: 0;
-    border: 0;
-    border-radius: var(--r-1);
+    padding: var(--ed-capsule-pad);
+    border-radius: var(--r-pill);
     background: var(--bg-2);
-    color: var(--fg-0);
-    transition: background-color var(--t-fast) var(--ease);
   }
 
-  .play:hover:not(:disabled) {
-    background: var(--bg-3);
-  }
-
-  .play:disabled {
-    color: var(--fg-3);
+  .gap {
+    width: var(--ed-loop-gap);
+    flex: none;
   }
 
   .mix {
@@ -160,19 +131,19 @@
     color: var(--fg-1);
   }
 
-  /* Two 96 x 3 bars, 2 px apart, in --fg-1 (the Meter's neutral tone). */
+  /* Two 96 x 4 pills, 3 px apart, in --fg-1 (the Meter's neutral tone) over --bg-4. */
   .meters {
-    --meter-thickness: var(--mix-meter-h);
+    --meter-thickness: var(--ed-mix-h);
     display: flex;
     flex-direction: column;
-    gap: var(--mix-meter-gap);
-    width: var(--mix-meter-w);
+    gap: var(--ed-mix-gap);
+    width: var(--ed-mix-w);
   }
 
   .dot {
-    width: var(--limiter-dot);
-    height: var(--limiter-dot);
-    border-radius: 50%;
+    width: var(--ed-limiter-dot);
+    height: var(--ed-limiter-dot);
+    border-radius: var(--r-pill);
     background: var(--fg-3);
     flex: none;
   }

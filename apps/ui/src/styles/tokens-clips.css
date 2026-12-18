@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Copyright 2026 Abdeen Industries */
+
+/*
+ * Sizes, gaps and durations of the clip library (docs/ui-spec.md section 5). Colours, type,
+ * radii, shadows and motion come from tokens.css; this file only adds --clips-* names.
+ */
+
+:root {
+  /* 5.1 Toolbar: 56 high, padding 0 24; the search pill is 260 wide. The game filter grows with
+     its longest game name up to --clips-filter-max-w (not in the spec; the old width kept). */
+  --clips-toolbar-h: 56px;
+  --clips-pad-x: 24px;
+  --clips-search-w: 260px;
+  --clips-filter-max-w: 240px;
+
+  /* 5.1 Grid: padding 8 24 24, columns of at least 240, gaps 28 (rows) and 20 (columns). */
+  --clips-grid-pad-top: 8px;
+  --clips-grid-pad-bottom: 24px;
+  --clips-col-min: 240px;
+  --clips-row-gap: 28px;
+  --clips-col-gap: 20px;
+
+  /* 5.1 Day headers: 32 above (not the first), 12 below; the count pill 8 after the day,
+     22 high, padding 0 9. */
+  --clips-day-gap: 32px;
+  --clips-day-below: 12px;
+  --clips-day-count-gap: 8px;
+  --clips-pill-h: 22px;
+  --clips-day-count-pad: 9px;
+
+  /* 5.2 Clip cell. */
+  --clips-thumb-aspect: 16 / 9;
+  --clips-placeholder-mark: 32px;
+  --clips-duration-inset: 8px;
+  --clips-duration-pad: 8px;
+  --clips-title-gap: 10px;
+  --clips-meta-gap: 4px;
+  --clips-game-dot: 8px;
+  --clips-dot-gap: 6px;
+  --clips-lift: 2px;
+  --clips-scrub-line: 3px;
+  --clips-ring: 3px;
+  --clips-focus-offset: 8px;
+  /* 5.4 Hover scrub: the pointer rests this long before a filmstrip is made. Read by scripts. */
+  --clips-filmstrip-delay: 300ms;
+
+  /* 5.4 Empty: at most 420 wide, 72 from the top; buddy, 16, title, 8, hint, 8, state, 20,
+     button. */
+  --clips-empty-w: 420px;
+  --clips-empty-top: 72px;
+  --clips-empty-gap-buddy: 16px;
+  --clips-empty-gap-line: 8px;
+  --clips-empty-gap-action: 20px;
+  /* 5.4 No results: 48 from the top; buddy, 12, sentence, 8, button. */
+  --clips-noresults-top: 48px;
+  --clips-noresults-gap-buddy: 12px;
+
+  /* 5.4 Notice banners: 8 below the top bar, inside the 24 px side padding (not in the spec). */
+  --clips-notice-top: 8px;
+}

@@ -127,7 +127,9 @@
     flex: none;
   }
 
+  /* The library line stands under the folders' controls, in the control column. */
   .count {
+    margin-left: calc(var(--set-label-w) + var(--set-col-gap));
     color: var(--fg-1);
   }
 </style>

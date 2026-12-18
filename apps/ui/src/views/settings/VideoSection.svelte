@@ -97,8 +97,6 @@
   });
 </script>
 
-<p class="small note">Changing video settings restarts the buffer.</p>
-
 <Row label="Buffer memory">
   {#snippet children()}
     <span class="estimate">
@@ -224,17 +222,12 @@
 </Row>
 
 <style>
-  .note {
-    margin-top: calc(var(--s-8) - var(--s-16));
-    color: var(--fg-1);
-  }
-
   .estimate {
     display: inline-flex;
     align-items: baseline;
     gap: var(--s-8);
-    min-height: var(--control-h);
-    padding-top: calc((var(--control-h) - var(--lh-num)) / 2);
+    min-height: var(--h-control);
+    padding-top: calc((var(--h-control) - var(--lh-num)) / 2);
   }
 
   .limit {
@@ -243,17 +236,18 @@
 
   .slider {
     flex: none;
-    width: var(--settings-slider-w);
+    width: var(--set-slider-w);
   }
 
   .number {
-    width: var(--settings-number-w);
+    flex: none;
+    width: var(--set-number-w);
   }
 
   .suggestion {
     display: flex;
     align-items: center;
-    min-height: var(--control-h);
+    min-height: var(--h-control);
   }
 
   .toggle-text {

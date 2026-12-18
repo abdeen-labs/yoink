@@ -61,15 +61,25 @@ export function snap(t: number, targets: number[], pps: number): number {
 }
 
 export interface WaveformStyle {
+  /** Bars (or, without peaks, the dots). */
   colour: string;
+  /** Bars that would pass full scale. */
   clip: string;
-  line: string;
-  opacity: number;
+  /** Bar width, the space between bars, the least bar height, the space kept free above and
+   *  below the tallest bar (CSS px, from tokens-editor.css). */
+  bar: number;
+  gap: number;
+  min: number;
+  pad: number;
 }
 
 /**
- * Draws mirrored peak bars (one per device pixel column) for the visible range. `gain` is linear;
- * columns that would pass full scale are drawn full height in `clip`.
+ * Draws the waveform as mirrored rounded bars (ui-spec 6.2) for the visible range, at device
+ * pixel ratio. Each bar's height is the largest peak of the time its slot covers (bar and gap),
+ * times `gain` (linear), never under `style.min`: silence is a row of dots and there is no centre
+ * line. Bars that would pass full scale are drawn full height in `style.clip`. Bars sit on a grid
+ * fixed in time, so scrolling does not make them shimmer. `peaks` null: dots only (loading, or an
+ * empty track). Called only when an input changes, never per frame.
  */
 export function drawWaveform(
   canvas: HTMLCanvasElement,
@@ -87,42 +97,44 @@ export function drawWaveform(
   if (canvas.height !== h) canvas.height = h;
   const g = canvas.getContext('2d');
   if (!g) return;
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, w, h);
-  const mid = Math.floor(h / 2);
-  g.fillStyle = style.line;
-  g.globalAlpha = 1;
-  g.fillRect(0, mid, w, Math.max(1, Math.round(dpr)));
-  if (!peaks || peaks.values.length === 0) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const half = h / 2;
-  const secondsPerCol = 1 / (view.pps * dpr);
-  const values = peaks.values;
-  const per = peaks.per_second;
-  g.globalAlpha = style.opacity;
-  let clipped: number[] | null = null;
-  g.fillStyle = style.colour;
-  for (let x = 0; x < w; x++) {
-    const t0 = view.start + x * secondsPerCol;
-    const i0 = Math.floor(t0 * per);
-    const i1 = Math.max(i0 + 1, Math.floor((t0 + secondsPerCol) * per));
-    if (i0 >= values.length) break;
-    let m = 0;
-    for (let i = Math.max(0, i0); i < i1 && i < values.length; i++) {
-      const v = values[i] ?? 0;
-      if (v > m) m = v;
+  const pitch = style.bar + style.gap;
+  if (!(pitch > 0) || !(view.pps > 0)) return;
+  const mid = cssHeight / 2;
+  const full = Math.max(style.min / 2, mid - style.pad);
+  const radius = style.bar / 2;
+  const offset = (((view.start * view.pps) % pitch) + pitch) % pitch;
+  const values = peaks?.values ?? null;
+  const per = peaks?.per_second ?? 0;
+  const normal = new Path2D();
+  let clipped: Path2D | null = null;
+
+  for (let x = -offset; x < cssWidth; x += pitch) {
+    let a = 0;
+    if (values) {
+      const t0 = view.start + x / view.pps;
+      const i0 = Math.max(0, Math.floor(t0 * per));
+      if (i0 >= values.length) break;
+      const i1 = Math.max(i0 + 1, Math.ceil((t0 + pitch / view.pps) * per));
+      let m = 0;
+      for (let i = i0; i < i1 && i < values.length; i++) {
+        const v = values[i] ?? 0;
+        if (v > m) m = v;
+      }
+      a = (m / 32767) * gain;
     }
-    if (m <= 0) continue;
-    const a = (m / 32767) * gain;
-    if (a > 1) {
-      (clipped ??= []).push(x);
-      continue;
-    }
-    const bar = Math.max(1, Math.round(a * half));
-    g.fillRect(x, mid - bar, 1, bar * 2);
+    const over = a > 1;
+    const half = over ? full : Math.max(style.min / 2, a * full);
+    const path = over ? (clipped ??= new Path2D()) : normal;
+    path.roundRect(x, mid - half, style.bar, half * 2, radius);
   }
+  g.fillStyle = style.colour;
+  g.fill(normal);
   if (clipped) {
     g.fillStyle = style.clip;
-    for (const x of clipped) g.fillRect(x, 0, 1, h);
+    g.fill(clipped);
   }
-  g.globalAlpha = 1;
 }

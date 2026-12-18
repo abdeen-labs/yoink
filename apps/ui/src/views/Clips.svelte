@@ -6,12 +6,14 @@
   lib/stores/library.svelte.ts; each cell is views/clips/ClipCell.svelte.
 -->
 <script lang="ts">
+  import '../styles/tokens-clips.css';
   import { onMount, tick } from 'svelte';
   import { backend, BackendError, type ClipEntry } from '../lib/api';
   import { dayStart, formatBytes, formatCount, formatDayHeader } from '../lib/format';
   import { library, matchesGame, matchesQuery, type GameFilter } from '../lib/stores/library.svelte';
   import { nav } from '../lib/stores/nav.svelte';
   import { recorder } from '../lib/stores/recorder.svelte';
+  import Buddy from '../lib/ui/Buddy.svelte';
   import Button from '../lib/ui/Button.svelte';
   import type { Anchor } from '../lib/ui/floating';
   import InlineStatus, { type StatusMessage } from '../lib/ui/InlineStatus.svelte';
@@ -24,6 +26,7 @@
   import { tokenPx } from '../lib/ui/tokens';
   import type { MenuEntry, Option } from '../lib/ui/types';
   import ClipCell from './clips/ClipCell.svelte';
+  import DayHeader from './clips/DayHeader.svelte';
   import { ThumbLoader } from './clips/thumb-loader';
 
   // ---------------------------------------------------------------------------------------------
@@ -118,6 +121,9 @@
     }
   });
 
+  /** The buddy sleeps while the recorder is paused or not running (5.4). */
+  const sleepy = $derived(recorder.view === 'paused' || recorder.view === 'nodaemon');
+
   const totals = $derived(`${formatCount(all.length, 'clip')} · ${formatBytes(listing?.total_bytes ?? 0)}`);
 
   let status: StatusMessage | null = $state(null);
@@ -153,15 +159,20 @@
    */
   const groupHeight = $derived.by(() => {
     if (areaWidth <= 0) return () => 0;
-    const pad = tokenPx('--s-24');
-    const colGap = tokenPx('--s-16');
-    const rowGap = tokenPx('--s-24');
-    const min = tokenPx('--clip-min-w');
+    const pad = tokenPx('--clips-pad-x');
+    const colGap = tokenPx('--clips-col-gap');
+    const rowGap = tokenPx('--clips-row-gap');
+    const min = tokenPx('--clips-col-min');
     const inner = Math.max(min, areaWidth - 2 * pad);
     const cols = Math.max(1, Math.floor((inner + colGap) / (min + colGap)));
     const colW = (inner - (cols - 1) * colGap) / cols;
-    const cell = (colW * 9) / 16 + tokenPx('--s-8') + tokenPx('--lh-body') + tokenPx('--lh-small');
-    const header = tokenPx('--lh-caption') + tokenPx('--s-12');
+    const cell =
+      (colW * 9) / 16 +
+      tokenPx('--clips-title-gap') +
+      tokenPx('--lh-label') +
+      tokenPx('--clips-meta-gap') +
+      tokenPx('--lh-small');
+    const header = tokenPx('--lh-title-s') + tokenPx('--clips-day-below');
     return (n: number) => {
       const rows = Math.ceil(n / cols);
       return Math.round(header + rows * cell + (rows - 1) * rowGap);
@@ -532,20 +543,24 @@
 
 <section class="clips" aria-label="Clips">
   {#if folderNotice}
-    <NoticeBar
-      tone={folderNotice.tone}
-      message={folderNotice.text}
-      action="Choose folder…"
-      onaction={() => nav.go('settings', 'storage')}
-    />
+    <div class="notice">
+      <NoticeBar
+        tone={folderNotice.tone}
+        message={folderNotice.text}
+        action="Choose folder…"
+        onaction={() => nav.go('settings', 'storage')}
+      />
+    </div>
   {:else if library.error}
-    <NoticeBar tone="err" message={library.error} />
+    <div class="notice"><NoticeBar tone="err" message={library.error} /></div>
   {:else if library.ffmpegMissing && all.length > 0}
-    <NoticeBar
-      message="FFmpeg was not found, so thumbnails cannot be made."
-      action="Open settings"
-      onaction={() => nav.go('settings', 'general')}
-    />
+    <div class="notice">
+      <NoticeBar
+        message="FFmpeg was not found, so thumbnails cannot be made."
+        action="Open settings"
+        onaction={() => nav.go('settings', 'general')}
+      />
+    </div>
   {/if}
 
   <div class="toolbar">
@@ -584,16 +599,18 @@
     }}
   >
     {#if page === 'empty'}
-      <div class="empty">
-        <h1 class="title">No clips yet</h1>
+      <div class="centred empty">
+        <Buddy pose={sleepy ? 'sleepy' : 'hello'} size="var(--buddy-l)" />
+        <h1 class="display headline">Nothing yoinked yet</h1>
         <p class="body hint">Press <Keys combo={hotkey} /> to save the last {lengthText}.</p>
         <p class="small state">{stateLine}</p>
-        <div><Button onclick={() => nav.go('settings')}>Open settings</Button></div>
+        <div class="action"><Button onclick={() => nav.go('settings')}>Open settings</Button></div>
       </div>
     {:else if page === 'noresults'}
-      <div class="empty">
+      <div class="centred noresults">
+        <Buddy pose="oops" size="var(--buddy-ml)" />
         <p class="body hint">No clips match “{library.query.trim()}”.</p>
-        <div><Button variant="ghost" onclick={() => (library.query = '')}>Clear search</Button></div>
+        <div class="action"><Button variant="ghost" onclick={() => (library.query = '')}>Clear search</Button></div>
       </div>
     {:else if page === 'grid'}
       <!-- svelte-ignore a11y_interactive_supports_focus (focus is on the options: roving tabindex) -->
@@ -613,13 +630,14 @@
             aria-labelledby={`day-${g.day}`}
             style:contain-intrinsic-size={`auto ${groupHeight(g.clips.length)}px`}
           >
-            <div class="caption header" id={`day-${g.day}`}>{g.label}</div>
+            <DayHeader id={`day-${g.day}`} label={g.label} count={g.clips.length} />
             <div class="grid">
               {#each g.clips as clip (clip.path)}
                 <ClipCell
                   {clip}
                   thumb={library.thumbs[clip.path]}
                   strip={library.strips[clip.path]}
+                  noThumb={library.ffmpegMissing}
                   selected={library.selected.has(clip.path)}
                   tabStop={clip.path === tabStopPath}
                   renaming={renaming === clip.path}
@@ -664,25 +682,30 @@
     min-height: 0;
   }
 
+  /* Notice banners sit inside the view's side padding, not flush with the window's edges. */
+  .notice {
+    flex: none;
+    padding: var(--clips-notice-top) var(--clips-pad-x) 0;
+  }
+
   .toolbar {
     display: flex;
     align-items: center;
     gap: var(--s-12);
-    height: var(--topbar-h);
-    padding: 0 var(--s-24);
-    border-bottom: var(--hairline) solid var(--line-1);
+    height: var(--clips-toolbar-h);
+    padding: 0 var(--clips-pad-x);
     flex: none;
   }
 
   .game {
     display: flex;
     min-width: 0;
-    max-width: var(--game-filter-max-w);
+    max-width: var(--clips-filter-max-w);
   }
 
   .search {
     flex: none;
-    width: var(--toolbar-search-w);
+    width: var(--clips-search-w);
   }
 
   .spacer {
@@ -694,13 +717,17 @@
     white-space: nowrap;
   }
 
-  /* The horizontal 24 px (and 4 px of the vertical) sit inside each day group, so the selection
-     outline and focus ring (4 px outside a cell) stay inside the group's paint containment. */
   .grid-area {
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: calc(var(--s-24) - var(--s-4)) 0;
+  }
+
+  /* The grid's padding (8 24 24). The 24 px at the sides sit inside each day group, so the lift
+     shadow, the selection ring and the focus outline stay inside the group's paint containment
+     (content-visibility). */
+  .days {
+    padding: var(--clips-grid-pad-top) 0 var(--clips-grid-pad-bottom);
   }
 
   .days:focus {
@@ -709,46 +736,70 @@
 
   .day {
     content-visibility: auto;
-    padding: var(--s-4) var(--s-24);
+    padding: 0 var(--clips-pad-x);
   }
 
-  /* 32 px between groups: 4 + 24 + 4. */
   .day + .day {
-    margin-top: var(--s-24);
+    margin-top: var(--clips-day-gap);
   }
 
-  .header {
-    margin-bottom: var(--s-12);
+  .day > :global(.header) {
+    margin-bottom: var(--clips-day-below);
   }
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(var(--clip-min-w), 1fr));
-    gap: var(--s-24) var(--s-16);
+    grid-template-columns: repeat(auto-fill, minmax(var(--clips-col-min), 1fr));
+    gap: var(--clips-row-gap) var(--clips-col-gap);
+  }
+
+  /* The two centred blocks (5.4): the empty library and no results. */
+  .centred {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: var(--clips-empty-w);
+    margin: 0 auto;
+    padding: 0 var(--clips-pad-x);
+    box-sizing: content-box;
+    text-align: center;
   }
 
   .empty {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--s-8);
-    width: var(--empty-w);
-    margin: calc(var(--s-24) + var(--s-4)) var(--s-24) 0;
+    margin-top: var(--clips-empty-top);
+  }
+
+  .noresults {
+    margin-top: var(--clips-noresults-top);
+  }
+
+  .headline {
+    margin-top: var(--clips-empty-gap-buddy);
   }
 
   .hint {
     color: var(--fg-1);
   }
 
-  /* `Clear search` on its own line: its label, not its padding, lines up with the sentence above
-     (the rule of ui-spec 8.1 for text buttons, applied here too). */
-  .empty :global(.btn.ghost) {
-    margin-left: calc(var(--btn-text-inset) * -1);
+  .empty .hint {
+    margin-top: var(--clips-empty-gap-line);
+  }
+
+  .noresults .hint {
+    margin-top: var(--clips-noresults-gap-buddy);
   }
 
   .state {
-    color: var(--fg-1);
-    margin-bottom: var(--s-8);
+    margin-top: var(--clips-empty-gap-line);
+    color: var(--fg-2);
+  }
+
+  .empty .action {
+    margin-top: var(--clips-empty-gap-action);
+  }
+
+  .noresults .action {
+    margin-top: var(--clips-empty-gap-line);
   }
 
   .confirm {

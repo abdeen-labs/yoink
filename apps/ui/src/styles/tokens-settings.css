@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Copyright 2026 Abdeen Industries */
+
+/*
+ * The settings page's own sizes (docs/ui-spec.md section 8). Colours, type, radii, shadows and
+ * motion come from tokens.css; this file only adds names starting with --set-, so the two files
+ * can load in either order.
+ */
+
+:root {
+  /* 8 Page: the section index (200 wide, padding 8 12, entries 32 high with padding 0 12) and
+     the content column (at most 760 wide, padding 8 24 24). */
+  --set-index-w: 200px;
+  --set-index-pad-y: 8px;
+  --set-index-pad-x: 12px;
+  --set-index-entry-h: 32px;
+  --set-index-entry-pad: 12px;
+  --set-content-max: 760px;
+  --set-content-pad-top: 8px;
+  --set-content-pad-x: 24px;
+  --set-content-pad-bottom: 24px;
+
+  /* 8 Cards: padding 20 24, 16 between cards, 16 from the heading to the rows; a note under a
+     heading sits 4 below it. */
+  --set-card-pad-y: 20px;
+  --set-card-pad-x: 24px;
+  --set-card-gap: 16px;
+  --set-head-gap: 4px;
+  --set-head-to-rows: 16px;
+
+  /* 8 Rows: a 240 px label column, 16 to the control, 16 between rows; groups of rows inside a
+     card are split by a hairline with 16 above and below. Inside a row's control line, 8
+     between wrapped lines and 12 between items. */
+  --set-label-w: 240px;
+  --set-col-gap: 16px;
+  --set-row-gap: 16px;
+  --set-group-gap: 16px;
+  --set-line-gap-y: 8px;
+  --set-line-gap-x: 12px;
+
+  /* 8 Audio: a track's line (badge, name, status, a 96 px meter, the Toggle). */
+  --set-track-gap: 8px;
+  --set-meter-w: 96px;
+  --set-meter-gap: 16px;
+
+  /* 8.1, chosen where the spec gives no size: the number fields beside a Slider (Bitrate, Gain)
+     and beside the Replay length presets, the Bitrate and Gain sliders (one fixed width), the
+     hotkey field, the Performance value column (fixed so nothing shifts) and its row padding.
+     Chosen so that at the smallest window (960 x 600) the Replay length presets and their
+     field share one line, and so do the Bitrate slider, its field and "Buffer restarted". */
+  --set-number-w: 96px;
+  --set-seconds-w: 72px;
+  --set-slider-w: 176px;
+  --set-hotkey-w: 200px;
+  --set-hotkey-pad: 4px;
+  --set-hotkey-prompt-pad: 8px;
+  --set-readout-value-w: 280px;
+  --set-readout-pad-y: 4px;
+
+  /* 8.1 Add app…: the popover is 320 wide; its list grows to 200 before it scrolls. */
+  --set-add-app-w: 320px;
+  --set-add-app-list-max-h: 200px;
+  --set-add-app-pad: 4px;
+}

@@ -1,11 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- An audio lane's header (ui-spec 6.2): marker, name, mute and solo, gain slider, dB field and
-     the lane's level meter. -->
+<!-- An audio lane's header (ui-spec 6.2), padding 6 12: row 1 the track's badge, its name, M and
+     S; row 2 the compact gain slider filled in the track colour and the dB field; at the right
+     edge the lane's vertical meter; the focused lane's bar at the left edge. -->
 <script lang="ts">
   import type { EditorTrack } from '../../lib/api';
   import { dbValueText, formatDb } from '../../lib/format';
   import { editor, GAIN_MAX_DB, GAIN_MIN_DB, type LaneEdit } from '../../lib/stores/editor.svelte';
+  import Badge from '../../lib/ui/Badge.svelte';
   import Meter from '../../lib/ui/Meter.svelte';
   import NumberField from '../../lib/ui/NumberField.svelte';
   import Slider, { piecewiseScale } from '../../lib/ui/Slider.svelte';
@@ -28,6 +30,7 @@
     [1, 12],
   ]);
   const tone = $derived(track.role === 'other' ? 'neutral' : track.role);
+  const fill = $derived(track.role === 'other' ? 'var(--fg-1)' : `var(--track-${track.role})`);
   const nameId = $derived(`lane-name-${lane}`);
 
   let meter: Meter | undefined = $state();
@@ -62,11 +65,11 @@
   onfocusin={() => (editor.focusLane = lane)}
 >
   <div class="row">
-    <span class="marker {tone}" aria-hidden="true"></span>
+    <Badge track={track.role === 'other' ? lane + 1 : track.role} />
     <span class="name label" id={nameId}>{track.name}</span>
     <button
       type="button"
-      class="toggle mute num-s"
+      class="toggle mute micro"
       aria-pressed={edit.muted}
       disabled={locked}
       aria-label="Mute {track.name}"
@@ -75,7 +78,7 @@
     >
     <button
       type="button"
-      class="toggle solo num-s"
+      class="toggle solo micro"
       aria-pressed={edit.solo}
       disabled={locked}
       aria-label="Solo {track.name}"
@@ -86,6 +89,8 @@
   <div class="row gain">
     <div class="slider">
       <Slider
+        compact
+        {fill}
         value={edit.gain_db}
         min={GAIN_MIN_DB}
         max={GAIN_MAX_DB}
@@ -133,23 +138,25 @@
 </div>
 
 <style>
+  /* Padding 6 12; the rows stop 4 px before the meter, which is 6 px from the right edge. */
   .header {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: var(--s-8);
     height: 100%;
-    padding: var(--s-8) var(--s-12);
+    padding: var(--ed-head-pad-y) calc(var(--ed-meter-right) + var(--ed-meter-w) + var(--ed-meter-gap))
+      var(--ed-head-pad-y) var(--ed-head-pad-x);
   }
 
-  /* The focused lane: a 2 px bar at the left edge. */
+  /* The focused lane: a 3 px --fg-0 bar with round ends at the left edge. */
   .focused::before {
     content: '';
     position: absolute;
     left: 0;
-    top: 0;
-    bottom: 0;
-    width: var(--lane-focus-bar);
+    top: var(--ed-meter-inset);
+    bottom: var(--ed-meter-inset);
+    width: var(--ed-focus-bar);
+    border-radius: var(--r-pill);
     background: var(--fg-0);
   }
 
@@ -157,27 +164,8 @@
     display: flex;
     align-items: center;
     gap: var(--s-8);
-    height: var(--lane-row-h);
+    height: var(--ed-row-h);
     flex: none;
-  }
-
-  .marker {
-    width: var(--track-marker-w);
-    height: var(--track-marker-h);
-    flex: none;
-    background: var(--fg-1);
-  }
-
-  .marker.game {
-    background: var(--track-game);
-  }
-
-  .marker.comms {
-    background: var(--track-comms);
-  }
-
-  .marker.mic {
-    background: var(--track-mic);
   }
 
   .name {
@@ -188,15 +176,17 @@
     white-space: nowrap;
   }
 
+  /* M and S: 22 x 22, radius 7, --bg-2, --fg-1; 4 px apart. */
   .toggle {
+    --rond: var(--rond-round);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: var(--lane-toggle);
-    height: var(--lane-toggle);
+    width: var(--ed-ms);
+    height: var(--ed-ms);
     padding: 0;
     border: 0;
-    border-radius: var(--r-1);
+    border-radius: var(--ed-ms-r);
     background: var(--bg-2);
     color: var(--fg-1);
     flex: none;
@@ -210,46 +200,44 @@
     color: var(--fg-0);
   }
 
-  /* Locked while an export runs: --fg-3 text, like a disabled button. */
-  .toggle:disabled {
-    color: var(--fg-3);
-  }
-
-  /* M and S sit 4 px apart. */
   .solo {
     margin-left: calc(var(--s-4) - var(--s-8));
   }
 
   .mute[aria-pressed='true'] {
-    background: var(--bg-4);
+    background: var(--warn-soft);
     color: var(--warn);
   }
 
   .solo[aria-pressed='true'] {
-    background: var(--bg-4);
-    color: var(--fg-0);
+    background: var(--accent-soft);
+    color: var(--accent);
   }
 
-  .gain {
-    gap: var(--s-8);
+  /* Locked while an export runs: --fg-3 text, like a disabled button. */
+  .toggle:disabled {
+    color: var(--fg-3);
   }
 
   .slider {
     display: flex;
-    width: var(--lane-slider-w);
+    width: var(--ed-gain-w);
     flex: none;
   }
 
   .db {
-    width: var(--lane-db-w);
+    display: flex;
+    width: var(--ed-db-w);
     flex: none;
   }
 
+  /* A 6 px pill, the lane's height less 8, at the header's right edge. */
   .meter {
+    --meter-thickness: var(--ed-meter-w);
     position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    top: var(--ed-meter-inset);
+    right: var(--ed-meter-right);
+    bottom: var(--ed-meter-inset);
     display: flex;
   }
 </style>

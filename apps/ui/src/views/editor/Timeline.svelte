@@ -1,16 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- The timeline (ui-spec 6.2): lane headers on the left; ruler, filmstrip and waveforms on the
-     right with the trim layer and the playhead over them; a scroll bar when zoomed. -->
+<!-- The lanes block of the timeline card (ui-spec 6.1, 6.2): the lane header column (216 px, on
+     the card's colour) and, to its right, the well: one rounded --bg-0 rectangle holding the
+     ruler, the filmstrip and the waveforms with hairlines between them, the trim and the
+     playhead over them, and the zoom scroll bar at its bottom. The time axis is inset by a grip's
+     width at both ends, so the trim grips of the clip's ends are inside the well. -->
 <script lang="ts">
   import { backend } from '../../lib/api';
-  import { formatVideoMode } from '../../lib/format';
+  import { formatTimecode, formatVideoMode } from '../../lib/format';
   import { audibleLanes, editor, GAIN_MIN_DB } from '../../lib/stores/editor.svelte';
   import { tokenPx } from '../../lib/ui/tokens';
   import AudioLaneHeader from './AudioLaneHeader.svelte';
   import Filmstrip from './Filmstrip.svelte';
   import { rulerTicks } from './timeline';
-  import TrimLayer from './TrimLayer.svelte';
+  import TrimLayer, { type TrimTip } from './TrimLayer.svelte';
   import Waveform from './Waveform.svelte';
 
   interface Props {
@@ -31,37 +34,45 @@
   const zoomed = $derived(editor.pps !== null);
   const ticks = $derived(rulerTicks(start, pps, width, editor.duration));
 
-  const rulerH = tokenPx('--ruler-h');
-  const videoH = tokenPx('--lane-video-h');
-  const audioH = tokenPx('--lane-audio-h');
+  const rulerH = tokenPx('--ed-ruler-h');
+  const videoH = tokenPx('--ed-lane-video-h');
+  const audioH = tokenPx('--ed-lane-audio-h');
   const hairline = tokenPx('--hairline');
-  const tabW = tokenPx('--trim-tab-w');
-  const labelPad = tokenPx('--s-4');
+  const inset = tokenPx('--ed-well-inset');
+  const lineW = tokenPx('--ed-trim-line');
+  const labelPad = tokenPx('--ed-tick-label-pad');
 
-  // Width of one digit of the ruler labels (num-s, monospaced), measured once.
-  const digitW = (() => {
-    const css = getComputedStyle(document.documentElement);
-    const g = document.createElement('canvas').getContext('2d');
-    if (!g) return tokenPx('--fs-num-s') * 0.6;
-    g.font = `${css.getPropertyValue('--fs-num-s').trim()} ${css.getPropertyValue('--font-mono').trim()}`;
-    return g.measureText('0').width;
-  })();
+  let rulerEl: HTMLDivElement | undefined = $state();
+  /** Width of one tabular digit of the ruler labels (num-s, Allo), measured once. */
+  let digitW = $state(0);
+  $effect(() => {
+    if (!rulerEl || digitW > 0) return;
+    const probe = document.createElement('span');
+    probe.className = 'num-s';
+    probe.style.position = 'absolute';
+    probe.style.visibility = 'hidden';
+    probe.textContent = '0000000000';
+    rulerEl.append(probe);
+    digitW = probe.getBoundingClientRect().width / 10;
+    probe.remove();
+  });
 
-  // A label whose box overlaps a trim tab is not drawn (its tick stays); decided with the tabs'
-  // positions, so dragging a handle hides and shows labels in the same update.
-  const tabs = $derived.by(() => {
+  // A label that a trim line would cross is not drawn (its tick stays). The lines lie just
+  // outside the selection: [in - 2, in] and [out, out + 2].
+  const lines = $derived.by(() => {
     if (!open) return [];
     const r = editor.range;
     const xIn = (r.in_s - start) * pps;
     const xOut = (r.out_s - start) * pps;
     return [
-      [xIn, xIn + tabW],
-      [xOut - tabW, xOut],
+      [xIn - lineW, xIn],
+      [xOut, xOut + lineW],
     ] as const;
   });
   function labelShown(x: number, text: string): boolean {
-    const right = x + labelPad + text.length * digitW;
-    return !tabs.some(([a, b]) => x < b && right > a);
+    const left = x + labelPad;
+    const right = left + text.length * digitW;
+    return !lines.some(([a, b]) => left < b && right > a);
   }
 
   const strip = $derived(editor.strip.state === 'ready' ? editor.strip.value : null);
@@ -70,7 +81,8 @@
 
   let headers: (AudioLaneHeader | undefined)[] = $state([]);
   let playheadEl: HTMLDivElement | undefined = $state();
-  let bodies: HTMLDivElement | undefined = $state();
+  let axisEl: HTMLDivElement | undefined = $state();
+  let tip: TrimTip | null = $state(null);
   let lastT = 0;
 
   /** Moves the playhead (a CSS transform; called from the frame callback). */
@@ -99,9 +111,10 @@
     setPlayhead(lastT);
   });
 
+  // The time axis' width (the well less the inset at both ends).
   $effect(() => {
-    if (!bodies) return;
-    const el = bodies;
+    if (!axisEl) return;
+    const el = axisEl;
     const ro = new ResizeObserver(() => {
       editor.bodyWidth = el.clientWidth;
       editor.clampView();
@@ -111,7 +124,7 @@
   });
 
   function timeAt(clientX: number): number {
-    const left = bodies?.getBoundingClientRect().left ?? 0;
+    const left = axisEl?.getBoundingClientRect().left ?? 0;
     return Math.max(0, Math.min(editor.duration, start + (clientX - left) / pps));
   }
 
@@ -137,7 +150,7 @@
     if (editor.duration <= 0) return;
     if (e.ctrlKey) {
       e.preventDefault();
-      const left = bodies?.getBoundingClientRect().left ?? 0;
+      const left = axisEl?.getBoundingClientRect().left ?? 0;
       const x = e.clientX - left;
       const t = start + x / pps;
       editor.zoomTo(pps * Math.exp(-e.deltaY * 0.002), t, x);
@@ -151,7 +164,9 @@
 
   // Scroll bar thumb.
   const thumbLeft = $derived(editor.duration > 0 ? (start / editor.duration) * width : 0);
-  const thumbWidth = $derived(editor.duration > 0 ? Math.max(tokenPx('--s-24'), (width / pps / editor.duration) * width) : width);
+  const thumbWidth = $derived(
+    editor.duration > 0 ? Math.max(tokenPx('--ed-scroll-thumb-min'), (width / pps / editor.duration) * width) : width,
+  );
   let thumbGrab: { x: number; start: number } | null = null;
   function thumbDown(e: PointerEvent) {
     if (e.button !== 0) return;
@@ -170,19 +185,17 @@
   const linear = (db: number) => (db <= GAIN_MIN_DB ? 0 : 10 ** (db / 20));
 </script>
 
-<div class="timeline">
-  <div class="headers">
-    <div class="row ruler-row" aria-hidden="true"></div>
-    <div class="row video-row">
-      <div class="video-head">
-        <span class="label">Video</span>
-        <span class="small meta">
-          {open ? `${formatVideoMode(open.height, open.fps)} · ${open.video_codec}` : ''}
-        </span>
-      </div>
+<div class="lanes">
+  <div class="heads">
+    <div class="head-ruler" aria-hidden="true"></div>
+    <div class="video-head">
+      <span class="label">Video</span>
+      <span class="small meta">
+        {open ? `${formatVideoMode(open.height, open.fps)} · ${open.video_codec}` : ''}
+      </span>
     </div>
     {#each tracks as track, i (track.index)}
-      <div class="row audio-row">
+      <div class="audio-head">
         <AudioLaneHeader
           bind:this={headers[i]}
           lane={i}
@@ -194,157 +207,201 @@
     {/each}
   </div>
 
-  <!-- The lane bodies: focusable, so the keyboard reaches the timeline (its keys are the
-       editor's: arrows, Home, End, I, O). -->
+  <!-- The well: focusable, so the keyboard reaches the timeline (its keys are the editor's:
+       arrows, Home, End, I, O). -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div
-    class="bodies"
-    bind:this={bodies}
-    role="group"
-    aria-label="Timeline"
-    tabindex="0"
-    {onwheel}
-  >
+  <div class="well" role="group" aria-label="Timeline" tabindex="0" {onwheel}>
     <div
       class="row ruler"
       role="presentation"
+      bind:this={rulerEl}
       onpointerdown={rulerDown}
       onpointermove={rulerMove}
       onpointerup={rulerUp}
       onpointercancel={rulerUp}
     >
-      {#each ticks as tick (tick.t)}
-        <span class="tick" class:major={tick.major} style:left="{tick.x}px"></span>
-        {#if tick.label && labelShown(tick.x, tick.label)}<span class="tick-label num-s" style:left="{tick.x}px">{tick.label}</span>{/if}
-      {/each}
+      <div class="axis" bind:this={axisEl}>
+        {#each ticks as tick (tick.t)}
+          <span class="tick" class:major={tick.major} style:left="{tick.x}px"></span>
+          {#if tick.label && labelShown(tick.x, tick.label)}<span class="tick-label num-s" style:left="{tick.x}px"
+              >{tick.label}</span
+            >{/if}
+        {/each}
+      </div>
     </div>
-    <div class="row video-row">
-      <Filmstrip {strip} url={stripUrl} {aspect} {start} {pps} {width} height={videoH - hairline} />
+    <div class="row video">
+      <div class="axis">
+        <Filmstrip {strip} url={stripUrl} {aspect} {start} {pps} {width} height={videoH - hairline} />
+      </div>
     </div>
     {#each tracks as track, i (track.index)}
       {@const p = editor.peaks[i]}
-      <div class="row audio-row">
-        <Waveform
-          role={track.role}
-          peaks={p?.state === 'ready' ? p.value : null}
-          empty={track.empty}
-          gain={linear(lanes[i]?.gain_db ?? 0)}
-          audible={audible[i] ?? true}
-          {start}
-          {pps}
-          {width}
-          height={audioH - hairline}
-        />
+      {@const last = i === tracks.length - 1}
+      <div class="row audio" class:last>
+        <div class="axis">
+          <Waveform
+            role={track.role}
+            peaks={p?.state === 'ready' ? p.value : null}
+            empty={track.empty}
+            gain={linear(lanes[i]?.gain_db ?? 0)}
+            audible={audible[i] ?? true}
+            {start}
+            {pps}
+            {width}
+            height={last ? audioH : audioH - hairline}
+          />
+        </div>
       </div>
     {/each}
-    {#if open}<TrimLayer rulerHeight={rulerH} {seek} {playhead} {pause} />{/if}
-    <div class="playhead" bind:this={playheadEl} aria-hidden="true"></div>
+
+    <!-- Over the lanes, clipped to the well's rounded shape: trim and playhead. -->
+    <div class="layer">
+      {#if open}<TrimLayer rulerHeight={rulerH} videoHeight={videoH - hairline} {inset} {seek} {playhead} {pause} bind:tip />{/if}
+      <div class="playhead" bind:this={playheadEl} aria-hidden="true"></div>
+    </div>
+    {#if tip}
+      <span class="tip num-s" style:left="{inset + tip.x}px">{formatTimecode(tip.t)}</span>
+    {/if}
+
+    {#if zoomed}
+      <div class="scrollbar" aria-hidden="true">
+        <!-- svelte-ignore a11y_no_static_element_interactions: pointer only; the wheel and keys scroll too -->
+        <div
+          class="thumb"
+          style:left="{thumbLeft}px"
+          style:width="{thumbWidth}px"
+          onpointerdown={thumbDown}
+          onpointermove={thumbMove}
+          onpointerup={thumbUp}
+          onpointercancel={thumbUp}
+        ></div>
+      </div>
+    {/if}
   </div>
 </div>
-{#if zoomed}
-  <div class="scrollbar" aria-hidden="true">
-    <div class="track">
-      <!-- svelte-ignore a11y_no_static_element_interactions: pointer only; the wheel and keys scroll too -->
-      <div
-        class="thumb"
-        style:left="{thumbLeft}px"
-        style:width="{thumbWidth}px"
-        onpointerdown={thumbDown}
-        onpointermove={thumbMove}
-        onpointerup={thumbUp}
-        onpointercancel={thumbUp}
-      ></div>
-    </div>
-  </div>
-{/if}
 
 <style>
-  .timeline {
+  /* 24 + 48 + 3 x 56 = 240. */
+  .lanes {
     display: flex;
+    height: var(--ed-lanes-h);
     flex: none;
   }
 
-  .headers {
-    width: var(--lane-header-w);
+  /* The lane header column, on the card's colour, no lines between headers. */
+  .heads {
+    width: var(--ed-head-w);
     flex: none;
-    border-right: var(--hairline) solid var(--line-1);
   }
 
-  .bodies {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .row {
-    box-sizing: border-box;
-    border-bottom: var(--hairline) solid var(--line-1);
-  }
-
-  .ruler-row,
-  .ruler {
-    height: var(--ruler-h);
-  }
-
-  .video-row {
-    height: var(--lane-video-h);
-  }
-
-  .audio-row {
-    height: var(--lane-audio-h);
+  .head-ruler {
+    height: var(--ed-ruler-h);
   }
 
   .video-head {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    height: 100%;
-    padding: 0 var(--s-12);
+    height: var(--ed-lane-video-h);
+    padding: 0 var(--ed-head-pad-x);
   }
 
   .meta {
-    color: var(--fg-1);
+    color: var(--fg-2);
+  }
+
+  .audio-head {
+    height: var(--ed-lane-audio-h);
+  }
+
+  /* The well: --bg-0, radius --r-2, 12 px from the card's right edge. */
+  .well {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    margin-right: var(--ed-well-right);
+    border-radius: var(--r-2);
+    background: var(--bg-0);
+  }
+
+  /* Rows span the well; a hairline under each but the last. */
+  .row {
+    display: flex;
+    border-bottom: var(--hairline) solid var(--line-1);
+  }
+
+  .row.last {
+    border-bottom: 0;
   }
 
   .ruler {
-    position: relative;
-    overflow: hidden;
+    height: var(--ed-ruler-h);
     cursor: col-resize;
     touch-action: none;
+  }
+
+  .video {
+    height: var(--ed-lane-video-h);
+  }
+
+  .audio {
+    height: var(--ed-lane-audio-h);
+  }
+
+  /* The time axis: the row less a grip's width at both ends. */
+  .axis {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    margin: 0 var(--ed-well-inset);
+  }
+
+  .ruler .axis {
+    overflow: hidden;
   }
 
   .tick {
     position: absolute;
     bottom: 0;
-    width: var(--tick-w);
-    height: var(--tick-h);
+    width: var(--ed-tick-w);
+    height: var(--ed-tick-minor);
+    margin-left: calc(var(--ed-tick-w) / -2);
+    border-radius: var(--r-pill) var(--r-pill) 0 0;
     background: var(--line-2);
   }
 
   .tick.major {
-    height: calc(var(--tick-h) * 2);
+    height: var(--ed-tick-major);
     background: var(--fg-2);
   }
 
   .tick-label {
     position: absolute;
-    top: var(--s-4);
-    padding-left: var(--s-4);
+    top: var(--ed-tick-label-pad);
+    padding-left: var(--ed-tick-label-pad);
     /* 2.1: --fg-2 is the colour of ruler labels. */
     color: var(--fg-2);
     white-space: nowrap;
     pointer-events: none;
   }
 
-  /* A 1 px line through the ruler and all lanes, with a 9 x 6 downward cap at the top. */
+  .layer {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: var(--r-2);
+    pointer-events: none;
+  }
+
+  /* A 2 px line through the ruler and every lane, with a 10 px round head at the top of the
+     ruler, centred on it. Moved by a transform from the frame callback. */
   .playhead {
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 0;
-    width: var(--hairline);
+    left: calc(var(--ed-well-inset) - var(--ed-playhead-w) / 2);
+    width: var(--ed-playhead-w);
     background: var(--fg-0);
-    pointer-events: none;
     will-change: transform;
   }
 
@@ -352,32 +409,43 @@
     content: '';
     position: absolute;
     top: 0;
-    left: calc((var(--playhead-cap-w) - var(--hairline)) / -2);
-    width: var(--playhead-cap-w);
-    height: var(--playhead-cap-h);
+    left: calc((var(--ed-playhead-head) - var(--ed-playhead-w)) / -2);
+    width: var(--ed-playhead-head);
+    height: var(--ed-playhead-head);
+    border-radius: var(--r-pill);
     background: var(--fg-0);
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
   }
 
+  /* The time while a handle is dragged, above the timeline. */
+  .tip {
+    position: absolute;
+    bottom: calc(100% + var(--s-4));
+    transform: translateX(-50%);
+    padding: var(--tooltip-pad-y) var(--tooltip-pad-x);
+    border-radius: var(--r-1);
+    background: var(--bg-4);
+    box-shadow: var(--shadow-float);
+    color: var(--fg-0);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Zoomed: a 6 px pill scroll bar along the bottom of the well, under the time axis. */
   .scrollbar {
-    display: flex;
-    height: var(--timeline-scrollbar-h);
-    flex: none;
-    padding-left: calc(var(--lane-header-w) + var(--hairline));
-    border-bottom: var(--hairline) solid var(--line-1);
-  }
-
-  .track {
-    position: relative;
-    flex: 1;
-    background: var(--bg-1);
+    position: absolute;
+    left: var(--ed-well-inset);
+    right: var(--ed-well-inset);
+    bottom: var(--ed-scroll-inset);
+    height: var(--ed-scroll-h);
+    border-radius: var(--r-pill);
+    background: var(--bg-2);
   }
 
   .thumb {
     position: absolute;
     top: 0;
     bottom: 0;
-    border-radius: var(--r-1);
+    border-radius: var(--r-pill);
     background: var(--bg-4);
     touch-action: none;
   }

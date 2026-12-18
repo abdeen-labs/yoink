@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- The clip editor (ui-spec 6): notices, the video preview, the transport, the timeline and the
-     footer; its header lives in the top bar (EditorHeader). Owns the preview engine, whose frame
-     callback writes the playhead, time and meters straight to the DOM. -->
+<!-- The clip editor (ui-spec 6): notices, the preview card and the timeline card (transport,
+     lanes, footer), and the export panel's card at the right when it is open; its header lives in
+     the top bar (EditorHeader). Owns the preview engine, whose frame callback writes the
+     playhead, time and meters straight to the DOM. -->
 <script lang="ts">
+  import '../styles/tokens-editor.css';
   import { onDestroy, untrack } from 'svelte';
   import { backend } from '../lib/api';
   import { editor } from '../lib/stores/editor.svelte';
@@ -340,61 +342,51 @@
       {/if}
     </div>
 
-    <Transport
-      bind:this={transport}
-      disabled={!engine}
-      toIn={() => seek(editor.range.in_s)}
-      toOut={() => seek(editor.range.out_s)}
-      step={(n) => engine?.step(n)}
-      toggle={() => engine?.toggle()}
-    />
-    <Timeline bind:this={timeline} {seek} playhead={playheadTime} {pause} />
-    <EditorFooter />
+    <div class="timeline-card">
+      <Transport
+        bind:this={transport}
+        disabled={!engine}
+        toIn={() => seek(editor.range.in_s)}
+        toOut={() => seek(editor.range.out_s)}
+        step={(n) => engine?.step(n)}
+        toggle={() => engine?.toggle()}
+      />
+      <Timeline bind:this={timeline} {seek} playhead={playheadTime} {pause} />
+      <EditorFooter />
+    </div>
   </div>
   {#if editor.exportOpen}
-    <div class="side">
-      <ExportPanel />
-    </div>
+    <ExportPanel />
   {/if}
 </section>
 
 <style>
+  /* 6.1: padding 0 12 12; the cards 8 apart. The export panel's card (7) sits at the right,
+     8 px from the cards, which narrow to make room. Notice banners sit inside the padding. */
   .editor {
     display: flex;
+    gap: var(--ed-card-gap);
     height: 100%;
     min-height: 0;
+    padding: 0 var(--ed-pad) var(--ed-pad);
   }
 
-  /* The preview, transport, timeline and footer narrow while the export panel is open. */
   .main {
     display: flex;
     flex-direction: column;
+    gap: var(--ed-card-gap);
     flex: 1;
     min-width: 0;
     min-height: 0;
   }
 
-  /* The export panel's column slides in by growing to the panel's width. */
-  .side {
-    flex: none;
-    width: var(--export-panel-w);
-    min-height: 0;
-    overflow: hidden;
-    transition: width var(--t-panel) var(--ease);
-  }
-
-  @starting-style {
-    .side {
-      width: 0;
-    }
-  }
-
+  /* The preview card: what is left, at least 200 px; its corners clip the video. */
   .preview {
     position: relative;
     flex: 1;
-    min-height: var(--editor-preview-min);
-    background: var(--bg-0);
-    border-bottom: var(--hairline) solid var(--line-1);
+    min-height: var(--ed-preview-min);
+    border-radius: var(--r-3);
+    background: var(--bg-video);
     overflow: hidden;
   }
 
@@ -404,6 +396,16 @@
     width: 100%;
     height: 100%;
     object-fit: contain;
-    background: var(--bg-0);
+    background: var(--bg-video);
+  }
+
+  /* The timeline card: transport 48, lanes 240, footer 28. */
+  .timeline-card {
+    display: flex;
+    flex-direction: column;
+    height: var(--ed-timeline-h);
+    flex: none;
+    border-radius: var(--r-3);
+    background: var(--bg-1);
   }
 </style>

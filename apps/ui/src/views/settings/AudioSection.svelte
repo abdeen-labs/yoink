@@ -14,6 +14,7 @@
   import { recorder } from '../../lib/stores/recorder.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import AppList from '../../lib/ui/AppList.svelte';
+  import Badge from '../../lib/ui/Badge.svelte';
   import Meter from '../../lib/ui/Meter.svelte';
   import NumberField from '../../lib/ui/NumberField.svelte';
   import Segmented from '../../lib/ui/Segmented.svelte';
@@ -92,8 +93,8 @@
 
 {#snippet header(role: TrackRole, name: string)}
   <div class="track-head">
-    <span class="marker {role}" aria-hidden="true"></span>
-    <span class="label">{name}</span>
+    <Badge track={role} />
+    <span class="label name">{name}</span>
     <span class="small track-status">{trackStatus(role)}</span>
     <span class="meter"><Meter bind:this={meters[role]} tone={role} label="{name} level" /></span>
     <Toggle
@@ -105,7 +106,7 @@
   </div>
 {/snippet}
 
-<div class="block">
+<div class="group">
   {@render header('game', 'Game')}
   <Row label="Source" paths={['audio.game.source']} dim={!enabled('game')}>
     {#snippet children()}
@@ -132,7 +133,7 @@
   </Row>
 </div>
 
-<div class="block">
+<div class="group">
   {@render header('comms', 'Comms')}
   <Row label="Apps" paths={['audio.comms.apps']} dim={!enabled('comms')}>
     {#snippet children(id)}
@@ -148,7 +149,7 @@
   </Row>
 </div>
 
-<div class="block">
+<div class="group">
   {@render header('mic', 'Mic')}
   <Row label="Device" paths={['audio.mic.device']} dim={!enabled('mic')}>
     {#snippet children(id)}
@@ -201,54 +202,47 @@
   </Row>
 </div>
 
-<Row label="Audio bitrate" paths={['audio.bitrate_kbps']}>
-  {#snippet children()}
-    <Segmented
-      options={bitrateOptions}
-      value={s.audio.bitrate_kbps}
-      label="Audio bitrate in kilobits per second"
-      disabled={off}
-      onchange={(v) => settingsStore.change((x) => (x.audio.bitrate_kbps = v))}
-    />
-    <span class="small unit">kbps</span>
-  {/snippet}
-</Row>
+<div class="group">
+  <Row label="Audio bitrate" paths={['audio.bitrate_kbps']}>
+    {#snippet children()}
+      <Segmented
+        options={bitrateOptions}
+        value={s.audio.bitrate_kbps}
+        label="Audio bitrate in kilobits per second"
+        disabled={off}
+        onchange={(v) => settingsStore.change((x) => (x.audio.bitrate_kbps = v))}
+      />
+      <span class="small unit">kbps</span>
+    {/snippet}
+  </Row>
+</div>
 
 <style>
-  .block {
+  /* A group of rows that belong to one thing (a track, then the audio bitrate): split from the
+     one before by a hairline with 16 px above (the rows' gap) and below. */
+  .group {
     display: flex;
     flex-direction: column;
-    gap: var(--s-16);
+    gap: var(--set-row-gap);
   }
 
-  .block + .block {
-    margin-top: var(--s-8);
+  .group + .group {
+    padding-top: var(--set-group-gap);
+    border-top: var(--hairline) solid var(--line-1);
   }
 
+  /* The track's line: badge, name, status, then at the right the meter and the Toggle. */
   .track-head {
     display: flex;
     align-items: center;
-    gap: var(--s-8);
-    min-height: var(--control-h);
+    gap: var(--set-track-gap);
+    min-height: var(--h-control);
     min-width: 0;
   }
 
-  .marker {
-    width: var(--track-marker-w);
-    height: var(--track-marker-h);
+  .name {
     flex: none;
-  }
-
-  .marker.game {
-    background: var(--track-game);
-  }
-
-  .marker.comms {
-    background: var(--track-comms);
-  }
-
-  .marker.mic {
-    background: var(--track-mic);
+    color: var(--fg-0);
   }
 
   .track-status {
@@ -262,17 +256,19 @@
 
   .meter {
     display: flex;
-    width: var(--settings-meter-w);
-    margin-right: var(--s-8);
+    flex: none;
+    width: var(--set-meter-w);
+    margin: 0 var(--set-meter-gap) 0 var(--set-track-gap);
   }
 
   .slider {
     flex: none;
-    width: var(--settings-slider-w);
+    width: var(--set-slider-w);
   }
 
   .number {
-    width: var(--settings-number-w);
+    flex: none;
+    width: var(--set-number-w);
   }
 
   .unit {

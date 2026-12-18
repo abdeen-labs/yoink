@@ -38,8 +38,8 @@
       left: leftEl.getBoundingClientRect().width,
       right: rightEl.getBoundingClientRect().width,
       hints: widths,
-      hintGap: parseFloat(cs.getPropertyValue('--s-4')) || 0,
-      minGap: parseFloat(cs.getPropertyValue('--s-16')) || 0,
+      hintGap: parseFloat(cs.getPropertyValue('--ed-hint-gap')) || 0,
+      minGap: parseFloat(cs.getPropertyValue('--ed-hint-min-gap')) || 0,
     });
   }
 
@@ -54,8 +54,8 @@
 
 <footer class="footer small" bind:this={footerEl}>
   <span class="selection" bind:this={leftEl}>
-    Selection <span class="num value">{formatDurationPrecise(selection)}</span> of
-    <span class="num value">{formatDurationPrecise(duration)}</span>
+    Selection <span class="value">{formatDurationPrecise(selection)}</span> of
+    <span class="value">{formatDurationPrecise(duration)}</span>
   </span>
   <span class="hints" aria-hidden="true">
     <span class="hint" class:gone={shown < 1} bind:this={hintEls[0]}><Keys combo="Space" /> play</span>
@@ -63,7 +63,7 @@
     <span class="hint" class:gone={shown < 3} bind:this={hintEls[2]}>· <Keys combo="←" /><Keys combo="→" /> frame</span>
   </span>
   <span class="estimate" bind:this={rightEl}>
-    {#if estimate}<span class="sr-only">Estimated size at full quality</span>≈ <span class="num value">{estimate}</span>{/if}
+    {#if estimate}<span class="sr-only">Estimated size at full quality</span>≈ <span class="value">{estimate}</span>{/if}
   </span>
 </footer>
 
@@ -72,7 +72,7 @@
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    height: var(--editor-footer-h);
+    height: var(--ed-footer-h);
     padding: 0 var(--s-16);
     flex: none;
     color: var(--fg-1);
@@ -83,15 +83,18 @@
     justify-self: start;
   }
 
+  /* Numbers tabular, weight 700. */
   .value {
     color: var(--fg-0);
+    font-weight: var(--fw-bold);
+    font-variant-numeric: tabular-nums;
   }
 
   .hints,
   .hint {
     display: inline-flex;
     align-items: center;
-    gap: var(--s-4);
+    gap: var(--ed-hint-gap);
     color: var(--fg-2);
   }
 

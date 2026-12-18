@@ -124,6 +124,41 @@ export function planLine(row: ExportPlanRow | null, id: PresetId, keepTracks: bo
   };
 }
 
+/** What a tile says for a size that cannot work (in --warn). */
+export const TOO_LONG = 'Too long';
+
+/**
+ * Line 2 of a size tile (ui-spec 7.1): the part of the plan before its first ` · ` (`720p30`,
+ * `Fits already`), the whole plan when it has no separator, `Too long` (warn) for a size that
+ * cannot work, empty while plans load.
+ */
+export function shortPlan(line: PlanLine): PlanLine {
+  if (line.warn) return { text: TOO_LONG, warn: true };
+  const cut = line.text.indexOf(' · ');
+  return { text: cut < 0 ? line.text : line.text.slice(0, cut), warn: false };
+}
+
+export interface DetailLine {
+  /** At the left: the whole plan, or the planner's sentence when `warn`. */
+  text: string;
+  warn: boolean;
+  /** At the right: the size in bytes; null when nothing is shown (warn, loading, full). */
+  bytes: number | null;
+  /** The file is copied as it is: its real size, shown without `≈`. */
+  exact: boolean;
+}
+
+/**
+ * The detail line under the tiles for the selected size (ui-spec 7, 7.1). Empty for Full
+ * quality (its size is on its tile) and while plans load.
+ */
+export function detailLine(row: ExportPlanRow | null, id: PresetId, keepTracks: boolean): DetailLine {
+  if (!row || id === 'full') return { text: '', warn: false, bytes: null, exact: false };
+  const line = planLine(row, id, keepTracks);
+  if (line.warn || !row.ok) return { text: line.text, warn: true, bytes: null, exact: false };
+  return { text: line.text, warn: false, bytes: row.plan.estimated_bytes, exact: row.plan.file_copy };
+}
+
 /** The running line's stage text (ui-spec 7.1). */
 export function stageText(stage: ExportStage): string {
   switch (stage.kind) {

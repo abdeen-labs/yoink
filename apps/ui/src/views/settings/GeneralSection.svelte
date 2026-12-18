@@ -129,7 +129,7 @@
     /* The whole line, so a status goes below instead of narrowing the path. */
     flex: 1 1 100%;
     min-width: 0;
-    padding-top: calc((var(--control-h) - var(--lh-body)) / 2);
+    padding-top: calc((var(--h-control) - var(--lh-body)) / 2);
   }
 
   .muted {

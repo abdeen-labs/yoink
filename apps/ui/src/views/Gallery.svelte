@@ -12,6 +12,9 @@
   import { backend } from '../lib/api';
   import type { ClipEntry, FilmstripInfo } from '../lib/api/types';
   import ClipCell from './clips/ClipCell.svelte';
+  import DayHeader from './clips/DayHeader.svelte';
+  import { gameColor } from '../lib/game-color';
+  import GameDot from '../lib/ui/GameDot.svelte';
   import { dbValueText, formatDayHeader, formatDb } from '../lib/format';
   import { iconNames } from '../lib/icons';
   import Badge from '../lib/ui/Badge.svelte';
@@ -117,12 +120,26 @@
     tile_height: 72,
     interval_s: 1.02,
   };
+  const demoDesktop: ClipEntry = { ...demoClip, title: 'Desktop', game: null };
+  const demoDesktopCustom: ClipEntry = { ...demoDesktop, title: 'Tutorial bit', file_name: 'Tutorial bit.mp4', custom_name: true };
   const DAY_MS = 86_400_000;
-  const dayHeaders = [
-    formatDayHeader(galleryNow, galleryNow),
-    formatDayHeader(galleryNow - DAY_MS, galleryNow),
-    formatDayHeader(galleryNow - 3 * DAY_MS, galleryNow),
-    formatDayHeader(new Date(new Date(galleryNow).getFullYear() - 1, 11, 14).getTime(), galleryNow),
+  const dayHeaders: [string, number][] = [
+    [formatDayHeader(galleryNow, galleryNow), 3],
+    [formatDayHeader(galleryNow - DAY_MS, galleryNow), 12],
+    [formatDayHeader(galleryNow - 3 * DAY_MS, galleryNow), 1],
+    [formatDayHeader(new Date(new Date(galleryNow).getFullYear() - 1, 11, 14).getTime(), galleryNow), 128],
+  ];
+  // Game dots (2.1): one name for each candy colour, then the desktop and an unknown game.
+  const dotGames: (string | null)[] = [
+    'Rocket League',
+    'Valorant',
+    'Counter-Strike 2',
+    'Apex Legends',
+    "Baldur's Gate 3",
+    'Deadlock',
+    'Hades II',
+    'Desktop',
+    null,
   ];
 
   const TYPE_ROLES = [
@@ -805,7 +822,9 @@
       <div class="clip-case"><span class="small muted">rest (filmstrip cached)</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} strip={demoStrip} /></div>
       <div class="clip-case"><span class="small muted">hover</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} demo="hover" /></div>
       <div class="clip-case"><span class="small muted">selected</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected /></div>
+      <div class="clip-case"><span class="small muted">selected, hover</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected demo="hover" /></div>
       <div class="clip-case"><span class="small muted">focused</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} demo="focus" /></div>
+      <div class="clip-case"><span class="small muted">selected, focused</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected demo="focus" /></div>
       <div class="clip-case"><span class="small muted">selected, custom name</span><ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} selected /></div>
       <div class="clip-case"><span class="small muted">renaming</span><ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} renaming demo="" /></div>
       <div class="clip-case">
@@ -813,10 +832,18 @@
         <ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} renaming renameError="A clip with this name already exists." demo="" />
       </div>
       <div class="clip-case"><span class="small muted">unreadable</span><ClipCell clip={demoUnreadable} /></div>
-      <div class="clip-case"><span class="small muted">no thumbnail (loading, or no FFmpeg)</span><ClipCell clip={demoClip} /></div>
+      <div class="clip-case"><span class="small muted">no thumbnail (FFmpeg missing)</span><ClipCell clip={demoClip} noThumb /></div>
+      <div class="clip-case"><span class="small muted">thumbnail loading</span><ClipCell clip={demoClip} /></div>
+      <div class="clip-case"><span class="small muted">desktop</span><ClipCell clip={demoDesktop} thumb={backendUrl(demoThumb)} /></div>
+      <div class="clip-case"><span class="small muted">desktop, custom name</span><ClipCell clip={demoDesktopCustom} thumb={backendUrl(demoThumb)} /></div>
     </div>
     <div class="day-headers">
-      {#each dayHeaders as h (h)}<span class="title-s">{h}</span>{/each}
+      {#each dayHeaders as [label, count] (label)}<DayHeader {label} {count} />{/each}
+    </div>
+    <div class="game-dots">
+      {#each dotGames as game, i (i)}
+        <span class="game-dot small"><GameDot {game} />{game ?? 'unknown (null)'} <span class="muted">{gameColor(game)}</span></span>
+      {/each}
     </div>
   </section>
 
@@ -830,8 +857,8 @@
 <style>
   .clip-cells {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(var(--clip-min-w), 1fr));
-    gap: var(--s-24) var(--s-16);
+    grid-template-columns: repeat(auto-fill, minmax(var(--clips-col-min), 1fr));
+    gap: var(--clips-row-gap) var(--clips-col-gap);
   }
 
   .clip-case {
@@ -844,6 +871,19 @@
     display: flex;
     flex-direction: column;
     gap: var(--s-12);
+  }
+
+  .game-dots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-12) var(--s-24);
+  }
+
+  .game-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--clips-dot-gap);
+    color: var(--fg-1);
   }
 
   .gallery {

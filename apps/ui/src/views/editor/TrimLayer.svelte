@@ -1,24 +1,41 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- Trim (ui-spec 6.2): the in and out handles with their tabs in the ruler, the scrim outside
-     the selection and the accent line along the top of the ruler, which moves the selection. -->
+<!-- Trim (ui-spec 6.2), drawn like a strip of film held between two grips: in the video lane a
+     grip at each end (the in grip wholly before the in point, the out grip wholly after the out
+     point) and a 3 px line along the lane's top and bottom between them; a 2 px line at each time
+     through the ruler and the audio lanes; the move bar along the top of the ruler; --scrim over
+     every lane outside the selection. Lives in the well's clipped layer; x = 0 is the well's left
+     edge and the time axis starts `inset` px in. -->
+<script lang="ts" module>
+  /** The time shown above a handle while it is dragged; `x` on the time axis. */
+  export interface TrimTip {
+    x: number;
+    t: number;
+  }
+</script>
+
 <script lang="ts">
-  import { formatTimecode } from '../../lib/format';
   import { editor, MIN_SELECTION_S } from '../../lib/stores/editor.svelte';
   import { snap } from './timeline';
 
   interface Props {
-    /** Height of the ruler (px), where the tabs sit. */
+    /** Height of the ruler (px). */
     rulerHeight: number;
+    /** Height of the video lane's body (px), where the grips and the frame are. */
+    videoHeight: number;
+    /** Where the time axis starts in the well (px). */
+    inset: number;
     /** Shows a frame in the preview. */
     seek: (t: number) => void;
     /** The playhead's time, a snap target. */
     playhead: () => number;
     /** Pauses playback (a drag starts). */
     pause: () => void;
+    /** The drag tooltip, drawn by the timeline outside the clipped layer. */
+    tip?: TrimTip | null;
   }
 
-  let { rulerHeight, seek, playhead, pause }: Props = $props();
+  let { rulerHeight, videoHeight, inset, seek, playhead, pause, tip = $bindable(null) }: Props = $props();
 
   const start = $derived(editor.viewStart);
   const pps = $derived(editor.scale);
@@ -29,13 +46,18 @@
 
   const KINDS = ['in', 'out'] as const;
 
-  // The playhead is a snap target where it was when the drag started (the drag moves it).
-  type Drag = { kind: 'in' | 'out'; snapT: number } | { kind: 'move'; grabT: number; startIn: number };
+  // The playhead is a snap target where it was when the drag started (the drag moves it). A grip
+  // lies beside its time, so where it was grabbed is kept: pressing it does not move the time.
+  type Drag = { kind: 'in' | 'out'; snapT: number; grab: number } | { kind: 'move'; grabT: number; startIn: number };
   let drag = $state<Drag | null>(null);
 
+  $effect(() => {
+    tip = drag && drag.kind !== 'move' ? { x: drag.kind === 'in' ? xIn : xOut, t: drag.kind === 'in' ? range.in_s : range.out_s } : null;
+  });
+
   function timeAt(e: PointerEvent, el: HTMLElement): number {
-    const host = el.closest('.bodies') as HTMLElement | null;
-    const left = host?.getBoundingClientRect().left ?? 0;
+    const host = el.closest('.trim') as HTMLElement | null;
+    const left = (host?.getBoundingClientRect().left ?? 0) + inset;
     return start + (e.clientX - left) / pps;
   }
 
@@ -47,7 +69,7 @@
     el.setPointerCapture(e.pointerId);
     pause();
     editor.begin();
-    drag = kind === 'move' ? { kind, grabT: timeAt(e, el), startIn: range.in_s } : { kind, snapT: playhead() };
+    drag = kind === 'move' ? { kind, grabT: timeAt(e, el), startIn: range.in_s } : { kind, snapT: playhead(), grab: timeAt(e, el) - (kind === 'in' ? range.in_s : range.out_s) };
   }
 
   function move(e: PointerEvent) {
@@ -62,7 +84,8 @@
       seek(editor.range.in_s);
       return;
     }
-    const t = e.altKey ? raw : snap(raw, [drag.snapT, 0, d], pps);
+    const at = raw - drag.grab;
+    const t = e.altKey ? at : snap(at, [drag.snapT, 0, d], pps);
     if (drag.kind === 'in') {
       editor.setIn(frame(Math.max(0, Math.min(t, range.out_s - MIN_SELECTION_S))));
       seek(editor.range.in_s);
@@ -84,21 +107,28 @@
     if (kind === 'in') editor.setIn(0);
     else editor.setOut(editor.duration);
   }
-
-  const tipX = $derived(drag?.kind === 'out' ? xOut : xIn);
-  const tipT = $derived(drag?.kind === 'out' ? range.out_s : range.in_s);
 </script>
 
-<div class="trim" class:locked={editor.exportLocked} style:--ruler="{rulerHeight}px">
+<div
+  class="trim"
+  class:locked={editor.exportLocked}
+  style:--ruler="{rulerHeight}px"
+  style:--video="{videoHeight}px"
+  style:--x-in="{inset + xIn}px"
+  style:--x-out="{inset + xOut}px"
+>
+  <div class="scrim before"></div>
+  <div class="scrim after"></div>
+  <span class="line in-line"></span>
+  <span class="line out-line"></span>
+  <span class="frame top"></span>
+  <span class="frame bottom"></span>
   {#if trimmed}
-    <div class="scrim" style:left="0" style:width="{Math.max(0, xIn)}px"></div>
-    <div class="scrim" style:left="{Math.max(0, xOut)}px" style:right="0"></div>
+    <span class="move-bar"></span>
     <!-- svelte-ignore a11y_no_static_element_interactions: pointer only; I, O and X do the same -->
     <div
-      class="selection"
+      class="move-hit"
       class:dragging={drag?.kind === 'move'}
-      style:left="{xIn}px"
-      style:width="{Math.max(0, xOut - xIn)}px"
       onpointerdown={(e) => down(e, 'move')}
       onpointermove={move}
       onpointerup={up}
@@ -109,7 +139,6 @@
     <!-- svelte-ignore a11y_no_static_element_interactions: pointer only; I, O and X do the same -->
     <div
       class="handle {kind}"
-      style:left="{kind === 'in' ? xIn : xOut}px"
       data-handle={kind}
       onpointerdown={(e) => down(e, kind)}
       onpointermove={move}
@@ -117,28 +146,25 @@
       onpointercancel={up}
       ondblclick={() => reset(kind)}
     >
-      <span class="line"></span>
-      <span class="tab"></span>
+      <span class="grip"><span class="pill"></span></span>
     </div>
   {/each}
-  {#if drag && drag.kind !== 'move'}
-    <span class="tip num-s" style:left="{tipX}px">{formatTimecode(tipT)}</span>
-  {/if}
 </div>
 
 <style>
-  /* An export runs: the handles and the selection do not react (clicks reach the timeline). */
-  .locked .handle,
-  .locked .selection {
-    pointer-events: none;
-  }
-
   .trim {
     position: absolute;
     inset: 0;
     pointer-events: none;
   }
 
+  /* An export runs: the handles and the move bar do not react (clicks reach the timeline). */
+  .locked .handle,
+  .locked .move-hit {
+    pointer-events: none;
+  }
+
+  /* Every lane outside the selection (the ruler is not a lane). */
   .scrim {
     position: absolute;
     top: var(--ruler);
@@ -146,77 +172,126 @@
     background: var(--scrim);
   }
 
-  /* The accent line along the top of the ruler, grabbed in a 4 px band. */
-  .selection {
-    position: absolute;
-    top: 0;
-    height: var(--s-4);
-    pointer-events: auto;
-    cursor: grab;
-    border-top: var(--hairline) solid var(--accent);
+  .scrim.before {
+    left: 0;
+    width: max(0px, var(--x-in));
   }
 
-  .selection.dragging {
+  .scrim.after {
+    left: var(--x-out);
+    right: 0;
+  }
+
+  /* 2 px at each time through the ruler and the audio lanes, just outside the selection (the
+     grips cover them in the video lane). */
+  .line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: var(--ed-trim-line);
+    background: var(--accent);
+  }
+
+  .in-line {
+    left: calc(var(--x-in) - var(--ed-trim-line));
+  }
+
+  .out-line {
+    left: var(--x-out);
+  }
+
+  /* The frame: 3 px along the video lane's top and bottom edges between the grips. */
+  .frame {
+    position: absolute;
+    left: var(--x-in);
+    width: max(0px, calc(var(--x-out) - var(--x-in)));
+    height: var(--ed-frame);
+    background: var(--accent);
+  }
+
+  .frame.top {
+    top: var(--ruler);
+  }
+
+  .frame.bottom {
+    top: calc(var(--ruler) + var(--video) - var(--ed-frame));
+  }
+
+  /* The move bar: 3 px with round ends along the top of the ruler; grabbed in a taller band. */
+  .move-bar {
+    position: absolute;
+    top: 0;
+    left: var(--x-in);
+    width: max(0px, calc(var(--x-out) - var(--x-in)));
+    height: var(--ed-frame);
+    border-radius: var(--r-pill);
+    background: var(--accent);
+  }
+
+  .move-hit {
+    position: absolute;
+    top: 0;
+    left: var(--x-in);
+    width: max(0px, calc(var(--x-out) - var(--x-in)));
+    height: var(--ed-move-hit);
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .move-hit.dragging {
     cursor: grabbing;
   }
 
-  /* 16 px hit area over the full height, centred on the 1 px line. */
+  /* A handle: 20 px wide over the full timeline height, centred on its grip. */
   .handle {
     position: absolute;
     top: 0;
     bottom: 0;
-    width: var(--trim-hit);
-    margin-left: calc(var(--trim-hit) / -2);
+    width: var(--ed-trim-hit);
     pointer-events: auto;
     cursor: ew-resize;
     touch-action: none;
   }
 
-  .line {
+  .handle.in {
+    left: calc(var(--x-in) - var(--ed-grip-w) / 2 - var(--ed-trim-hit) / 2);
+  }
+
+  .handle.out {
+    left: calc(var(--x-out) + var(--ed-grip-w) / 2 - var(--ed-trim-hit) / 2);
+  }
+
+  /* A grip: 14 wide, the video lane's height, outer corners rounded, a 4 x 16 pill inside. */
+  .grip {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--trim-hit) / 2);
-    width: var(--hairline);
+    top: var(--ruler);
+    left: calc((var(--ed-trim-hit) - var(--ed-grip-w)) / 2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--ed-grip-w);
+    height: var(--video);
     background: var(--accent);
+    transition: background-color var(--t-fast) var(--ease);
   }
 
-  .out .line {
-    left: calc(var(--trim-hit) / 2 - var(--hairline));
-  }
-
-  .tab {
-    position: absolute;
-    top: calc((var(--ruler) - var(--trim-tab-h)) / 2);
-    width: var(--trim-tab-w);
-    height: var(--trim-tab-h);
-    background: var(--accent);
-  }
-
-  /* The in tab's flat edge is on the left (on the line); the out tab is mirrored. */
-  .in .tab {
-    left: calc(var(--trim-hit) / 2);
-    border-radius: 0 var(--r-1) var(--r-1) 0;
-  }
-
-  .out .tab {
-    right: calc(var(--trim-hit) / 2);
+  .in .grip {
     border-radius: var(--r-1) 0 0 var(--r-1);
   }
 
-  .handle:hover .tab {
+  .out .grip {
+    border-radius: 0 var(--r-1) var(--r-1) 0;
+  }
+
+  .handle:hover .grip {
     background: var(--accent-hover);
   }
 
-  .tip {
-    position: absolute;
-    bottom: calc(100% + var(--s-4));
-    transform: translateX(-50%);
-    padding: var(--s-4) var(--s-8);
-    border-radius: var(--r-1);
-    background: var(--bg-4);
-    color: var(--fg-0);
-    white-space: nowrap;
-    pointer-events: none;
+  .pill {
+    width: var(--ed-grip-pill-w);
+    height: var(--ed-grip-pill-h);
+    border-radius: var(--r-pill);
+    background: var(--accent-ink);
   }
 </style>

@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- An audio lane's body: the waveform on a canvas, redrawn only when its inputs change. -->
+<!-- An audio lane's body (ui-spec 6.2): the waveform as mirrored rounded bars on a canvas,
+     redrawn only when its inputs change. In the track colour; --fg-3 when muted or silenced by a
+     solo; an empty track is a row of --fg-3 dots with "Silent"; until the peaks arrive, a row of
+     --line-2 dots. -->
 <script lang="ts">
   import type { PeaksDto, TrackRole } from '../../lib/api';
   import { drawWaveform } from './timeline';
 
   interface Props {
     role: TrackRole | 'other';
-    /** null while loading or without FFmpeg: only the centre line. */
+    /** null while loading or without FFmpeg: only the dots. */
     peaks: PeaksDto | null;
     /** The track has no samples. */
     empty: boolean;
@@ -36,11 +39,16 @@
     if (!canvas || width <= 0 || height <= 0) return;
     const css = getComputedStyle(canvas);
     const v = (name: string) => css.getPropertyValue(name).trim();
+    const px = (name: string) => parseFloat(v(name)) || 0;
+    const loading = !empty && !peaks;
+    const colour = empty || !audible ? '--fg-3' : loading ? '--line-2' : COLOUR[role];
     drawWaveform(canvas, width, height, empty ? null : peaks, { start, pps }, gain, {
-      colour: v(audible ? COLOUR[role] : '--fg-3'),
+      colour: v(colour),
       clip: v(audible ? '--err' : '--fg-3'),
-      line: v('--line-1'),
-      opacity: parseFloat(v('--waveform-opacity')) || 1,
+      bar: px('--ed-bar-w'),
+      gap: px('--ed-bar-gap'),
+      min: px('--ed-bar-min'),
+      pad: px('--ed-wave-pad'),
     });
   });
 </script>
@@ -54,7 +62,6 @@
   .wave {
     position: relative;
     height: 100%;
-    background: var(--bg-1);
     overflow: hidden;
   }
 
@@ -62,13 +69,14 @@
     display: block;
   }
 
+  /* "Silent" at the left of the body, over the dots, on the well's colour. */
   .silent {
     position: absolute;
     left: var(--s-8);
-    top: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 0 var(--s-4);
+    background: var(--bg-0);
     color: var(--fg-2);
   }
 </style>

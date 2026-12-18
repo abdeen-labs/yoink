@@ -6,13 +6,15 @@
   combination is taken when a non-modifier key goes down (checked by `check`; a refusal shows
   its reason and capture goes on). Escape cancels, Backspace puts the default back, Tab or a
   click elsewhere leaves. Keys pressed during capture go nowhere else (Ctrl+1 is a combination
-  here, not a view switch).
+  here, not a view switch). It looks like a text field (ui-spec 3): the keycaps sit 4 px in from
+  its border, so their corners follow the field's.
 -->
 <script lang="ts" module>
   export type HotkeyCheck = { ok: true; canonical: string } | { ok: false; message: string };
 </script>
 
 <script lang="ts">
+  import '../../styles/tokens-settings.css';
   import Keycap from './Keycap.svelte';
   import Keys from './Keys.svelte';
 
@@ -164,27 +166,40 @@
 </button>
 
 <style>
+  /* A text field (ui-spec 3, TextField) holding keycaps: --bg-0, a 1.5 px --line-2 border,
+     --r-2; hover border --fg-3; focus and capture border --fg-1. */
   .hotkey {
     display: inline-flex;
     align-items: center;
-    width: var(--hotkey-field-w);
+    flex: none;
+    width: var(--set-hotkey-w);
     max-width: 100%;
-    height: var(--control-h);
-    padding: 0 var(--s-8);
+    height: var(--h-control);
+    padding: 0 var(--set-hotkey-pad);
     border: var(--border-thick) solid var(--line-2);
     border-radius: var(--r-2);
     background: var(--bg-0);
     color: var(--fg-0);
+    font-family: var(--font);
     text-align: left;
+    cursor: pointer;
     transition: border-color var(--t-fast) var(--ease);
   }
 
-  .capturing {
+  .hotkey:hover:not(:disabled) {
+    border-color: var(--fg-3);
+  }
+
+  .hotkey:focus,
+  .capturing,
+  .capturing:hover:not(:disabled) {
     border-color: var(--fg-1);
   }
 
   .hotkey:disabled {
+    border-color: var(--bg-4);
     color: var(--fg-3);
+    cursor: default;
   }
 
   .keys {
@@ -192,8 +207,10 @@
     align-items: center;
   }
 
+  /* The prompt starts where a text field's text would (12 px in). */
   .prompt {
-    color: var(--fg-2);
+    padding: 0 var(--set-hotkey-prompt-pad);
+    color: var(--fg-1);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

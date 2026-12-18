@@ -7,6 +7,7 @@
   stays inside, and focus returns to `Add app…`.
 -->
 <script lang="ts">
+  import '../../styles/tokens-settings.css';
   import { checkExeName, sessionChoices } from '../settings-format';
   import Button from './Button.svelte';
   import Chip from './Chip.svelte';
@@ -131,11 +132,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--s-4);
-    width: calc(var(--add-app-w) - 2 * var(--s-4) - 2 * var(--hairline));
+    width: calc(var(--set-add-app-w) - 2 * var(--s-8) - 2 * var(--hairline));
   }
 
   .sessions {
-    max-height: var(--add-app-list-max-h);
+    max-height: var(--set-add-app-list-max-h);
     margin: 0;
     padding: 0;
     overflow-y: auto;
@@ -147,9 +148,9 @@
     flex-direction: column;
     align-items: flex-start;
     width: 100%;
-    padding: var(--s-4) var(--s-8);
+    padding: var(--set-add-app-pad) var(--menu-item-pad);
     border: 0;
-    border-radius: var(--r-1);
+    border-radius: var(--r-2);
     background: transparent;
     color: var(--fg-0);
     text-align: left;
@@ -165,19 +166,26 @@
   }
 
   .note {
-    padding: var(--s-4) var(--s-8);
+    padding: var(--set-add-app-pad) var(--menu-item-pad);
     color: var(--fg-1);
   }
 
   .typed {
     display: flex;
+    align-items: center;
     gap: var(--s-8);
-    padding: var(--s-4);
+    margin-top: var(--set-add-app-pad);
+    padding-top: var(--s-8);
     border-top: var(--hairline) solid var(--line-1);
   }
 
+  .typed > :global(:first-child) {
+    flex: 1;
+    min-width: 0;
+  }
+
   .err {
-    padding: 0 var(--s-4) var(--s-4);
+    padding: 0 var(--menu-item-pad);
     color: var(--err);
   }
 </style>

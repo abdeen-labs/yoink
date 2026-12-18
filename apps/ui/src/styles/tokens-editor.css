@@ -1,0 +1,135 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Copyright 2026 Abdeen Industries */
+
+/*
+ * Sizes, gaps and durations of the editor (--ed-*, ui-spec 6) and of its export panel
+ * (--export-*, ui-spec 7). Colours, type roles, radii, shadows and motion come from tokens.css;
+ * no name here is defined there too.
+ */
+
+:root {
+  /* 6.1 Layout: the view's padding (0 12 12), the gap between its cards, the preview card's
+     least height, the timeline card (transport 48, lanes 240, footer 28). */
+  --ed-pad: 12px;
+  --ed-card-gap: 8px;
+  --ed-preview-min: 200px;
+  --ed-transport-h: 48px;
+  --ed-footer-h: 28px;
+  --ed-ruler-h: 24px;
+  --ed-lane-video-h: 48px;
+  --ed-lane-audio-h: 56px;
+  --ed-lanes-h: calc(var(--ed-ruler-h) + var(--ed-lane-video-h) + 3 * var(--ed-lane-audio-h));
+  --ed-timeline-h: calc(var(--ed-transport-h) + var(--ed-lanes-h) + var(--ed-footer-h));
+  --ed-head-w: 216px;
+  /* The well ends this far from the card's right edge. */
+  --ed-well-right: 12px;
+  /* Chosen: the time axis inside the well is inset by a grip's width at both ends, so the grips
+     of an untrimmed clip (before 0 s and after the end) are whole and inside the well. */
+  --ed-well-inset: var(--ed-grip-w);
+
+  /* 6.1 Header: the game dot. */
+  --ed-game-dot: 8px;
+  /* Chosen: the longest the title and the rename field grow. */
+  --ed-title-max: 360px;
+
+  /* 6.1 Transport: the capsule's padding, the play button 36, the other buttons 32 (icons 18),
+     8 px before loop; the Mix meter (two pills 96 x 4, 3 apart) and the 8 px limiter dot. */
+  --ed-capsule-pad: 4px;
+  --ed-play: 36px;
+  --ed-transport-btn: 32px;
+  --ed-loop-gap: 8px;
+  --ed-mix-w: 96px;
+  --ed-mix-h: 4px;
+  --ed-mix-gap: 3px;
+  --ed-limiter-dot: 8px;
+
+  /* 6.2 Ruler: ticks (minor 2 x 4, major 2 x 8), label inset; labels at least 64 apart are
+     chosen in code (LABEL_MIN_PX). */
+  --ed-tick-w: 2px;
+  --ed-tick-minor: 4px;
+  --ed-tick-major: 8px;
+  --ed-tick-label-pad: 4px;
+
+  /* 6.2 Playhead: a 2 px line with a 10 px round head. */
+  --ed-playhead-w: 2px;
+  --ed-playhead-head: 10px;
+
+  /* 6.2 Trim: grips 14 wide with a 4 x 16 pill; frame and move bar 3; lines 2; a handle's hit
+     area 20 wide; the move bar's grab band (chosen). */
+  --ed-grip-w: 14px;
+  --ed-grip-pill-w: 4px;
+  --ed-grip-pill-h: 16px;
+  --ed-frame: 3px;
+  --ed-trim-line: 2px;
+  --ed-trim-hit: 20px;
+  --ed-move-hit: 8px;
+
+  /* 6.2 Audio lane header: padding 6 12, rows 22, M and S 22 x 22 radius 7, gain slider 124,
+     dB field 56 (made 60, the slider 120: in Allo `+12.0 dB` is 53 px and `-12.0 dB` 50.6 px,
+     and a compact field 56 wide leaves 51.3 for its digits), the meter (6 wide, 4 free above and below, 4 from the rows and 6 from the
+     header's right edge), the focused lane's 3 px bar. */
+  --ed-head-pad-y: 6px;
+  --ed-head-pad-x: 12px;
+  --ed-row-h: 22px;
+  --ed-ms: 22px;
+  --ed-ms-r: 7px;
+  --ed-gain-w: 120px;
+  --ed-db-w: 60px;
+  --ed-meter-w: 6px;
+  --ed-meter-inset: 4px;
+  --ed-meter-gap: 4px;
+  --ed-meter-right: 6px;
+  --ed-focus-bar: 3px;
+
+  /* 6.2 Waveform: bars 3 wide, 2 apart, at least 2 high; chosen: 4 px free above and below the
+     tallest bar. Read by scripts. */
+  --ed-bar-w: 3px;
+  --ed-bar-gap: 2px;
+  --ed-bar-min: 2px;
+  --ed-wave-pad: 4px;
+
+  /* 6.2 Zoom scroll bar: a 6 px pill; chosen: 4 px from the well's bottom and the time axis'
+     ends, and the thumb at least 24 wide. */
+  --ed-scroll-h: 6px;
+  --ed-scroll-inset: 4px;
+  --ed-scroll-thumb-min: 24px;
+
+  /* 6.2 Footer: hints keep at least 16 px from their neighbours (footer-fit.ts). */
+  --ed-hint-gap: 4px;
+  --ed-hint-min-gap: 16px;
+
+  /* 7 Export panel: 380 wide, padding 16, sections 16 apart, 12 under the head. */
+  --export-w: 380px;
+  --export-pad: 16px;
+  --export-section-gap: 16px;
+  --export-head-gap: 12px;
+  --export-caption-gap: 8px;
+  /* 7 Size tiles: three columns 8 apart, 52 high, padding 8 12, a 2 px ring; the Custom field
+     64 wide; stickers stick out 6 above and 4 past the right edge; the detail line 8 below the
+     grid and 32 high. */
+  --export-tile-gap: 8px;
+  --export-tile-h: 52px;
+  --export-tile-pad-y: 8px;
+  --export-tile-pad-x: 12px;
+  --export-tile-ring: 2px;
+  --export-custom-w: 64px;
+  --export-sticker-up: 6px;
+  --export-sticker-out: 4px;
+  --export-detail-gap: 8px;
+  --export-detail-h: 32px;
+  /* 7 Audio rows and track lines: 24 high. */
+  --export-row-h: 24px;
+  /* 7 Running: the progress bar (10 px pill), its 200 ms linear transition, the mark riding on
+     it at 18 px with a 2 px outline; the gaps above and below the bar. */
+  --export-bar-h: 10px;
+  --export-bar-t: 200ms;
+  --export-mark-outline: 2px;
+  /* The mark's own round stroke, 2.6 units of its 24-unit box (docs/design/mark.svg), at 18 px. */
+  --export-mark-stroke: calc(var(--progress-mark) * 2.6 / 24);
+  --export-bar-gap: 8px;
+  --export-action-gap: 12px;
+  /* 7 Failed: the Details box. */
+  --export-log-max-h: 160px;
+  /* 7 The panel slides in from this far to the right. */
+  --export-slide: 24px;
+}

@@ -8,6 +8,7 @@
 import type { ExportPlan, ExportPlanRow } from './api/types';
 import {
   defaultFileName,
+  detailLine,
   formatVideoBitrate,
   lastLines,
   parsePresetString,
@@ -15,6 +16,7 @@ import {
   planLine,
   presetFor,
   presetString,
+  shortPlan,
   PRESET_ROWS,
   stageText,
   trackMixes,
@@ -125,6 +127,41 @@ const lineTable: [Parameters<typeof planLine>, { text: string; warn: boolean }][
   [[{ ok: false, code: 'too_long', message: tooLong }, '10mb', true], { text: tooLong, warn: true }],
 ];
 for (const [args, expected] of lineTable) eq(planLine(...args), expected, `line ${JSON.stringify(args[0])}`);
+
+// Short plans (a tile's line 2): before the first separator; no separator; loading; too long.
+const shortTable: [{ text: string; warn: boolean }, { text: string; warn: boolean }][] = [
+  [{ text: '720p30 · 2.4 Mbps', warn: false }, { text: '720p30', warn: false }],
+  [{ text: 'Fits already · video copied', warn: false }, { text: 'Fits already', warn: false }],
+  [{ text: 'a · b · c', warn: false }, { text: 'a', warn: false }],
+  [{ text: '1080p60', warn: false }, { text: '1080p60', warn: false }],
+  [{ text: '', warn: false }, { text: '', warn: false }],
+  [{ text: tooLong, warn: true }, { text: 'Too long', warn: true }],
+];
+for (const [line, expected] of shortTable) eq(shortPlan(line), expected, `short plan of ${JSON.stringify(line)}`);
+eq(shortPlan(planLine(null, '10mb', true)), { text: '', warn: false }, 'short plan while loading');
+
+// The detail line of the selected size.
+const sized = (bytes: number, fileCopy: boolean): ExportPlanRow => {
+  const r = plan({ height: 1080, fps: 30, bps: 5_000_000 });
+  if (r.ok) {
+    r.plan.estimated_bytes = bytes;
+    r.plan.file_copy = fileCopy;
+  }
+  return r;
+};
+eq(
+  detailLine(sized(19_400_000, false), '20mb', true),
+  { text: '1080p30 · 5.0 Mbps', warn: false, bytes: 19_400_000, exact: false },
+  'detail, encoded',
+);
+eq(detailLine(sized(9_000_000, true), '100mb', true).exact, true, 'detail, file copied');
+eq(
+  detailLine({ ok: false, code: 'too_long', message: tooLong }, '10mb', true),
+  { text: tooLong, warn: true, bytes: null, exact: false },
+  'detail, too long',
+);
+eq(detailLine(sized(1, false), 'full', true), { text: '', warn: false, bytes: null, exact: false }, 'detail, full');
+eq(detailLine(null, '20mb', true), { text: '', warn: false, bytes: null, exact: false }, 'detail, loading');
 
 // Stage texts.
 eq(stageText({ kind: 'copying' }), 'Copying', 'copying');

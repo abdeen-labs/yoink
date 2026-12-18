@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- The editor header in the top bar (ui-spec 6.1): back to Clips, the clip's name (click to
-     rename, library clips only), its metadata, a status slot, Show in folder and Export…. -->
+<!-- The editor header in the top bar (ui-spec 6.1): back to Clips; 16 px on, the game dot and the
+     clip's name (click to rename, library clips only) with its metadata under it, both lines
+     centred in the bar; at the right a status slot, Show in folder and Export…. -->
 <script lang="ts">
+  import '../../styles/tokens-editor.css';
   import { tick } from 'svelte';
   import { backend, BackendError } from '../../lib/api';
   import { formatBytes, formatClock, formatDayHeader, formatVideoMode } from '../../lib/format';
@@ -14,6 +16,7 @@
   import InlineStatus from '../../lib/ui/InlineStatus.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
   import { tooltip } from '../../lib/ui/tooltip-action.svelte';
+  import HeaderGameDot from './HeaderGameDot.svelte';
 
   const open = $derived(editor.open);
   const clip = $derived(open?.clip ?? null);
@@ -107,8 +110,9 @@
 </script>
 
 <div class="header">
-  <Button variant="ghost" icon="chevron-left" shortcut="Esc" onclick={() => nav.go('clips')}>Clips</Button>
+  <Button icon="chevron-left" shortcut="Esc" onclick={() => nav.go('clips')}>Clips</Button>
   <div class="title-block">
+    <span class="dot">{#if open}<HeaderGameDot game={open.clip.game} />{/if}</span>
     {#if renaming}
       <div class="rename">
         <TextField
@@ -144,6 +148,7 @@
       <Button
         id={EXPORT_BUTTON_ID}
         variant="primary"
+        icon="sparkle"
         shortcut="Ctrl+E"
         disabled={!open || editor.ffmpegMissing}
         pressed={editor.exportOpen}
@@ -160,22 +165,35 @@
   .header {
     display: flex;
     align-items: center;
-    gap: var(--s-12);
+    gap: var(--s-16);
     flex: 1;
     min-width: 0;
     height: 100%;
     padding-right: var(--s-16);
   }
 
-  /* Title (20) and metadata (16) fill the 44 px bar but for 4 px above and below (pinned to the
-     top, so the hairline's device-pixel rounding does not move them). */
+  /* The game dot beside the title (20) and the metadata (16) under the title: both lines
+     centred in the 52 px bar. */
   .title-block {
-    align-self: flex-start;
-    margin-top: var(--s-4);
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: var(--s-8);
     min-width: 0;
     flex: 1;
+  }
+
+  .dot {
+    display: flex;
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .rename,
+  .clip-title,
+  .meta {
+    grid-column: 2;
   }
 
   .clip-title {
@@ -189,7 +207,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    align-self: flex-start;
+    justify-self: start;
   }
 
   button.clip-title {
@@ -203,7 +221,7 @@
 
   .rename {
     display: flex;
-    max-width: var(--empty-w);
+    max-width: var(--ed-title-max);
   }
 
   .meta {

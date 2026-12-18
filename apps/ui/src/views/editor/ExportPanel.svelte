@@ -1,22 +1,24 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- The export panel (ui-spec 7, 7.1): a 380 px right column under the header with the preset
-     list, the audio and destination sections and the action area pinned to the bottom. Plans
-     are asked for 150 ms after the trim, the mix or a preset changes; nothing here follows the
-     playhead, and the progress is read only by the action area. -->
+<!-- The export panel (ui-spec 7, 7.1): a 380 px card at the right of the editor that slides in
+     once. The head; the sizes, audio and destination sections (they scroll when the window is too
+     short); the action area pinned to the bottom. Plans are asked for 150 ms after the trim, the
+     mix or a size changes; nothing here follows the playhead, and the progress is read only by
+     the action area. -->
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
   import { formatDb } from '../../lib/format';
   import { editor, GAIN_MIN_DB } from '../../lib/stores/editor.svelte';
   import { exportPanel } from '../../lib/stores/export.svelte';
   import Button from '../../lib/ui/Button.svelte';
+  import Badge from '../../lib/ui/Badge.svelte';
   import Checkbox from '../../lib/ui/Checkbox.svelte';
   import PathText from '../../lib/ui/PathText.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
   import ExportActions from './ExportActions.svelte';
-  import PresetList from './PresetList.svelte';
+  import SizeTiles from './SizeTiles.svelte';
 
-  let presets: PresetList | undefined = $state();
+  let presets: SizeTiles | undefined = $state();
 
   const busy = $derived(exportPanel.busy);
   const full = $derived(exportPanel.presetId === 'full');
@@ -61,6 +63,7 @@
   }
 </script>
 
+
 <aside class="panel" id="export-panel" aria-labelledby="export-title">
   <div class="head">
     <h2 class="title-s" id="export-title">Export</h2>
@@ -69,29 +72,33 @@
 
   <div class="scroll">
     <section class="part">
-      <h3 class="caption" id="export-preset-caption">Preset</h3>
-      <PresetList bind:this={presets} disabled={busy} labelledby="export-preset-caption" />
+      <h3 class="caption" id="export-size-caption">Size</h3>
+      <SizeTiles bind:this={presets} disabled={busy} labelledby="export-size-caption" />
     </section>
 
     <section class="part" aria-labelledby="export-audio-caption">
       <h3 class="caption" id="export-audio-caption">Audio</h3>
-      {#if full}
-        <Checkbox checked={exportPanel.keepTracks} disabled={busy} onchange={(v) => exportPanel.setKeepTracks(v)}>
-          Keep separate tracks
-        </Checkbox>
-      {:else}
-        <p class="note small">Mixed to one track so it plays everywhere.</p>
-      {/if}
-      <ul class="tracks">
-        {#each tracks as track, i (track.index)}
-          {@const state = trackState(i)}
-          <li class="track">
-            <span class="marker {track.role === 'other' ? 'neutral' : track.role}" aria-hidden="true"></span>
-            <span class="body track-name">{track.name}</span>
-            <span class="num gain" class:quiet={state === 'Muted' || state === 'Silent'}>{state}</span>
-          </li>
-        {/each}
-      </ul>
+      <div class="lines">
+        <div class="line">
+          {#if full}
+            <Checkbox checked={exportPanel.keepTracks} disabled={busy} onchange={(v) => exportPanel.setKeepTracks(v)}>
+              Keep separate tracks
+            </Checkbox>
+          {:else}
+            <p class="note small">Mixed to one track so it plays everywhere.</p>
+          {/if}
+        </div>
+        <ul class="tracks">
+          {#each tracks as track, i (track.index)}
+            {@const state = trackState(i)}
+            <li class="line track">
+              <Badge track={track.role === 'other' ? i + 1 : track.role} small />
+              <span class="body track-name">{track.name}</span>
+              <span class="num gain" class:quiet={state === 'Muted' || state === 'Silent'}>{state}</span>
+            </li>
+          {/each}
+        </ul>
+      </div>
     </section>
 
     <section class="part" aria-labelledby="export-dest-caption">
@@ -120,21 +127,32 @@
 </aside>
 
 <style>
+  /* A card: 380 wide, --bg-1, radius --r-3; slides in from 24 px to the right with a fade,
+     once. */
   .panel {
     display: flex;
     flex-direction: column;
-    width: var(--export-panel-w);
-    height: 100%;
+    width: var(--export-w);
+    flex: none;
     min-height: 0;
-    border-left: var(--hairline) solid var(--line-1);
+    border-radius: var(--r-3);
     background: var(--bg-1);
+    overflow: hidden;
+    animation: slide-in var(--t-panel) var(--ease);
+  }
+
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      transform: translateX(var(--export-slide));
+    }
   }
 
   .head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--s-16) var(--s-16) 0;
+    padding: var(--export-pad) var(--export-pad) 0;
     flex: none;
   }
 
@@ -143,24 +161,40 @@
     margin: 0;
   }
 
-  /* Sections are 16 apart, not the spec's 24: with 24 the spec's own sizes (head 28, seven 44 px
-     rows, the audio and destination sections, the 69 px action area) need 652 px where the
-     default window leaves 643, so the panel scrolled at 1280 x 800 and its rows were narrower
-     than the Export button. The head-to-preset gap was already 16, so all three gaps agree. */
+  /* 12 px under the head, sections 16 apart; scrolls when the window is too short. */
   .scroll {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: var(--s-16);
-    padding: var(--s-16);
+    gap: var(--export-section-gap);
+    padding: var(--export-head-gap) var(--export-pad) var(--export-pad);
   }
 
   .part {
     display: flex;
     flex-direction: column;
-    gap: var(--s-8);
+    gap: var(--export-caption-gap);
+  }
+
+  .lines,
+  .tracks {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tracks {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Every audio row is 24 high: the checkbox or the sentence, then one line per track. */
+  .line {
+    display: flex;
+    align-items: center;
+    height: var(--export-row-h);
   }
 
   .note {
@@ -168,39 +202,8 @@
     color: var(--fg-1);
   }
 
-  .tracks {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-4);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
   .track {
-    display: flex;
-    align-items: center;
     gap: var(--s-8);
-  }
-
-  .marker {
-    width: var(--track-marker-w);
-    height: var(--track-marker-h);
-    border-radius: var(--r-1);
-    background: var(--fg-2);
-    flex: none;
-  }
-
-  .marker.game {
-    background: var(--track-game);
-  }
-
-  .marker.comms {
-    background: var(--track-comms);
-  }
-
-  .marker.mic {
-    background: var(--track-mic);
   }
 
   .track-name {
@@ -213,7 +216,7 @@
 
   .gain {
     flex: none;
-    color: var(--fg-1);
+    color: var(--fg-0);
   }
 
   .gain.quiet {

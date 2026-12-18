@@ -1,14 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
-  One clip in the library grid (ui-spec 5.2): thumbnail with the duration badge, title, and the
-  time and size line. Hovering a clip with a cached filmstrip scrubs through it. Selection,
-  keyboard and menus belong to the grid (Clips.svelte); this cell only reports pointer events.
+  One clip in the library grid (ui-spec 5.2): thumbnail with the duration pill, title, and the
+  game dot with the time and size line. Hovering a clip with a cached filmstrip scrubs through
+  it. Selection, keyboard and menus belong to the grid (Clips.svelte); this cell only reports
+  pointer events.
 -->
 <script lang="ts">
+  import '../../styles/tokens-clips.css';
   import { onDestroy, tick } from 'svelte';
   import { backend, type ClipEntry, type FilmstripInfo } from '../../lib/api';
   import { bytesWords, durationWords, formatBytes, formatClock, formatDuration } from '../../lib/format';
+  import GameDot from '../../lib/ui/GameDot.svelte';
+  import Mark from '../../lib/ui/Mark.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
   import { tokenMs } from '../../lib/ui/tokens';
 
@@ -18,6 +22,8 @@
     thumb?: string | undefined;
     /** The cached filmstrip; hovering scrubs through it. */
     strip?: FilmstripInfo | undefined;
+    /** No thumbnail can be made (FFmpeg missing): the mark stands in for it. */
+    noThumb?: boolean;
     selected?: boolean;
     /** Holds the grid's roving tab stop. */
     tabStop?: boolean;
@@ -45,6 +51,7 @@
     clip,
     thumb,
     strip,
+    noThumb = false,
     selected = false,
     tabStop = false,
     renaming = false,
@@ -68,6 +75,8 @@
   const meta = $derived(
     clip.custom_name ? `${clip.game ?? 'Desktop'} · ${time} · ${size}` : `${time} · ${size}`,
   );
+  /** A clip without a thumbnail shows the mark (5.2); one still loading shows --bg-1 only. */
+  const placeholder = $derived(!thumb && (!clip.readable || noThumb));
   const accessibleName = $derived(
     clip.readable
       ? [clip.title, clip.custom_name ? (clip.game ?? 'Desktop') : null, time, durationWords(clip.duration_s), bytesWords(clip.bytes)]
@@ -136,7 +145,7 @@
       restTimer = setTimeout(() => {
         restTimer = null;
         onrest?.();
-      }, tokenMs('--t-filmstrip-delay'));
+      }, tokenMs('--clips-filmstrip-delay'));
     }
   }
 
@@ -190,7 +199,9 @@
     onpointerleave={onLeave}
     onpointermove={onMove}
   >
-    {#if thumb}
+    {#if placeholder}
+      <span class="placeholder"><Mark size="var(--clips-placeholder-mark)" color="var(--bg-3)" /></span>
+    {:else if thumb}
       <img src={thumb} alt="" loading="lazy" decoding="async" draggable="false" />
     {/if}
     {#if scrubbing && stripUrl}
@@ -198,7 +209,7 @@
       <div bind:this={lineEl} class="line"></div>
     {/if}
     {#if clip.readable}
-      <span class="badge num-s" aria-hidden="true">{formatDuration(clip.duration_s)}</span>
+      <span class="duration num-s" aria-hidden="true">{formatDuration(clip.duration_s)}</span>
     {/if}
   </div>
 
@@ -218,9 +229,9 @@
     <div class="name label">{clip.title}</div>
   {/if}
   {#if clip.readable}
-    <div class="meta small" aria-hidden="true">{meta}</div>
+    <div class="meta small" aria-hidden="true"><GameDot game={clip.game} /><span class="text">{meta}</span></div>
   {:else}
-    <div class="meta small unreadable" aria-hidden="true">Unreadable</div>
+    <div class="meta small unreadable" aria-hidden="true"><span class="text">Unreadable</span></div>
   {/if}
 </div>
 
@@ -229,25 +240,54 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    border-radius: var(--r-2);
+    /* Scrolled into view by the keyboard: room for the focus outline around the thumbnail. */
+    scroll-margin: calc(var(--clips-focus-offset) + var(--focus-width));
+  }
+
+  /* The focus outline goes around the thumbnail, outside the selection ring (5.2), not around
+     the whole cell. */
+  .cell:focus-visible,
+  .cell[data-state~='focus'] {
+    outline: none;
+  }
+
+  .cell:focus-visible .thumb,
+  .cell[data-state~='focus'] .thumb {
+    outline: var(--focus-width) solid var(--fg-0);
+    outline-offset: var(--clips-focus-offset);
   }
 
   .thumb {
     position: relative;
-    aspect-ratio: var(--thumb-aspect);
-    border-radius: var(--r-2);
+    aspect-ratio: var(--clips-thumb-aspect);
+    border-radius: var(--r-3);
     background: var(--bg-1);
     overflow: hidden;
+    transition:
+      transform var(--t-fast) var(--ease-spring),
+      box-shadow var(--t-fast) var(--ease);
   }
 
-  .thumb.selected {
-    outline: var(--clip-selected-width) solid var(--fg-0);
-    outline-offset: var(--clip-selected-offset);
-  }
-
-  .thumb:hover,
+  /* Hover: the thumbnail rises and floats. No scale, overlay, glyph or filter. */
+  .cell:hover .thumb,
   .thumb.hover {
-    filter: brightness(var(--thumb-hover-brightness));
+    transform: translateY(calc(var(--clips-lift) * -1));
+    box-shadow: var(--shadow-lift);
+  }
+
+  /* Selected: a ring of --bg-0 and then --accent, following the radius. */
+  .thumb.selected {
+    box-shadow:
+      0 0 0 var(--clips-ring) var(--bg-0),
+      0 0 0 calc(var(--clips-ring) * 2) var(--accent);
+  }
+
+  .cell:hover .thumb.selected,
+  .thumb.selected.hover {
+    box-shadow:
+      0 0 0 var(--clips-ring) var(--bg-0),
+      0 0 0 calc(var(--clips-ring) * 2) var(--accent),
+      var(--shadow-lift);
   }
 
   img {
@@ -257,40 +297,52 @@
     object-fit: cover;
   }
 
+  .placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   .strip {
     position: absolute;
     inset: 0;
     background-repeat: no-repeat;
   }
 
+  /* The scrub position along the bottom edge, clipped by the thumbnail's rounded corners. */
   .line {
     position: absolute;
     left: 0;
     bottom: 0;
     width: 0;
-    height: var(--scrub-line);
-    background: var(--fg-0);
+    height: var(--clips-scrub-line);
+    background: var(--accent);
   }
 
-  .badge {
+  .duration {
     position: absolute;
-    right: var(--s-8);
-    bottom: var(--s-8);
-    padding: var(--badge-pad-y) var(--badge-pad-x);
-    border-radius: var(--r-1);
-    background: var(--badge-bg);
+    right: var(--clips-duration-inset);
+    bottom: var(--clips-duration-inset);
+    display: inline-flex;
+    align-items: center;
+    height: var(--clips-pill-h);
+    padding: 0 var(--clips-duration-pad);
+    border-radius: var(--r-pill);
+    background: var(--dim);
     color: var(--fg-0);
   }
 
   .name {
-    margin-top: var(--s-8);
+    margin-top: var(--clips-title-gap);
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
   .rename {
-    margin-top: var(--s-8);
+    margin-top: var(--clips-title-gap);
   }
 
   .error {
@@ -298,7 +350,17 @@
   }
 
   .meta {
-    color: var(--fg-1);
+    display: flex;
+    align-items: center;
+    gap: var(--clips-dot-gap);
+    min-width: 0;
+    margin-top: var(--clips-meta-gap);
+    color: var(--fg-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .text {
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
