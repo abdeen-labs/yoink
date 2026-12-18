@@ -10,8 +10,9 @@ use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use yoink_audio::{AudioEngine, TrackStats};
-use yoink_media::{ReplayRing, TRACK_COUNT};
+use yoink_audio::sessions::SessionProcess;
+use yoink_audio::{AudioEngine, RoutingPolicy, TrackStats};
+use yoink_media::{ReplayRing, TRACK_COUNT, TrackId};
 use yoink_proto::settings::{GpuPriority, Settings};
 use yoink_proto::status::RecorderState;
 use yoink_win::{GpuDevice, QpcClock};
@@ -63,6 +64,16 @@ impl Pipeline {
     /// Builds and starts everything. `game_pid` is the current game (always None until game
     /// detection exists, task T2.3); it goes into the audio routing policy.
     pub fn start(settings: &Settings, game_pid: Option<u32>) -> Result<Pipeline, PipelineError> {
+        let policy = config::routing_policy(settings, game_pid, std::process::id());
+        Self::start_with_policy(settings, policy)
+    }
+
+    /// [`start`](Self::start) with an explicit audio routing policy. Only `selftest sync` uses
+    /// this directly: it records its own child process, so it cannot list its own pid.
+    pub fn start_with_policy(
+        settings: &Settings,
+        policy: RoutingPolicy,
+    ) -> Result<Pipeline, PipelineError> {
         let t_start = Instant::now();
         let clock = Arc::new(QpcClock::new());
         let monitor = config::resolve_monitor(&settings.capture.display);
@@ -121,7 +132,6 @@ impl Pipeline {
         };
 
         let sink = Arc::new(SinkCounters::default());
-        let policy = config::routing_policy(settings, game_pid, std::process::id());
         let audio = match AudioEngine::start(
             clock.clone(),
             policy,
@@ -218,6 +228,12 @@ impl Pipeline {
     /// call this.
     pub fn audio_stats_resetting_peaks(&self) -> Option<[TrackStats; TRACK_COUNT]> {
         self.audio.as_ref().map(|a| a.stats())
+    }
+
+    /// Which track each audio-playing process goes to, as of the audio supervisor's last scan
+    /// (empty without an audio engine).
+    pub fn audio_routes(&self) -> Vec<(SessionProcess, Option<TrackId>)> {
+        self.audio.as_ref().map(|a| a.routes()).unwrap_or_default()
     }
 
     /// The pipeline clock.

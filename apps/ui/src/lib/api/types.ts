@@ -24,7 +24,27 @@ export type DaemonErrorCode =
 /** Codes produced by the UI backend's pipe client. */
 export type ClientErrorCode = 'not_connected' | 'disconnected' | 'timeout';
 
-export type ErrorCode = DaemonErrorCode | ClientErrorCode;
+/**
+ * Codes of the library commands (src-tauri/src/library). FFmpeg failures carry
+ * `yoink_export::ExportError::code()`.
+ */
+export type LibraryErrorCode =
+  | 'outside_library'
+  | 'not_found'
+  | 'invalid_name'
+  | 'name_taken'
+  | 'missing'
+  | 'invalid_path'
+  | 'io'
+  | 'ffmpeg_not_found'
+  | 'ffmpeg_unusable'
+  | 'ffmpeg_failed'
+  | 'invalid_request'
+  | 'timed_out'
+  | 'stalled'
+  | 'cancelled';
+
+export type ErrorCode = DaemonErrorCode | ClientErrorCode | LibraryErrorCode;
 
 /** `IpcError` on the wire, and `IpcErrorDto` from `daemon_request`. */
 export interface IpcError {
@@ -323,6 +343,77 @@ export type LaunchView = 'clips' | 'settings' | 'editor';
 export interface LaunchArgs {
   view: LaunchView;
   clip: string | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Library commands (apps/ui/src-tauri/src/library)
+
+/** A filmstrip sprite: `tiles` frames side by side; tile `i` shows the frame at `i * interval_s`. */
+export interface FilmstripInfo {
+  path: string;
+  tiles: number;
+  tile_width: number;
+  tile_height: number;
+  interval_s: number;
+}
+
+export interface ClipEntry {
+  /** Absolute path. */
+  path: string;
+  /** With extension. */
+  file_name: string;
+  /** From the Yoink metadata; else a stable hash of path, size and modified time. */
+  clip_id: string;
+  /** The game, `Desktop`, the user's file name, or the file name of an unreadable file. */
+  title: string;
+  game: string | null;
+  /** The user renamed the file. */
+  custom_name: boolean;
+  /** Unix ms. */
+  created_ms: number;
+  duration_s: number;
+  bytes: number;
+  width: number;
+  height: number;
+  fps: number;
+  /** Track names in file order. */
+  audio_tracks: string[];
+  /** False: the file could not be read as a clip; numeric fields are 0. */
+  readable: boolean;
+  /** Absolute path of the cached thumbnail, if it already exists. */
+  thumb: string | null;
+  /** The cached filmstrip, if it already exists. */
+  strip: FilmstripInfo | null;
+}
+
+export type LibraryState = 'ok' | 'missing' | 'unreadable';
+
+export interface LibraryListing {
+  /** The clips directory, absolute. */
+  dir: string;
+  state: LibraryState;
+  /** True when `general.clips_dir` is not set. */
+  default_dir: boolean;
+  /** OS message when unreadable. */
+  error: string | null;
+  /** Newest first. */
+  clips: ClipEntry[];
+  total_bytes: number;
+}
+
+export interface DeleteResult {
+  deleted: string[];
+  failed: { path: string; message: string }[];
+}
+
+export interface FfmpegStatus {
+  found: boolean;
+  path: string | null;
+  version: string | null;
+  /** `setting`, `bundled` or `path`. */
+  source: string | null;
+  encoders: string[];
+  error: string | null;
 }
 
 /** Events a Backend delivers, by name. Daemon events use the daemon's event names. */

@@ -113,3 +113,79 @@ export function formatVideoMode(height: number, fps: number): string {
 export function formatSeconds(seconds: number): string {
   return `${Math.round(seconds)} s`;
 }
+
+// Dates and times are local and in 24-hour form. English names are fixed (the UI is English).
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/** Local midnight of the day of `ms`, as a day key. */
+export function dayStart(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+/**
+ * Day header of the library: `Today`, `Yesterday`, `Monday 14 December`, or with the year when it
+ * is not the current one (`Monday 14 December 2025`).
+ */
+export function formatDayHeader(dayMs: number, nowMs: number = Date.now()): string {
+  const today = dayStart(nowMs);
+  const day = dayStart(dayMs);
+  if (day === today) return 'Today';
+  const y = new Date(today);
+  y.setDate(y.getDate() - 1);
+  if (day === y.getTime()) return 'Yesterday';
+  const d = new Date(day);
+  const base = `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return d.getFullYear() === new Date(today).getFullYear() ? base : `${base} ${d.getFullYear()}`;
+}
+
+/** Local clock time `21:04`. */
+export function formatClock(ms: number): string {
+  const d = new Date(ms);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** Count with a noun: `1 clip`, `128 clips`, with thousands separated (`1,000 clips`). */
+export function formatCount(n: number, singular: string, plural = `${singular}s`): string {
+  return `${n.toLocaleString('en-US')} ${n === 1 ? singular : plural}`;
+}
+
+function unit(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+/** Duration as words for assistive tech: `30 seconds`, `12 minutes 5 seconds`, `1 hour 2 minutes 3 seconds`. */
+export function durationWords(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const parts: string[] = [];
+  if (h > 0) parts.push(unit(h, 'hour'));
+  if (m > 0) parts.push(unit(m, 'minute'));
+  if (s > 0 || parts.length === 0) parts.push(unit(s, 'second'));
+  return parts.join(' ');
+}
+
+/** Size as words for assistive tech, matching formatBytes: `76 megabytes`, `9.4 gigabytes`. */
+export function bytesWords(bytes: number): string {
+  const short = formatBytes(bytes);
+  const words: Record<string, string> = { B: 'bytes', kB: 'kilobytes', MB: 'megabytes', GB: 'gigabytes', TB: 'terabytes' };
+  const [value = '', u = ''] = short.split(' ');
+  return words[u] ? `${value} ${words[u]}` : short;
+}

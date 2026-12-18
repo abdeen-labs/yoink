@@ -9,6 +9,7 @@
 mod commands;
 mod daemon;
 mod launch;
+mod library;
 mod logger;
 mod window_state;
 
@@ -99,15 +100,29 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
         .manage(app_info)
         .manage(launch_args)
         .invoke_handler(tauri::generate_handler![
+            // Daemon connection, app info, launch arguments (commands.rs).
             commands::daemon_request,
             commands::daemon_subscribe,
             commands::daemon_connection,
             commands::daemon_start,
             commands::app_info,
             commands::launch_args,
+            // The clip library (library/commands.rs).
+            library::commands::library_list,
+            library::commands::library_thumbnail,
+            library::commands::library_filmstrip,
+            library::commands::clip_rename,
+            library::commands::clip_delete,
+            library::commands::clip_reveal,
+            library::commands::clip_copy_to_clipboard,
+            library::commands::library_open_folder,
+            library::commands::ffmpeg_status,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+
+            // The library: its state and the asset protocol scope.
+            library::setup(app, paths.clone());
 
             // Daemon connection.
             let session = yoink_win::util::current_session_id();

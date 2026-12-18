@@ -4401,6 +4401,8 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "windows 0.101.0",
+ "yoink-export",
+ "yoink-mp4",
  "yoink-proto",
  "yoink-win",
 ]

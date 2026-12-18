@@ -129,6 +129,21 @@
   /* 5.4, 8 Views */
   --empty-w: 360px;
   --toolbar-search-w: 240px;
+  /* 5.1 Library toolbar: the game filter grows with its longest game name up to this width. */
+  --game-filter-max-w: 240px;
+  /* 5.1 Library grid: minimum column width. */
+  --clip-min-w: 240px;
+  /* 5.2 Clip cell: thumbnail shape, duration badge padding (2 6), hover brightness, selection
+     outline, scrub position line. */
+  --thumb-aspect: 16 / 9;
+  --badge-pad-y: 2px;
+  --badge-pad-x: 6px;
+  --thumb-hover-brightness: 1.1;
+  --clip-selected-width: 2px;
+  --clip-selected-offset: 2px;
+  --scrub-line: 2px;
+  /* 5.4 Hover scrub: the pointer rests this long before a filmstrip is made. Read by scripts. */
+  --t-filmstrip-delay: 300ms;
   --settings-index-w: 200px;
   --settings-content-max: 720px;
 }

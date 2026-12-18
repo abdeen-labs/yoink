@@ -175,8 +175,9 @@ fn load_settings(paths: &Paths) -> Settings {
     r.settings
 }
 
-/// Process tuning (D-16). Every step is best effort.
-fn tune_process(settings: &Settings) {
+/// Process tuning (D-16). Every step is best effort. Also used by `bench`, so it measures the
+/// process as the daemon runs it.
+pub(crate) fn tune_process(settings: &Settings) {
     match perf::set_process_below_normal() {
         Ok(()) => log::info!("process priority: below normal"),
         Err(e) => log::warn!("set_process_below_normal failed: {e}"),

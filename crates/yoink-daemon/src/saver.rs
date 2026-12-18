@@ -7,7 +7,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -75,6 +75,9 @@ pub type SaveDone = Box<dyn Fn(&Result<ClipSaved, SaveError>) + Send + Sync>;
 /// The save entry point shared by everything that can trigger a save.
 pub struct Saver {
     busy: AtomicBool,
+    /// Pipeline-clock pts of the first video sample of the last saved clip (`i64::MIN` = none).
+    /// Internal, for `selftest sync`; not part of the IPC result.
+    last_start_pts: AtomicI64,
     source: Mutex<Option<SaveSource>>,
     clips_dir: PathBuf,
     done: SaveDone,
@@ -89,6 +92,7 @@ impl Saver {
     pub fn new(clips_dir: PathBuf, done: SaveDone) -> Arc<Self> {
         Arc::new(Self {
             busy: AtomicBool::new(false),
+            last_start_pts: AtomicI64::new(i64::MIN),
             source: Mutex::new(None),
             clips_dir,
             done,
@@ -98,6 +102,11 @@ impl Saver {
     /// Sets (or clears) what saves read from.
     pub fn set_source(&self, source: Option<SaveSource>) {
         *lock(&self.source) = source;
+    }
+
+    /// The pipeline-clock time of the last saved clip's first video sample (its time zero).
+    pub fn last_clip_start_pts(&self) -> Option<Hns> {
+        Some(self.last_start_pts.load(Ordering::Acquire)).filter(|&p| p != i64::MIN)
     }
 
     /// Starts a save, callable from any thread. The hotkey time is taken here, before the
@@ -165,6 +174,7 @@ impl Saver {
         })
         .map_err(|e| failed(format!("{}: {e}", path.display())))?;
         let write_ms = t_write.elapsed().as_millis();
+        self.last_start_pts.store(snap.start_pts, Ordering::Release);
         drop(snap);
         let saved = ClipSaved {
             path: path.display().to_string(),

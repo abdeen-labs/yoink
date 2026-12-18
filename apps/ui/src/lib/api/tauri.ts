@@ -3,7 +3,7 @@
 
 // Backend over Tauri commands and events (apps/ui/src-tauri/src/commands.rs).
 
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 import { BackendError, TopicSet, type Backend, type Unsubscribe } from './backend';
@@ -11,8 +11,13 @@ import type {
   AppInfo,
   BackendEvent,
   BackendEvents,
+  ClipEntry,
   ConnectionInfo,
+  DeleteResult,
+  FfmpegStatus,
+  FilmstripInfo,
   LaunchArgs,
+  LibraryListing,
   Method,
   ParamsOf,
   ResultOf,
@@ -88,5 +93,25 @@ export function createTauriBackend(): Backend {
     launchArgs(): Promise<LaunchArgs> {
       return invoke<LaunchArgs>('launch_args');
     },
+
+    libraryList: () => command<LibraryListing>('library_list'),
+    libraryThumbnail: (path) => command<string>('library_thumbnail', { path }),
+    libraryFilmstrip: (path) => command<FilmstripInfo>('library_filmstrip', { path }),
+    clipRename: (path, newName) => command<ClipEntry>('clip_rename', { path, newName }),
+    clipDelete: (paths) => command<DeleteResult>('clip_delete', { paths }),
+    clipReveal: (path) => command<void>('clip_reveal', { path }),
+    clipCopyToClipboard: (paths) => command<void>('clip_copy_to_clipboard', { paths }),
+    libraryOpenFolder: () => command<void>('library_open_folder'),
+    ffmpegStatus: () => command<FfmpegStatus>('ffmpeg_status'),
+    fileUrl: (path) => convertFileSrc(path),
   };
+}
+
+/** One UI backend command; rejects with a BackendError. */
+async function command<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(name, args);
+  } catch (e) {
+    throw BackendError.from(e);
+  }
 }

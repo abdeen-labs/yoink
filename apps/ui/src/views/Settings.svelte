@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { backend } from '../lib/api';
+  import { nav } from '../lib/stores/nav.svelte';
   import { recorder } from '../lib/stores/recorder.svelte';
   import NoticeBar from '../lib/ui/NoticeBar.svelte';
 
@@ -28,6 +29,15 @@
     current = id;
     content?.querySelector(`#settings-${id}`)?.scrollIntoView({ block: 'start' });
   }
+
+  // Another view asked for a section (the library's "Choose folder..." opens Storage).
+  $effect(() => {
+    const id = nav.section;
+    if (id && content && SECTIONS.some((s) => s.id === id)) {
+      show(id);
+      nav.section = null;
+    }
+  });
 
   async function start() {
     starting = true;

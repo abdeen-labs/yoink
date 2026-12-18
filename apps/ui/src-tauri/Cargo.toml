@@ -29,6 +29,8 @@ thiserror.workspace = true
 anyhow.workspace = true
 yoink-proto.workspace = true
 yoink-win.workspace = true
+yoink-mp4.workspace = true
+yoink-export.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "sync", "time", "rt"] }
 
 [dependencies.windows]
@@ -36,7 +38,15 @@ workspace = true
 features = [
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
     "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
 ]
 
 [lints]

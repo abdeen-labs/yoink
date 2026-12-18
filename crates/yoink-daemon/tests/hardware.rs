@@ -5,7 +5,7 @@
 //! devices. Run with
 //! `cargo test -p yoink-daemon --release -- --ignored --nocapture --test-threads=1`.
 //!
-//! Every child runs with `YOINK_PROFILE=t18` and `YOINK_DATA_DIR` pointing at a fresh folder
+//! Every child runs with `YOINK_PROFILE=t19` and `YOINK_DATA_DIR` pointing at a fresh folder
 //! under `%TEMP%`, which is deleted at the end of each test (clips included). Clips are only
 //! inspected for container structure; no picture or sound is decoded or kept.
 
@@ -19,6 +19,8 @@ use yoink_mp4::{TrackKind, read_clip_info};
 use yoink_proto::clip::ClipMetadata;
 
 const EXE: &str = env!("CARGO_BIN_EXE_yoinkd");
+/// The profile every child runs under.
+const PROFILE: &str = "t19";
 
 /// A test data folder, deleted on drop.
 struct DataDir(PathBuf);
@@ -62,7 +64,7 @@ impl Daemon {
     fn start(dir: &DataDir, args: &[&str], env: &[(&str, &str)]) -> Daemon {
         let mut cmd = Command::new(EXE);
         cmd.args(args)
-            .env("YOINK_PROFILE", "t18")
+            .env("YOINK_PROFILE", PROFILE)
             .env("YOINK_DATA_DIR", &dir.0)
             .env_remove("YOINK_TEST_FAIL_VIDEO_AFTER_S")
             .env_remove("YOINK_TEST_SAVE_AFTER_S")
@@ -276,7 +278,7 @@ fn hw_selftest_clip_passes() {
     let dir = DataDir::new("selftest");
     let child = Command::new(EXE)
         .args(["selftest", "clip"])
-        .env("YOINK_PROFILE", "t18")
+        .env("YOINK_PROFILE", PROFILE)
         .env("YOINK_DATA_DIR", &dir.0)
         .env_remove("YOINK_TEST_FAIL_VIDEO_AFTER_S")
         .stdout(Stdio::piped())
@@ -352,7 +354,7 @@ fn hw_second_instance_exits_at_once() {
     let t = Instant::now();
     let b = Command::new(EXE)
         .args(["--console"])
-        .env("YOINK_PROFILE", "t18")
+        .env("YOINK_PROFILE", PROFILE)
         .env("YOINK_DATA_DIR", &dir.0)
         .output()
         .expect("second instance");
@@ -489,6 +491,104 @@ fn hw_hotkey_saves_one_clip() {
     assert!(files_with_suffix(&dir.0, ".part").is_empty());
     let (status, _) = d.wait_exit(Duration::from_secs(30));
     assert_eq!(status.code(), Some(0), "stderr:\n{}", d.stderr());
+}
+
+/// Runs `yoinkd <args>` to completion in a fresh data folder; returns exit code, stdout and
+/// the child's pid.
+fn run_to_end(tag: &str, args: &[&str]) -> (Option<i32>, String, u32) {
+    let dir = DataDir::new(tag);
+    let child = Command::new(EXE)
+        .args(args)
+        .env("YOINK_PROFILE", PROFILE)
+        .env("YOINK_DATA_DIR", &dir.0)
+        .env_remove("YOINK_TEST_FAIL_VIDEO_AFTER_S")
+        .env_remove("YOINK_TEST_SAVE_AFTER_S")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn yoinkd");
+    let pid = child.id();
+    let out = child.wait_with_output().expect("yoinkd output");
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    println!("{stdout}");
+    if out.status.code() != Some(0) {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let tail: Vec<&str> = stderr.lines().rev().take(30).collect();
+        println!("stderr (last lines, newest first):\n{}", tail.join("\n"));
+    }
+    (out.status.code(), stdout, pid)
+}
+
+/// The JSON after `prefix` on the line that has it.
+fn json_line(stdout: &str, prefix: &str) -> serde_json::Value {
+    let line = stdout
+        .lines()
+        .find_map(|l| l.strip_prefix(prefix).filter(|r| r.starts_with('{')))
+        .unwrap_or_else(|| panic!("no line starting with {prefix:?}{{"));
+    serde_json::from_str(line).expect("JSON line parses")
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_selftest_sync() {
+    let (code, stdout, pid) = run_to_end("sync", &["selftest", "sync"]);
+    let folder = std::env::temp_dir().join(format!("yoink-selftest-{pid}"));
+    assert!(!folder.exists(), "{} left behind", folder.display());
+    if code == Some(3) {
+        println!("SKIPPED: FFmpeg not found");
+        assert!(stdout.contains("selftest sync: SKIPPED"));
+        return;
+    }
+    let v = json_line(&stdout, "selftest sync: ");
+    for k in ["av_error_ms", "video_error_ms", "audio_error_ms"] {
+        println!("{k}: median {} spread {}", v[k]["median"], v[k]["spread"]);
+    }
+    assert_eq!(code, Some(0), "selftest sync failed: {}", v["reason"]);
+    assert_eq!(v["pass"], true);
+    assert!(stdout.contains("selftest sync: PASS"));
+}
+
+/// Runs `bench` with `extra` arguments and checks the common expectations; returns the JSON.
+fn bench(tag: &str, extra: &[&str]) -> serde_json::Value {
+    let mut args = vec!["bench", "--seconds", "6"];
+    args.extend_from_slice(extra);
+    let (code, stdout, _) = run_to_end(tag, &args);
+    assert_eq!(code, Some(0), "bench failed");
+    let v = json_line(&stdout, "bench: ");
+    let nominal = v["config"]["fps"].as_f64().expect("fps");
+    let fps = v["metrics"]["fps_encoded"]["avg"]
+        .as_f64()
+        .expect("fps_encoded");
+    let dropped = v["totals"]["frames_dropped"]
+        .as_u64()
+        .expect("frames_dropped");
+    println!("encoded {fps:.2} fps of {nominal}; dropped {dropped}");
+    assert!(fps >= 0.95 * nominal, "encoded {fps} fps of {nominal}");
+    assert_eq!(dropped, 0, "dropped frames");
+    v
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_bench() {
+    let v = bench("bench", &[]);
+    assert_eq!(v["config"]["animated"], false);
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_bench_animated() {
+    let v = bench("bench-anim", &["--animate"]);
+    assert_eq!(v["config"]["animated"], true);
+    let rep = v["metrics"]["repeated_per_s"]["max"]
+        .as_f64()
+        .expect("repeated_per_s");
+    println!("repeated frames per second, maximum: {rep:.2}");
+    assert!(
+        rep < 5.0,
+        "{rep} repeated frames per second with an animated window"
+    );
 }
 
 #[test]

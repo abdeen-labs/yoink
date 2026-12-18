@@ -9,7 +9,10 @@
   import { onMount } from 'svelte';
   import type { ConnectionInfo, RecorderStatus } from '../lib/api/types';
   import { statusFixture, type MockScenario } from '../lib/api/mock';
-  import { dbValueText, formatDb } from '../lib/format';
+  import { backend } from '../lib/api';
+  import type { ClipEntry, FilmstripInfo } from '../lib/api/types';
+  import ClipCell from './clips/ClipCell.svelte';
+  import { dbValueText, formatDayHeader, formatDb } from '../lib/format';
   import { iconNames } from '../lib/icons';
   import Button from '../lib/ui/Button.svelte';
   import Checkbox from '../lib/ui/Checkbox.svelte';
@@ -56,6 +59,53 @@
     ['--scrim', 'Trimmed-out region overlay'],
     ['--badge-bg', 'Duration badge (5.2)'],
   ] as const;
+
+  // Library cells (5.2): one clip in each state. Images come from the mock (canvas rectangles).
+  const galleryNow = Date.now();
+  const demoClip: ClipEntry = {
+    path: 'C:\\Users\\me\\Videos\\Yoink\\Counter-Strike 2\\Counter-Strike 2 2026-12-17 21-04-33.mp4',
+    file_name: 'Counter-Strike 2 2026-12-17 21-04-33.mp4',
+    clip_id: 'gallery-clip',
+    title: 'Counter-Strike 2',
+    game: 'Counter-Strike 2',
+    custom_name: false,
+    created_ms: galleryNow,
+    duration_s: 30.6,
+    bytes: 76_543_210,
+    width: 1920,
+    height: 1080,
+    fps: 60,
+    audio_tracks: ['Game', 'Comms', 'Mic'],
+    readable: true,
+    thumb: null,
+    strip: null,
+  };
+  const demoCustom: ClipEntry = { ...demoClip, title: 'Ace on Mirage', file_name: 'Ace on Mirage.mp4', custom_name: true };
+  const demoUnreadable: ClipEntry = {
+    ...demoClip,
+    title: 'broken recording.mp4',
+    file_name: 'broken recording.mp4',
+    game: null,
+    custom_name: true,
+    duration_s: 0,
+    readable: false,
+  };
+  const demoThumb = 'mock-thumb:gallery-clip';
+  const backendUrl = (path: string) => backend.fileUrl(path);
+  const demoStrip: FilmstripInfo = {
+    path: 'mock-strip:gallery-clip:30',
+    tiles: 30,
+    tile_width: 128,
+    tile_height: 72,
+    interval_s: 1.02,
+  };
+  const DAY_MS = 86_400_000;
+  const dayHeaders = [
+    formatDayHeader(galleryNow, galleryNow),
+    formatDayHeader(galleryNow - DAY_MS, galleryNow),
+    formatDayHeader(galleryNow - 3 * DAY_MS, galleryNow),
+    formatDayHeader(new Date(new Date(galleryNow).getFullYear() - 1, 11, 14).getTime(), galleryNow),
+  ];
 
   const TYPE_ROLES = [
     ['caption', '11 / 16 · 600 · uppercase', 'Section label'],
@@ -588,6 +638,29 @@
     </div>
   </section>
 
+  <!-- Library cells -->
+  <section>
+    <h2 class="caption">Clip cell (5.2) and day headers (5.1)</h2>
+    <p class="small muted">Hover the first cell to scrub through its filmstrip.</p>
+    <div class="clip-cells">
+      <div class="clip-case"><span class="small muted">rest (filmstrip cached)</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} strip={demoStrip} /></div>
+      <div class="clip-case"><span class="small muted">hover</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} demo="hover" /></div>
+      <div class="clip-case"><span class="small muted">selected</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected /></div>
+      <div class="clip-case"><span class="small muted">focused</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} demo="focus" /></div>
+      <div class="clip-case"><span class="small muted">selected, custom name</span><ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} selected /></div>
+      <div class="clip-case"><span class="small muted">renaming</span><ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} renaming demo="" /></div>
+      <div class="clip-case">
+        <span class="small muted">renaming, name taken</span>
+        <ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} renaming renameError="A clip with this name already exists." demo="" />
+      </div>
+      <div class="clip-case"><span class="small muted">unreadable</span><ClipCell clip={demoUnreadable} /></div>
+      <div class="clip-case"><span class="small muted">no thumbnail (loading, or no FFmpeg)</span><ClipCell clip={demoClip} /></div>
+    </div>
+    <div class="day-headers">
+      {#each dayHeaders as h (h)}<span class="caption">{h}</span>{/each}
+    </div>
+  </section>
+
   <!-- Top bar -->
   <section>
     <h2 class="caption">Top bar (4), live</h2>
@@ -596,6 +669,24 @@
 </div>
 
 <style>
+  .clip-cells {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--clip-min-w), 1fr));
+    gap: var(--s-24) var(--s-16);
+  }
+
+  .clip-case {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-8);
+  }
+
+  .day-headers {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-12);
+  }
+
   .gallery {
     height: 100%;
     overflow: auto;

@@ -18,23 +18,40 @@
 //! - [`stats`]: the 1 Hz stats publisher, shared status and console readout;
 //! - [`daemon`]: start-up, main window, message loop, hotkey, shutdown;
 //! - [`selftest`]: `selftest clip`;
+//! - [`selftest_sync`]: `selftest sync`, with [`sync_helper`] (the flash/click helper process),
+//!   [`sync_proto`] (what the two share), [`sync_decode`] (FFmpeg into memory),
+//!   [`sync_analysis`] (onsets, errors, verdict) and [`ffmpeg_find`];
+//! - [`bench`]: `bench`, with the animated window of [`helper_window`];
+//! - [`helper_proc`]: the parent side of a helper process;
 //! - [`error`], [`wintime`]: small helpers.
+//!
+//! The self-tests, the bench and their helpers are separate entry points: nothing of them runs
+//! during normal daemon operation.
 
 #![windows_subsystem = "windows"]
 
 mod args;
 mod audio_sink;
+mod bench;
 mod config;
 mod console;
 mod daemon;
 mod error;
+mod ffmpeg_find;
 mod frameclock;
+mod helper_proc;
+mod helper_window;
 mod logger;
 mod pipeline;
 mod saver;
 mod selftest;
+mod selftest_sync;
 mod stats;
 mod supervisor;
+mod sync_analysis;
+mod sync_decode;
+mod sync_helper;
+mod sync_proto;
 mod video;
 mod wintime;
 
@@ -72,11 +89,18 @@ fn main() -> ExitCode {
             console::setup();
             selftest::run(keep)
         }
-        Ok(Command::SelftestSync) | Ok(Command::Bench { .. }) => {
+        Ok(Command::SelftestSync { keep, events }) => {
             console::setup();
-            eprintln!("yoinkd: not implemented yet");
-            2
+            selftest_sync::run(keep, events)
         }
+        Ok(Command::Bench(b)) => {
+            console::setup();
+            bench::run(&b)
+        }
+        // Helpers: started by the two commands above with piped standard handles; they never
+        // attach to a console.
+        Ok(Command::SyncHelper { events }) => sync_helper::run(events),
+        Ok(Command::AnimateHelper) => helper_window::run_animate(),
     };
     ExitCode::from(code as u8)
 }

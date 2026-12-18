@@ -13,7 +13,12 @@ class Nav {
   /** The clip open in the editor (view `editor`). */
   clip: string | null = $state(null);
 
-  go(view: Exclude<View, 'editor'>): void {
+  /** A settings section to show when the settings page opens (storage, general, ...). */
+  section: string | null = $state(null);
+
+  /** Switches view; section scrolls the settings page to that section. */
+  go(view: Exclude<View, 'editor'>, section: string | null = null): void {
+    this.section = view === 'settings' ? section : null;
     this.view = view;
   }
 

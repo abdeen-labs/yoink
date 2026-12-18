@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Abdeen Industries
+
+//! Thumbnails and filmstrips made with FFmpeg, cached under `cache\thumbs` and `cache\strips`.
+//!
+//! FFmpeg is detected once. At most two FFmpeg children run at a time for thumbnails and
+//! filmstrips together, and a request for an image that is already being made waits for that job
+//! instead of starting another.
+
+use std::collections::HashMap;
+use std::hash::Hash;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use serde::Serialize;
+use tokio::sync::{OnceCell, Semaphore};
+use yoink_export::{ExportError, FfmpegCaps, FfmpegSource};
+
+use super::guard::has_mp4_extension;
+use super::names::cache_stem;
+use super::scan::{FoundFile, mtime_ms, read_strip};
+use super::{FilmstripInfo, Library, code, err};
+use crate::daemon::IpcErrorDto;
+
+/// FFmpeg children at a time (thumbnails and filmstrips together).
+const MAX_FFMPEG: usize = 2;
+/// Thumbnail: the frame at 1 s, 480 px wide (architecture 14).
+const THUMB_AT_S: f64 = 1.0;
+const THUMB_WIDTH: u32 = 480;
+/// Filmstrip: at most 30 tiles, 72 px high.
+const STRIP_MAX_TILES: u32 = 30;
+const STRIP_TILE_HEIGHT: u32 = 72;
+
+/// Result of `ffmpeg_status()`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FfmpegStatus {
+    /// A usable FFmpeg was found.
+    pub found: bool,
+    /// Its full path.
+    pub path: Option<String>,
+    /// Version string from `-version`.
+    pub version: Option<String>,
+    /// `setting`, `bundled` or `path`.
+    pub source: Option<String>,
+    /// The H.264 encoders the export can use, in preference order.
+    pub encoders: Vec<String>,
+    /// Why none was found, or why the one found cannot be used.
+    pub error: Option<String>,
+}
+
+type Shared<T> = Arc<OnceCell<Result<T, IpcErrorDto>>>;
+
+/// Jobs in flight by output path; each runs once and every waiter gets its result.
+struct InFlight<K, T> {
+    jobs: Mutex<HashMap<K, Shared<T>>>,
+}
+
+impl<K, T> Default for InFlight<K, T> {
+    fn default() -> Self {
+        InFlight {
+            jobs: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+impl<K: Eq + Hash + Clone, T: Clone> InFlight<K, T> {
+    /// Runs `make` for `key` unless a job for `key` is already running, in which case its result
+    /// is awaited instead.
+    async fn run<F, Fut>(&self, key: K, make: F) -> Result<T, IpcErrorDto>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<T, IpcErrorDto>>,
+    {
+        let cell: Shared<T> = {
+            let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+            jobs.entry(key.clone()).or_default().clone()
+        };
+        let result = cell.get_or_init(make).await.clone();
+        let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        if jobs.get(&key).is_some_and(|c| Arc::ptr_eq(c, &cell)) {
+            jobs.remove(&key);
+        }
+        result
+    }
+}
+
+/// FFmpeg state of the library.
+#[derive(Default)]
+pub struct Media {
+    permits: FfmpegPermits,
+    ffmpeg: OnceCell<Result<FfmpegCaps, IpcErrorDto>>,
+    thumbs: InFlight<PathBuf, PathBuf>,
+    strips: InFlight<PathBuf, FilmstripInfo>,
+    /// FFmpeg tool runs since start (tests check that cached images are reused).
+    runs: AtomicU64,
+}
+
+struct FfmpegPermits(Semaphore);
+
+impl Default for FfmpegPermits {
+    fn default() -> Self {
+        FfmpegPermits(Semaphore::new(MAX_FFMPEG))
+    }
+}
+
+fn export_error(e: &ExportError) -> IpcErrorDto {
+    err(e.code(), e.to_string())
+}
+
+fn join_error(e: tokio::task::JoinError) -> IpcErrorDto {
+    err(code::INTERNAL, format!("a worker thread failed: {e}"))
+}
+
+/// What a cache request needs to know about its clip.
+struct Source {
+    path: PathBuf,
+    stem: String,
+    info: Option<yoink_mp4::ClipInfo>,
+}
+
+impl Media {
+    /// FFmpeg tool runs since start.
+    #[cfg(test)]
+    pub fn runs(&self) -> u64 {
+        self.runs.load(Ordering::Relaxed)
+    }
+}
+
+impl Library {
+    /// The detected FFmpeg (detected on first use, then cached for the life of the window).
+    async fn ffmpeg(&self) -> Result<FfmpegCaps, IpcErrorDto> {
+        self.media
+            .ffmpeg
+            .get_or_init(|| async {
+                let hint = self
+                    .settings()
+                    .export
+                    .ffmpeg_path
+                    .filter(|p| !p.trim().is_empty())
+                    .map(PathBuf::from);
+                let r = tokio::task::spawn_blocking(move || {
+                    yoink_export::detect_ffmpeg(hint.as_deref()).map_err(|e| export_error(&e))
+                })
+                .await
+                .map_err(join_error)
+                .and_then(|r| r);
+                match &r {
+                    Ok(c) => log::info!("ffmpeg {} at {}", c.version, c.path.display()),
+                    Err(e) => log::warn!("ffmpeg: {}", e.message),
+                }
+                r
+            })
+            .await
+            .clone()
+    }
+
+    /// `ffmpeg_status()`.
+    pub async fn ffmpeg_status(&self) -> FfmpegStatus {
+        match self.ffmpeg().await {
+            Ok(c) => {
+                let mut encoders = Vec::new();
+                for (has, name) in [
+                    (c.has_libx264, "libx264"),
+                    (c.has_nvenc, "h264_nvenc"),
+                    (c.has_amf, "h264_amf"),
+                    (c.has_qsv, "h264_qsv"),
+                    (c.has_mf, "h264_mf"),
+                ] {
+                    if has {
+                        encoders.push(name.to_owned());
+                    }
+                }
+                FfmpegStatus {
+                    found: true,
+                    path: Some(c.path.to_string_lossy().into_owned()),
+                    version: Some(c.version.clone()),
+                    source: Some(
+                        match c.source {
+                            FfmpegSource::Setting => "setting",
+                            FfmpegSource::Bundled => "bundled",
+                            FfmpegSource::Path => "path",
+                        }
+                        .to_owned(),
+                    ),
+                    encoders,
+                    error: None,
+                }
+            }
+            Err(e) => FfmpegStatus {
+                found: false,
+                path: None,
+                version: None,
+                source: None,
+                encoders: Vec::new(),
+                error: Some(e.message),
+            },
+        }
+    }
+
+    /// Identifies a clip for its cache names: the clip id (from the scan cache when the file is
+    /// unchanged, else read from the file), size and time. Blocking.
+    fn source(&self, path: &Path, need_info: bool) -> Result<Source, IpcErrorDto> {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if !path.is_absolute() || !has_mp4_extension(&name) {
+            return Err(err(
+                code::INVALID_PATH,
+                format!("{} is not a clip file.", path.display()),
+            ));
+        }
+        let meta = match std::fs::metadata(path) {
+            Ok(m) if m.is_file() => m,
+            Ok(_) => {
+                return Err(err(
+                    code::INVALID_PATH,
+                    format!("{} is not a file.", path.display()),
+                ));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(err(
+                    code::NOT_FOUND,
+                    format!("{} does not exist.", path.display()),
+                ));
+            }
+            Err(e) => return Err(err(code::IO, e.to_string())),
+        };
+        let file = FoundFile {
+            path: path.to_path_buf(),
+            size: meta.len(),
+            mtime_ms: mtime_ms(&meta),
+        };
+        let entry = match self.scan.get(&file) {
+            Some(e) => e,
+            None => super::scan::probe(&file),
+        };
+        if !entry.readable {
+            return Err(err(
+                code::INVALID_PATH,
+                format!("{} cannot be read as a clip.", path.display()),
+            ));
+        }
+        let info = if need_info {
+            Some(
+                yoink_mp4::read_clip_info(path)
+                    .map_err(|e| err(code::INVALID_PATH, e.to_string()))?,
+            )
+        } else {
+            None
+        };
+        Ok(Source {
+            path: file.path,
+            stem: cache_stem(&entry.clip_id, file.size, file.mtime_ms),
+            info,
+        })
+    }
+
+    /// `library_thumbnail(path)`: the cached JPEG, made if missing.
+    pub async fn thumbnail(self: &Arc<Self>, path: PathBuf) -> Result<PathBuf, IpcErrorDto> {
+        let this = Arc::clone(self);
+        let src = tokio::task::spawn_blocking(move || this.source(&path, false))
+            .await
+            .map_err(join_error)??;
+        let out = self.paths.thumbs_dir().join(format!("{}.jpg", src.stem));
+        if out.is_file() {
+            return Ok(out);
+        }
+        let caps = self.ffmpeg().await?;
+        let this = Arc::clone(self);
+        self.media
+            .thumbs
+            .run(out.clone(), || async move {
+                let _permit = this
+                    .media
+                    .permits
+                    .0
+                    .acquire()
+                    .await
+                    .map_err(|e| err(code::INTERNAL, e.to_string()))?;
+                let this2 = Arc::clone(&this);
+                tokio::task::spawn_blocking(move || {
+                    if out.is_file() {
+                        return Ok(out);
+                    }
+                    let dir = this2.paths.thumbs_dir();
+                    std::fs::create_dir_all(&dir).map_err(|e| err(code::IO, e.to_string()))?;
+                    this2.media.runs.fetch_add(1, Ordering::Relaxed);
+                    yoink_export::thumbnail(&caps, &src.path, THUMB_AT_S, THUMB_WIDTH, &out)
+                        .map_err(|e| {
+                            log::warn!("thumbnail of {}: {e}", src.path.display());
+                            export_error(&e)
+                        })?;
+                    Ok(out)
+                })
+                .await
+                .map_err(join_error)?
+            })
+            .await
+    }
+
+    /// `library_filmstrip(path)`: the cached sprite and its geometry, made if missing.
+    pub async fn filmstrip(self: &Arc<Self>, path: PathBuf) -> Result<FilmstripInfo, IpcErrorDto> {
+        let this = Arc::clone(self);
+        let probe_path = path.clone();
+        let src = tokio::task::spawn_blocking(move || this.source(&probe_path, false))
+            .await
+            .map_err(join_error)??;
+        let strips_dir = self.paths.strips_dir();
+        if let Some(info) = read_strip(&strips_dir, &src.stem) {
+            return Ok(info);
+        }
+        let caps = self.ffmpeg().await?;
+        let this = Arc::clone(self);
+        let key = strips_dir.join(format!("{}.jpg", src.stem));
+        let stem = src.stem.clone();
+        let result = self
+            .media
+            .strips
+            .run(key, || async move {
+                let _permit = this
+                    .media
+                    .permits
+                    .0
+                    .acquire()
+                    .await
+                    .map_err(|e| err(code::INTERNAL, e.to_string()))?;
+                let this2 = Arc::clone(&this);
+                tokio::task::spawn_blocking(move || {
+                    let dir = this2.paths.strips_dir();
+                    if let Some(info) = read_strip(&dir, &stem) {
+                        return Ok(info);
+                    }
+                    let src = this2.source(&path, true)?;
+                    let Some(info) = src.info.as_ref() else {
+                        return Err(err(code::INTERNAL, "clip information missing"));
+                    };
+                    std::fs::create_dir_all(&dir).map_err(|e| err(code::IO, e.to_string()))?;
+                    let jpg = dir.join(format!("{}.jpg", src.stem));
+                    this2.media.runs.fetch_add(1, Ordering::Relaxed);
+                    let f = yoink_export::filmstrip(
+                        &caps,
+                        info,
+                        &src.path,
+                        STRIP_MAX_TILES,
+                        STRIP_TILE_HEIGHT,
+                        &jpg,
+                    )
+                    .map_err(|e| {
+                        log::warn!("filmstrip of {}: {e}", src.path.display());
+                        export_error(&e)
+                    })?;
+                    let strip = FilmstripInfo {
+                        path: jpg.to_string_lossy().into_owned(),
+                        tiles: f.tiles,
+                        tile_width: f.tile_width,
+                        tile_height: f.tile_height,
+                        interval_s: f.interval_s,
+                    };
+                    write_json_atomic(&dir.join(format!("{}.json", src.stem)), &strip)
+                        .map_err(|e| err(code::IO, e.to_string()))?;
+                    Ok(strip)
+                })
+                .await
+                .map_err(join_error)?
+            })
+            .await?;
+        self.scan.set_strip(&src.path, &result);
+        Ok(result)
+    }
+}
+
+/// Writes `value` as JSON to a temporary name beside `path` and renames it into place (the
+/// sprite itself is already written that way by `yoink_export::filmstrip`).
+fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    let tmp = path.with_extension("json.tmp");
+    let bytes = serde_json::to_vec(value).map_err(std::io::Error::other)?;
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}

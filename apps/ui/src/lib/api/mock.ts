@@ -2,11 +2,14 @@
 // Copyright 2026 Abdeen Industries
 
 // A Backend with fixtures, used when the page runs in a plain browser (`npm run dev`).
-// `?mock=buffering|game|paused|waiting|starting|error|nodaemon` selects the situation.
+// `?mock=buffering|game|paused|waiting|starting|error|nodaemon` selects the recorder situation (with
+// an empty library); `?mock=library|library-1000|library-empty|library-missing|library-unreadable|
+// library-noffmpeg` selects a library situation (with a buffering recorder). See mock-library.ts.
 // The stats (1 Hz) and meters (10 Hz) streams run only while something subscribes to them,
 // like the real daemon.
 
 import { BackendError, TopicSet, type Backend, type Unsubscribe } from './backend';
+import { createMockLibrary, libraryScenarios, mockClipPath, mockFileUrl, type LibraryScenario } from './mock-library';
 import type {
   AppInfo,
   BackendEvent,
@@ -191,6 +194,11 @@ function pickScenario(search: string): MockScenario {
   return (mockScenarios as readonly string[]).includes(v ?? '') ? (v as MockScenario) : 'buffering';
 }
 
+function pickLibraryScenario(search: string): LibraryScenario | null {
+  const v = new URLSearchParams(search).get('mock');
+  return (libraryScenarios as readonly string[]).includes(v ?? '') ? (v as LibraryScenario) : null;
+}
+
 function pickLaunch(search: string): LaunchArgs {
   const q = new URLSearchParams(search);
   const view = q.get('view');
@@ -228,6 +236,7 @@ class LevelWalk {
 
 export function createMockBackend(search: string): Backend {
   const scenario = pickScenario(search);
+  const library = createMockLibrary(pickLibraryScenario(search));
   let status = statusFixture(scenario);
   let connection: ConnectionInfo = status
     ? { connected: true, daemon_version: '0.1.0', profile: 'mock' }
@@ -343,7 +352,7 @@ export function createMockBackend(search: string): Backend {
         const now = new Date();
         const stamp = now.toISOString().slice(0, 19);
         const saved: ClipSaved = {
-          path: `${CLIPS_DIR}\\${game ?? 'Desktop'} ${stamp.replace('T', ' ').replaceAll(':', '-')}.mp4`,
+          path: mockClipPath(game, now),
           clip_id: crypto.randomUUID(),
           duration_s: current.buffer.seconds + 0.6,
           bytes: 76543210,
@@ -351,6 +360,7 @@ export function createMockBackend(search: string): Backend {
           created_utc: `${stamp}Z`,
           save_ms: 180,
         };
+        library.saved(saved);
         if (subscribed.includes('clips')) emit('clip.saved', saved);
         return saved;
       }
@@ -466,5 +476,16 @@ export function createMockBackend(search: string): Backend {
     async launchArgs(): Promise<LaunchArgs> {
       return pickLaunch(search);
     },
+
+    libraryList: () => library.list(),
+    libraryThumbnail: (path) => library.thumbnail(path),
+    libraryFilmstrip: (path) => library.filmstrip(path),
+    clipRename: (path, newName) => library.rename(path, newName),
+    clipDelete: (paths) => library.remove(paths),
+    clipReveal: (path) => library.reveal(path),
+    clipCopyToClipboard: (paths) => library.copy(paths),
+    libraryOpenFolder: () => library.openFolder(),
+    ffmpegStatus: () => library.ffmpegStatus(),
+    fileUrl: (path) => mockFileUrl(path),
   };
 }

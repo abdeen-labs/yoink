@@ -65,7 +65,9 @@ pub struct IpcErrorDto {
 }
 
 impl IpcErrorDto {
-    fn new(code: &str, message: impl Into<String>) -> IpcErrorDto {
+    /// An error with a code and message. Also used by the UI backend's own commands (the
+    /// library), so every error reaches the page in this one shape.
+    pub(crate) fn new(code: &str, message: impl Into<String>) -> IpcErrorDto {
         IpcErrorDto {
             code: code.to_owned(),
             message: message.into(),

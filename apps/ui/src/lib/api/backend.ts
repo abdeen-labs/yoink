@@ -8,10 +8,15 @@ import type {
   AppInfo,
   BackendEvent,
   BackendEvents,
+  ClipEntry,
   ConnectionInfo,
+  DeleteResult,
   ErrorCode,
+  FfmpegStatus,
+  FilmstripInfo,
   IpcError,
   LaunchArgs,
+  LibraryListing,
   Method,
   ParamsOf,
   ResultOf,
@@ -39,6 +44,27 @@ export interface Backend {
   appInfo(): Promise<AppInfo>;
   /** The arguments this window was started with. */
   launchArgs(): Promise<LaunchArgs>;
+
+  // The clip library. Each rejects with a BackendError (`{ code, message }`).
+  /** Scans the clips directory. */
+  libraryList(): Promise<LibraryListing>;
+  /** Path of the cached thumbnail, made if missing. */
+  libraryThumbnail(path: string): Promise<string>;
+  /** The cached filmstrip, made if missing. */
+  libraryFilmstrip(path: string): Promise<FilmstripInfo>;
+  /** Renames a clip in its folder; `newName` without extension. */
+  clipRename(path: string, newName: string): Promise<ClipEntry>;
+  /** Moves clips to the Recycle Bin. */
+  clipDelete(paths: string[]): Promise<DeleteResult>;
+  /** Explorer with the file selected. */
+  clipReveal(path: string): Promise<void>;
+  /** Puts files on the clipboard (as files). */
+  clipCopyToClipboard(paths: string[]): Promise<void>;
+  /** Opens the clips directory in Explorer; rejects with `missing` if it does not exist. */
+  libraryOpenFolder(): Promise<void>;
+  ffmpegStatus(): Promise<FfmpegStatus>;
+  /** URL the page can load a local file from (the asset protocol). */
+  fileUrl(path: string): string;
 }
 
 /** A failed daemon request: the daemon's code and message, or a client code. */
