@@ -1,3 +1,5 @@
+![The Yoink buddy, a smiling yellow sparkle, catching the last few frames of a replay and its three audio tracks](.github/banner.svg)
+
 # Yoink
 
 Yoink is an instant-replay clipper for Windows 11. A small background recorder keeps the last 30
