@@ -3,61 +3,109 @@
 
 /*
  * Design tokens (docs/ui-spec.md section 2). This is the only file that defines colours,
- * sizes and durations; everything else refers to these properties.
+ * sizes, fonts, shadows and durations; everything else refers to these properties.
  */
+
+/* 2.2: Allo, bundled from the allo-font package (D-47). Only the variable file is used: weight
+   100-900, optical size 9-32, roundness 0-100. The package's own CSS is not imported. */
+@font-face {
+  font-family: "Allo";
+  src: url("allo-font/fonts/webfonts/AlloVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
 
 :root {
   color-scheme: dark;
 
   /* 2.1 Colour */
-  --bg-0: #0C0D0F;
-  --bg-1: #131518;
-  --bg-2: #1A1D21;
-  --bg-3: #23272D;
-  --bg-4: #2D323A;
-  --line-1: #24282E;
-  --line-2: #363C45;
-  --fg-0: #E9EBEE;
-  --fg-1: #A4ABB5;
-  --fg-2: #7C838E;
-  --fg-3: #474D56;
-  --accent: #FF5B33;
-  --accent-hover: #FF7350;
-  --accent-press: #E64A25;
-  --accent-ink: #1A0B06;
-  --ok: #4CC38A;
-  --warn: #E5A83B;
-  --err: #F0554E;
-  --track-game: #46C2A0;
-  --track-comms: #6E9BF5;
-  --track-mic: #E2B94A;
-  --scrim: rgba(12, 13, 15, 0.62);
-  /* 5.2: duration badge background. */
-  --badge-bg: rgba(12, 13, 15, 0.8);
-  /* 2.3: popovers and menus only. */
-  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --bg-0: #14121F;
+  --bg-1: #1C1929;
+  --bg-2: #252136;
+  --bg-3: #302B45;
+  --bg-4: #3C3655;
+  --bg-video: #0B0A12;
+  --line-1: #2A2640;
+  --line-2: #3F3960;
+  --fg-0: #F7F3FF;
+  --fg-1: #BDB6D6;
+  --fg-2: #8E87AB;
+  --fg-3: #5B5578;
+  --accent: #FFD23F;
+  --accent-hover: #FFDD66;
+  --accent-press: #F0BE1E;
+  --accent-lip: #D9A300;
+  --accent-ink: #2B1F00;
+  --accent-soft: rgba(255, 210, 63, 0.14);
+  --ok: #5EE6B8;
+  --warn: #FFB454;
+  --err: #FF6B7A;
+  --ok-soft: rgba(94, 230, 184, 0.14);
+  --warn-soft: rgba(255, 180, 84, 0.14);
+  --err-soft: rgba(255, 107, 122, 0.14);
+  --candy-1: #FF8CC0;
+  --candy-2: #5EE6B8;
+  --candy-3: #74B9FF;
+  --candy-4: #B8A1FF;
+  --candy-5: #FFA26B;
+  --candy-6: #C8F169;
+  --track-game: var(--candy-2);
+  --track-comms: var(--candy-3);
+  --track-mic: var(--candy-1);
+  --scrim: rgba(20, 18, 31, 0.66);
+  --dim: rgba(11, 10, 18, 0.78);
+  /* A tint: the colour at this alpha behind the colour itself (track badges). */
+  --tint: 16%;
+  /* 4.1: the status dot's halo, the dot's colour at this alpha. */
+  --halo: 18%;
+  /* 2.2: selected text, a tint of the accent. */
+  --selection: rgba(255, 210, 63, 0.3);
+  /* 2.5: the buddy's cheeks are --candy-1 at this opacity (docs/design/buddy-*.svg). */
+  --buddy-cheek-opacity: 0.75;
+  /* Kept for the views until they are restyled: the duration pill is --dim now (5.2). */
+  --badge-bg: var(--dim);
 
   /* 2.2 Type */
-  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
-  --fs-caption: 11px;
+  /* Kept for the views: one family for everything now. */
+  --font-ui: var(--font);
+  --font-display: var(--font);
+  /* Roundness (the ROND axis): running text, and titles, buttons, tabs, chips, keycaps. */
+  --rond-text: 80;
+  --rond-round: 100;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-extrabold: 800;
+  --fw-black: 900;
+  --fs-micro: 11px;
+  --lh-micro: 14px;
+  --fs-caption: 12px;
   --lh-caption: 16px;
   --fs-small: 12px;
   --lh-small: 16px;
-  --fs-body: 13px;
+  --fs-body: 14px;
   --lh-body: 20px;
-  --fs-title-s: 15px;
-  --lh-title-s: 20px;
-  --fs-title: 20px;
-  --lh-title: 28px;
-  --fs-num-s: 11px;
+  --fs-label: 14px;
+  --lh-label: 20px;
+  --fs-title-s: 18px;
+  --lh-title-s: 24px;
+  --fs-title: 24px;
+  --lh-title: 32px;
+  --fs-display: 32px;
+  --lh-display: 40px;
+  --fs-num-s: 12px;
   --lh-num-s: 16px;
-  --fs-num: 13px;
+  --fs-num: 14px;
   --lh-num: 20px;
-  --fw-regular: 400;
-  --fw-semibold: 600;
-  --caption-tracking: 0.06em;
+  --fs-mono-s: 11px;
+  --lh-mono-s: 16px;
+  /* 3 Button, large: 16 / 24, weight 800. */
+  --fs-large: 16px;
+  --lh-large: 24px;
 
   /* 2.3 Space (the only spacing values) */
   --s-4: 4px;
@@ -69,60 +117,168 @@
   --s-48: 48px;
 
   /* 2.3 Shape */
-  --r-1: 3px;
-  --r-2: 6px;
+  --r-1: 8px;
+  --r-2: 12px;
+  --r-3: 16px;
+  --r-pill: 999px;
   --hairline: 1px;
+  /* 3: checkbox, text fields: 1.5 px borders. */
+  --border-thick: 1.5px;
   --focus-width: 2px;
   --focus-offset: 2px;
+  /* 2.3 Lip: the darker lower edge of buttons and keycaps; a pressed button loses it and moves
+     down. */
+  --lip: inset 0 -2px 0 rgba(8, 6, 16, 0.32);
+  --lip-accent: inset 0 -3px 0 var(--accent-lip);
+  --press-y: 1px;
+  --press-y-large: 2px;
+  /* 2.3 Shadows, only on things that float or slide. */
+  --shadow-float: 0 12px 32px rgba(8, 6, 16, 0.55);
+  --shadow-knob: 0 2px 6px rgba(8, 6, 16, 0.45);
+  --shadow-lift: 0 10px 24px rgba(8, 6, 16, 0.5);
+  /* Kept for the views: popovers and menus use --shadow-float. */
+  --shadow-popover: var(--shadow-float);
+  /* Thin rounded scroll bars: the bar's width and the transparent gap around its thumb. */
+  --scrollbar: 10px;
+  --scrollbar-gap: 2px;
 
   /* 2.3 Motion */
-  --t-fast: 120ms;
-  --t-panel: 160ms;
+  --t-fast: 140ms;
+  --t-panel: 220ms;
+  --t-pop: 600ms;
+  --t-confetti: 900ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* For transform only: it overshoots. */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   /* 3: tooltip delay, inline status lifetime; 3 Meter: peak hold. Read by scripts. */
   --t-tooltip-delay: 500ms;
   --t-status: 3000ms;
   --t-peak-hold: 1000ms;
+  /* 3: popovers and menus grow from this scale; the checkbox's check pops in from this one. */
+  --grow-from: 0.96;
+  --pop-in-from: 0.6;
+  /* 3 Slider: the thumb on hover. */
+  --thumb-hover-scale: 1.1;
+  /* 2.5 Mark pop: a quarter turn while growing to this size and back. */
+  --mark-pop-scale: 1.35;
+  --mark-pop-turn: 90deg;
 
   /* 2.3 Targets and controls */
   --target-min: 24px;
-  --control-h: 28px;
-  --control-h-large: 36px;
+  --h-control: 32px;
+  --h-large: 44px;
+  --h-compact: 22px;
+  /* Kept for the views: --h-control and --h-large. */
+  --control-h: var(--h-control);
+  --control-h-large: var(--h-large);
   --icon: 16px;
+  /* 2.4: icons inside round icon buttons; the stroke in units of the 16-unit viewBox. */
+  --icon-l: 18px;
+  --icon-stroke: 2;
 
   /* 3 Components */
-  --toggle-w: 32px;
-  --toggle-h: 18px;
-  --toggle-knob: 14px;
-  --toggle-radius: 9px;
-  --checkbox: 16px;
+  /* Button: padding 0 16 (large 0 24); icon buttons 32 px circles, compact 28. */
+  --btn-pad: 16px;
+  --btn-pad-large: 24px;
+  /* How far a text button's label sits from its edge: a text button on a line of its own is
+     moved left by this much so its label lines up with what is above it. */
+  --btn-text-inset: calc(var(--btn-pad) + var(--hairline));
+  --icon-btn-compact: 28px;
+  /* Segmented: capsule padding 3, segments 26 high, padding 0 14. */
+  --seg-pad: 3px;
+  --seg-h: 26px;
+  --seg-item-pad: 14px;
+  /* Toggle: 40 x 24, 18 px knob 3 px in, 22 px wide while pressed. */
+  --toggle-w: 40px;
+  --toggle-h: 24px;
+  --toggle-knob: 18px;
+  --toggle-knob-press: 22px;
+  --toggle-inset: 3px;
+  /* Checkbox: 20 x 20, radius 7; the check is drawn at 14 px. */
+  --checkbox: 20px;
+  --r-check: 7px;
+  --check-icon: 14px;
+  /* Select: padding 0 36 0 14. */
+  --select-pad-l: 14px;
+  --select-pad-r: 36px;
+  /* Slider: track 8, thumb 20 (compact: 6 and 14), ticks 2 x 4. */
   --slider-h: 20px;
-  --slider-track: 4px;
-  --slider-thumb-w: 12px;
-  --slider-thumb-h: 16px;
-  --slider-thumb-radius: 2px;
-  --tick-w: 1px;
+  --slider-track: 8px;
+  --slider-thumb: 20px;
+  --slider-h-compact: 22px;
+  --slider-track-compact: 6px;
+  --slider-thumb-compact: 14px;
+  --tick-w: 2px;
   --tick-h: 4px;
-  --chip-h: 24px;
-  --keycap-h: 20px;
-  --keycap-min-w: 20px;
-  --keycap-pad: 6px;
-  --keycap-bottom: 2px;
-  --meter-thickness: 4px;
-  --peak-tick: 1px;
-  --notice-h: 32px;
-  --menu-min-w: 160px;
+  /* Chip: 26 high, padding 0 10, an 18 px round close button. */
+  --chip-h: 26px;
+  --chip-pad: 10px;
+  --chip-remove: 18px;
+  --chip-remove-icon: 12px;
+  /* Sticker: 18 high, padding 0 7. */
+  --sticker-h: 18px;
+  --sticker-pad: 7px;
+  /* Keycap: 24 high, at least 24 wide, padding 0 7. */
+  --keycap-h: 24px;
+  --keycap-min-w: 24px;
+  --keycap-pad: 7px;
+  /* Badge (a track's emblem): 22 px, radius 7, 14 px icon; small 18, radius 6, 12 px icon. */
+  --track-badge: 22px;
+  --track-badge-s: 18px;
+  --r-track-badge: 7px;
+  --r-track-badge-s: 6px;
+  --track-badge-icon: 14px;
+  --track-badge-icon-s: 12px;
+  /* Meter: a 6 px pill, a 2 px peak tick. */
+  --meter-thickness: 6px;
+  --peak-tick: 2px;
+  /* Popover and menu: padding 8; menu items 32 high, padding 0 10. */
+  --menu-item-pad: 10px;
+  --menu-min-w: 180px;
+  /* Tooltip: padding 6 10. */
+  --tooltip-pad-y: 6px;
+  --tooltip-pad-x: 10px;
   --tooltip-max-w: 320px;
+  /* Notice banner: at least 40 high, padding 0 8 0 12. */
+  --notice-h: 40px;
+  /* 2.5 Mark and buddy sizes used by the shell, the views and the gallery. */
+  --mark-s: 16px;
+  --brand-mark: 24px;
+  --buddy-s: 32px;
+  --buddy-m: 48px;
+  --buddy-ml: 64px;
+  --buddy-l: 120px;
+  --progress-mark: 18px;
+  /* 2.5 Confetti: seven 6 px dots and seven 10 px sparkles, flying 40 to 96 px (the table in
+     Confetti.svelte gives each piece a fraction of the reach). */
+  --confetti-dot: 6px;
+  --confetti-spark: 10px;
+  --confetti-reach: 96px;
+  /* 7 Stickers on the export tiles: turned a few degrees. */
+  --sticker-discord-turn: -4deg;
+  --sticker-nitro-turn: 3deg;
 
   /* 4 Window */
-  --topbar-h: 44px;
+  --topbar-h: 52px;
+  /* The mark and the wordmark, 8 apart; 24 px on, the tab capsule (padding 4, tabs 32 high,
+     padding 0 16). */
+  --brand-gap: 8px;
   --tab-gap: 24px;
-  --tab-underline: 2px;
-  --status-dot: 8px;
-  --status-dot-ring: 1.5px;
-  --status-popover-w: 300px;
+  --tabs-pad: 4px;
+  --tab-h: 32px;
+  --tab-pad: 16px;
+  /* 4.1 Recorder status: a 36 px pill, padding 0 14 0 12, a 10 px dot with a 4 px halo (a 2 px
+     ring when hollow), a 320 px popover with 64 px meters. */
+  --status-h: 36px;
+  --status-pad-l: 12px;
+  --status-pad-r: 14px;
+  --status-dot: 10px;
+  --status-halo: 4px;
+  --status-dot-ring: 2px;
+  --status-popover-w: 320px;
   --status-word-max: 200px;
   --status-meter-w: 64px;
+  /* Kept for the views (a track's colour marker); the track badge replaces it. */
   --track-marker-w: 3px;
   --track-marker-h: 12px;
 
@@ -174,8 +330,9 @@
   --mix-meter-h: 3px;
   --mix-meter-gap: 2px;
   --limiter-dot: 6px;
-  /* 6.2 Audio lane header: rows, M/S toggles, gain slider, dB field, focused-lane bar. */
-  --lane-row-h: 20px;
+  /* 6.2 Audio lane header: rows, M/S toggles, gain slider, dB field, focused-lane bar. The rows
+     are as high as a compact control (the compact gain slider and dB field). */
+  --lane-row-h: var(--h-compact);
   --lane-toggle: 22px;
   --lane-slider-w: 124px;
   --lane-db-w: 56px;
@@ -197,12 +354,4 @@
   --preset-custom-w: 72px;
   --export-progress-h: 2px;
   --export-details-max-h: 160px;
-}
-
-/* 1.7: prefers-reduced-motion removes transitions. */
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --t-fast: 0ms;
-    --t-panel: 0ms;
-  }
 }

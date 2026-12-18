@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! The "Clip saved" toast (ui-spec 10, architecture 11.3, D-17): a small opaque popup that
+//! The "Yoinked!" toast (ui-spec 10, architecture 11.3, D-17): a small opaque popup that
 //! never takes focus, lets clicks through to whatever is under it (layered + transparent, alpha
 //! 255), is excluded from capture, and hides itself after 1.8 s with a one-shot timer. Created
 //! once (hidden) and reused.
@@ -41,16 +41,16 @@ use crate::paint;
 /// What the toast says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToastContent {
-    /// Accent bar (saved) or error bar (failed).
+    /// The mark in the accent (saved) or in the error colour (failed).
     pub ok: bool,
-    /// Line 1, 13 px semibold.
+    /// Line 1, 15 px bold.
     pub line1: String,
     /// Line 2, 12 px regular.
     pub line2: String,
 }
 
 impl ToastContent {
-    /// "Clip saved" / `Counter-Strike 2 · 0:30`. The duration is rounded to whole seconds.
+    /// "Yoinked!" / `Counter-Strike 2 · 0:30`. The duration is rounded to whole seconds.
     pub fn saved(game_or_desktop: &str, duration_s: f64) -> ToastContent {
         let secs = if duration_s.is_finite() && duration_s > 0.0 {
             duration_s.round() as u64
@@ -59,7 +59,7 @@ impl ToastContent {
         };
         ToastContent {
             ok: true,
-            line1: "Clip saved".to_owned(),
+            line1: "Yoinked!".to_owned(),
             line2: format!("{game_or_desktop} · {}:{:02}", secs / 60, secs % 60),
         }
     }
@@ -87,11 +87,15 @@ pub enum ToastOutcome {
     Failed,
 }
 
-/// Where the toast goes, pure: 288 x 56 logical pixels, 24 px from the right and bottom edges of
+/// The toast's size at 96 DPI (ui-spec 10).
+pub(crate) const TOAST_W: i32 = 300;
+pub(crate) const TOAST_H: i32 = 64;
+
+/// Where the toast goes, pure: 300 x 64 logical pixels, 24 px from the right and bottom edges of
 /// `work`, scaled to `dpi`. `work` and the result are `(left, top, right, bottom)` in physical
 /// pixels.
 pub fn toast_rect(work: (i32, i32, i32, i32), dpi: u32) -> (i32, i32, i32, i32) {
-    let (w, h, m) = (scale(288, dpi), scale(56, dpi), scale(24, dpi));
+    let (w, h, m) = (scale(TOAST_W, dpi), scale(TOAST_H, dpi), scale(24, dpi));
     let right = work.2 - m;
     let bottom = work.3 - m;
     (right - w, bottom - h, right, bottom)
@@ -158,8 +162,8 @@ impl Toast {
                 WS_POPUP,
                 0,
                 0,
-                scale(288, 96),
-                scale(56, 96),
+                scale(TOAST_W, 96),
+                scale(TOAST_H, 96),
                 None,
                 None,
                 Some(instance.into()),
@@ -402,7 +406,7 @@ mod tests {
     fn content() {
         let s = ToastContent::saved("Counter-Strike 2", 30.0);
         assert!(s.ok);
-        assert_eq!(s.line1, "Clip saved");
+        assert_eq!(s.line1, "Yoinked!");
         assert_eq!(s.line2, "Counter-Strike 2 · 0:30");
         assert_eq!(ToastContent::saved("Desktop", 29.6).line2, "Desktop · 0:30");
         assert_eq!(ToastContent::saved("Desktop", 65.0).line2, "Desktop · 1:05");
@@ -425,17 +429,17 @@ mod tests {
         let work = (0, 0, 1920, 1040);
         assert_eq!(
             toast_rect(work, 96),
-            (1920 - 24 - 288, 1040 - 24 - 56, 1896, 1016)
+            (1920 - 24 - 300, 1040 - 24 - 64, 1896, 1016)
         );
-        // 150 %: 432 x 84, 36 px margin.
+        // 150 %: 450 x 96, 36 px margin.
         let (l, t, r, b) = toast_rect((0, 0, 3840, 2088), 144);
-        assert_eq!((r - l, b - t), (432, 84));
+        assert_eq!((r - l, b - t), (450, 96));
         assert_eq!((r, b), (3840 - 36, 2088 - 36));
-        // 200 %: 576 x 112, 48 px margin.
+        // 200 %: 600 x 128, 48 px margin.
         let (l, t, r, b) = toast_rect((0, 0, 3840, 2088), 192);
-        assert_eq!((r - l, b - t, r, b), (576, 112, 3840 - 48, 2088 - 48));
+        assert_eq!((r - l, b - t, r, b), (600, 128, 3840 - 48, 2088 - 48));
         // A secondary monitor left of and above the primary, taskbar at the top.
         let (l, t, r, b) = toast_rect((-2560, -1400, 0, -40), 96);
-        assert_eq!((l, t, r, b), (-24 - 288, -40 - 24 - 56, -24, -64));
+        assert_eq!((l, t, r, b), (-24 - 300, -40 - 24 - 64, -24, -64));
     }
 }

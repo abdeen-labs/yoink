@@ -85,20 +85,30 @@
     position: fixed;
     inset: auto;
     margin: 0;
-    padding: var(--s-4);
+    padding: var(--s-8);
     border: var(--hairline) solid var(--line-2);
-    border-radius: var(--r-2);
-    background: var(--bg-1);
+    border-radius: var(--r-3);
+    background: var(--bg-2);
     color: var(--fg-0);
-    box-shadow: var(--shadow-popover);
+    box-shadow: var(--shadow-float);
     overflow: visible;
     opacity: 1;
-    transition: opacity var(--t-panel) var(--ease);
+    transform: none;
+    transform-origin: top center;
+    transition:
+      opacity var(--t-panel) var(--ease),
+      transform var(--t-panel) var(--ease-spring);
   }
 
+  .popover:global([data-side='top']) {
+    transform-origin: bottom center;
+  }
+
+  /* Grows from 0.96 with a fade, once, when opened. */
   @starting-style {
     .popover {
       opacity: 0;
+      transform: scale(var(--grow-from));
     }
   }
 

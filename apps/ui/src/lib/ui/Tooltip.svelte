@@ -42,11 +42,12 @@
     align-items: center;
     gap: var(--s-8);
     max-width: var(--tooltip-max-w);
-    padding: var(--s-4) var(--s-8);
+    padding: var(--tooltip-pad-y) var(--tooltip-pad-x);
     border: 0;
     border-radius: var(--r-1);
     background: var(--bg-4);
     color: var(--fg-0);
+    box-shadow: var(--shadow-float);
     pointer-events: none;
   }
 </style>

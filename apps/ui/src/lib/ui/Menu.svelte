@@ -128,19 +128,29 @@
     inset: auto;
     margin: 0;
     min-width: var(--menu-min-w);
-    padding: var(--s-4);
+    padding: var(--s-8);
     border: var(--hairline) solid var(--line-2);
-    border-radius: var(--r-2);
-    background: var(--bg-1);
+    border-radius: var(--r-3);
+    background: var(--bg-2);
     color: var(--fg-0);
-    box-shadow: var(--shadow-popover);
+    box-shadow: var(--shadow-float);
     opacity: 1;
-    transition: opacity var(--t-panel) var(--ease);
+    transform: none;
+    transform-origin: top center;
+    transition:
+      opacity var(--t-panel) var(--ease),
+      transform var(--t-panel) var(--ease-spring);
   }
 
+  .menu:global([data-side='top']) {
+    transform-origin: bottom center;
+  }
+
+  /* Grows from 0.96 with a fade, once, when opened. */
   @starting-style {
     .menu {
       opacity: 0;
+      transform: scale(var(--grow-from));
     }
   }
 
@@ -153,10 +163,10 @@
     align-items: center;
     gap: var(--s-24);
     width: 100%;
-    height: var(--control-h);
-    padding: 0 var(--s-8);
+    height: var(--h-control);
+    padding: 0 var(--menu-item-pad);
     border: 0;
-    border-radius: var(--r-1);
+    border-radius: var(--r-2);
     background: transparent;
     color: var(--fg-0);
     text-align: left;
@@ -194,7 +204,7 @@
 
   .separator {
     height: var(--hairline);
-    margin: var(--s-4) calc(var(--s-4) * -1);
+    margin: var(--s-4) calc(var(--s-8) * -1);
     background: var(--line-1);
   }
 </style>

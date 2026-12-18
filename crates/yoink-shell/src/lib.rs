@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! The daemon's visible surface: the tray icon and its menu, the "Clip saved" toast, the save
-//! sound, and the low-level keyboard hook used by `replay.hotkey_mode = "hook"`.
+//! The daemon's visible surface: the tray icon (the mark) and its menu, the "Yoinked!" toast, the
+//! save sound, and the low-level keyboard hook used by `replay.hotkey_mode = "hook"`.
 //!
 //! Everything here runs on the daemon's main thread (a Win32 message loop) and costs nothing
 //! while idle: no threads, no polling, no timers except the toast's one-shot. The host process is
@@ -33,22 +33,22 @@ pub use sound::{play_save_sound, save_sound_wav};
 pub use toast::{Toast, ToastContent, ToastOutcome, toast_rect};
 pub use tray::{TrayEvent, TrayIcon, taskbar_created_message, tooltip_text};
 
-/// Colours of ui-spec section 2, as `0xRRGGBB`.
+/// Colours of ui-spec section 2.1, as `0xRRGGBB`.
 pub(crate) mod colors {
     /// `--bg-1`: toast background.
-    pub const BG_1: u32 = 0x131518;
+    pub const BG_1: u32 = 0x1C1929;
     /// `--line-2`: toast border.
-    pub const LINE_2: u32 = 0x363C45;
+    pub const LINE_2: u32 = 0x3F3960;
     /// `--fg-0`: primary text.
-    pub const FG_0: u32 = 0xE9EBEE;
+    pub const FG_0: u32 = 0xF7F3FF;
     /// `--fg-1`: secondary text.
-    pub const FG_1: u32 = 0xA4ABB5;
-    /// `--fg-2`: the paused / error ring.
-    pub const FG_2: u32 = 0x7C838E;
-    /// `--accent`.
-    pub const ACCENT: u32 = 0xFF5B33;
-    /// `--err`.
-    pub const ERR: u32 = 0xF0554E;
+    pub const FG_1: u32 = 0xBDB6D6;
+    /// `--fg-2`: the paused / error mark.
+    pub const FG_2: u32 = 0x8E87AB;
+    /// `--accent`: the mark.
+    pub const ACCENT: u32 = 0xFFD23F;
+    /// `--err`: the error dot, the failed toast's mark.
+    pub const ERR: u32 = 0xFF6B7A;
 }
 
 /// `s` as NUL-terminated UTF-16.

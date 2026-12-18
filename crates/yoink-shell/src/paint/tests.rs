@@ -11,6 +11,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 
 use super::*;
+use crate::toast::{TOAST_H, TOAST_W};
 
 /// A rendered toast: `width * height` pixels as `0xRRGGBB`.
 struct Image {
@@ -92,40 +93,67 @@ fn render_with(w: i32, h: i32, draw: impl FnOnce(HDC)) -> Image {
 
 #[test]
 fn toast_pixels() {
-    let long = "An extremely long reason that will never fit on one line of a 288 pixel toast, \
+    let long = "An extremely long reason that will never fit on one line of a 300 pixel toast, \
                 not even close, so it must end with an ellipsis";
     for dpi in [96u32, 144] {
-        let w = scale(288, dpi);
-        let h = scale(56, dpi);
+        let w = scale(TOAST_W, dpi);
+        let h = scale(TOAST_H, dpi);
         for content in [
             ToastContent::saved("Counter-Strike 2", 30.0),
             ToastContent::failed("The disk is full"),
             ToastContent::failed(long),
         ] {
             let img = render(w, h, dpi, &content);
-            let bar = if content.ok {
+            let mark = if content.ok {
                 colors::ACCENT
             } else {
                 colors::ERR
             };
+
+            // The mark: 28 px, 16 px in, centred vertically; solid in the middle, background
+            // in the corners of its box, anti-aliased at its edge.
+            let size = scale(MARK_SIZE, dpi);
+            let (mx, my) = (scale(MARK_X, dpi), (h - size) / 2);
+            assert_eq!(my, scale(18, dpi), "mark centred at {dpi} dpi");
+            assert_eq!(
+                img.at(mx + size / 2, my + size / 2),
+                mark,
+                "mark ({dpi} dpi)"
+            );
+            for (x, y) in [
+                (mx, my),
+                (mx + size - 1, my),
+                (mx, my + size - 1),
+                (mx + size - 1, my + size - 1),
+            ] {
+                assert_eq!(
+                    img.at(x, y),
+                    colors::BG_1,
+                    "mark box corner {x},{y} ({dpi} dpi)"
+                );
+            }
+            let blended = (mx..mx + size)
+                .filter(|&x| ![colors::BG_1, mark].contains(&img.at(x, my + size / 2 - 3)))
+                .count();
+            assert!(blended > 0, "mark anti-aliased ({dpi} dpi)");
+            // Nothing left of the mark, between the mark and the text, or in the right padding,
+            // even with the long line.
             for y in 0..h {
-                for x in 0..scale(3, dpi) {
-                    assert_eq!(img.at(x, y), bar, "bar at {x},{y} ({dpi} dpi)");
+                for x in (0..mx).chain(scale(46, dpi)..scale(TEXT_X, dpi)) {
+                    assert_eq!(img.at(x, y), colors::BG_1, "gap at {x},{y} ({dpi} dpi)");
                 }
-                // Right padding: never painted into, even by the long line.
-                for x in (w - scale(16, dpi) + 1)..w {
+                for x in (w - scale(PAD_RIGHT, dpi) + 1)..w {
                     assert_eq!(img.at(x, y), colors::BG_1, "padding at {x},{y} ({dpi} dpi)");
                 }
             }
-            // Between the bar and the text, and below line 2.
-            assert_eq!(img.at(scale(8, dpi), h / 2), colors::BG_1);
-            assert_eq!(img.at(w / 2, h - 2), colors::BG_1);
+            // Above line 1 and below line 2.
             assert_eq!(img.at(w / 2, 1), colors::BG_1);
+            assert_eq!(img.at(w / 2, h - 2), colors::BG_1);
 
-            let x0 = scale(16, dpi);
-            let x1 = w - scale(16, dpi);
-            let (b1, n1) = img.brightest(x0, scale(11, dpi), x1, scale(29, dpi));
-            let (b2, n2) = img.brightest(x0, scale(29, dpi), x1, scale(45, dpi));
+            let x0 = scale(TEXT_X, dpi);
+            let x1 = w - scale(PAD_RIGHT, dpi);
+            let (b1, n1) = img.brightest(x0, scale(LINE1.0, dpi), x1, scale(LINE1.1, dpi));
+            let (b2, n2) = img.brightest(x0, scale(LINE2.0, dpi), x1, scale(LINE2.1, dpi));
             assert!(n1 > 20 && n2 > 20, "text drawn ({n1}, {n2}) at {dpi} dpi");
             assert!(
                 close(b1, colors::FG_0, 24),
@@ -144,7 +172,7 @@ fn toast_pixels() {
 #[test]
 fn own_border_frame() {
     let content = ToastContent::saved("Desktop", 30.0);
-    let (w, h) = (288, 56);
+    let (w, h) = (TOAST_W, TOAST_H);
     let img = render_with(w, h, |dc| paint(dc, w, h, 96, &content, true));
     for x in 0..w {
         assert_eq!(img.at(x, 0), colors::LINE_2);
@@ -155,9 +183,10 @@ fn own_border_frame() {
         assert_eq!(img.at(w - 1, y), colors::LINE_2);
     }
     for y in 1..h - 1 {
-        for x in 1..4 {
-            assert_eq!(img.at(x, y), colors::ACCENT);
+        for x in 1..MARK_X {
+            assert_eq!(img.at(x, y), colors::BG_1);
         }
     }
+    assert_eq!(img.at(MARK_X + MARK_SIZE / 2, h / 2), colors::ACCENT);
     assert_eq!(img.h, h);
 }

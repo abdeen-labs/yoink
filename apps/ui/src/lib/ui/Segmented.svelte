@@ -77,22 +77,24 @@
 </div>
 
 <style>
+  /* A capsule: 26 px segments in 3 px of padding, 32 px in all (the border is drawn inside). */
   .segmented {
     display: inline-flex;
-    height: var(--control-h);
-    border: var(--hairline) solid var(--line-2);
-    border-radius: var(--r-1);
-    background: var(--bg-2);
+    height: var(--h-control);
+    padding: var(--seg-pad);
+    border-radius: var(--r-pill);
+    background: var(--bg-0);
+    box-shadow: inset 0 0 0 var(--hairline) var(--line-1);
     flex: none;
   }
 
   .segment {
     display: inline-flex;
     align-items: center;
-    height: 100%;
-    padding: 0 var(--s-12);
+    height: var(--seg-h);
+    padding: 0 var(--seg-item-pad);
     border: 0;
-    border-left: var(--hairline) solid var(--line-2);
+    border-radius: var(--r-pill);
     background: transparent;
     color: var(--fg-1);
     white-space: nowrap;
@@ -101,23 +103,13 @@
       color var(--t-fast) var(--ease);
   }
 
-  .segment:first-child {
-    border-left: 0;
-    border-radius: var(--r-1) 0 0 var(--r-1);
-  }
-
-  .segment:last-child {
-    border-radius: 0 var(--r-1) var(--r-1) 0;
-  }
-
   .segment:hover:not(:disabled),
   .segment[data-state~='hover']:not(:disabled) {
-    background: var(--bg-3);
     color: var(--fg-0);
   }
 
   .segment[aria-checked='true'] {
-    background: var(--bg-4);
+    background: var(--bg-3);
     color: var(--fg-0);
   }
 
@@ -126,7 +118,7 @@
   }
 
   .segment[aria-checked='true']:disabled {
-    background: var(--bg-3);
+    background: var(--bg-2);
   }
 
   /* Keep the ring of the focused segment above its neighbours. */

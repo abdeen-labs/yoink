@@ -40,6 +40,7 @@
   .status {
     display: inline-flex;
     min-width: 0;
+    font-weight: var(--fw-bold);
   }
 
   .ok {

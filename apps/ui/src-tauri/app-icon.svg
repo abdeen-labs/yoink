@@ -1,9 +1,11 @@
-<!-- SPDX-License-Identifier: Apache-2.0
-     Copyright 2026 Abdeen Industries -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- docs/ui-spec.md section 11: rounded square (radius 22 %), white ring (outer radius 31 %,
-       stroke 9 %) and a white centre dot (radius 9 %). -->
-  <rect width="1024" height="1024" rx="225.28" ry="225.28" fill="#FF5B33"/>
-  <circle cx="512" cy="512" r="271.36" fill="none" stroke="#FFFFFF" stroke-width="92.16"/>
-  <circle cx="512" cy="512" r="92.16" fill="#FFFFFF"/>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 Abdeen Industries -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="113" fill="#2A2350"/>
+  <g transform="translate(52 52) scale(17)">
+    <path d="M12 2.5 Q14.32 9.68 21.5 12 Q14.32 14.32 12 21.5 Q9.68 14.32 2.5 12 Q9.68 9.68 12 2.5Z" fill="#FFD23F" stroke="#FFD23F" stroke-width="2.6" stroke-linejoin="round"/>
+  <ellipse cx="8.9" cy="12.9" rx="0.9" ry="0.55" fill="#FF8CC0" opacity="0.75"/><ellipse cx="15.1" cy="12.9" rx="0.9" ry="0.55" fill="#FF8CC0" opacity="0.75"/>
+    <circle cx="10.2" cy="11.5" r="0.85" fill="#2B1F00"/><circle cx="13.8" cy="11.5" r="0.85" fill="#2B1F00"/>
+    <path d="M10.9 13.2Q12 14.3 13.1 13.2" fill="none" stroke="#2B1F00" stroke-width="0.8" stroke-linecap="round"/>
+  </g>
 </svg>

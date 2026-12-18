@@ -124,6 +124,6 @@
   /* A text button that starts the line: its label, not its padding, lines up with the controls
      above (8.1). The hover background reaches into the gap before the column. */
   .below :global(.btn.ghost:first-child) {
-    margin-left: calc((var(--s-12) + var(--hairline)) * -1);
+    margin-left: calc(var(--btn-text-inset) * -1);
   }
 </style>

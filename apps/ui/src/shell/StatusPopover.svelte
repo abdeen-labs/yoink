@@ -16,6 +16,8 @@
     formatSeconds,
   } from '../lib/format';
   import { recorder, recorderView } from '../lib/stores/recorder.svelte';
+  import Badge from '../lib/ui/Badge.svelte';
+  import Buddy from '../lib/ui/Buddy.svelte';
   import Button from '../lib/ui/Button.svelte';
   import InlineStatus, { type StatusMessage } from '../lib/ui/InlineStatus.svelte';
   import Keys from '../lib/ui/Keys.svelte';
@@ -189,7 +191,14 @@
 <Popover bind:open {anchor} placement="bottom-end" label="Recorder status">
   <div class="panel">
     <section class="head">
-      <p class="sentence body">{sentence}</p>
+      {#if view === 'error' || view === 'nodaemon'}
+        <div class="with-buddy">
+          <Buddy pose={view === 'error' ? 'oops' : 'sleepy'} size="var(--buddy-s)" />
+          <p class="sentence body">{sentence}</p>
+        </div>
+      {:else}
+        <p class="sentence body">{sentence}</p>
+      {/if}
       {#each warnings as w (w)}
         <p class="warning small">{w}</p>
       {/each}
@@ -217,7 +226,7 @@
         {#each TRACKS as t (t.role)}
           {@const track = status?.audio[t.role]}
           <div class="track">
-            <span class="marker {t.role}" aria-hidden="true"></span>
+            <Badge track={t.role} small />
             <span class="name label">{t.name}</span>
             <span class="source small">
               {track ? (track.enabled ? track.description || 'No source' : 'Off') : dash}
@@ -245,7 +254,7 @@
 
 <style>
   .panel {
-    width: calc(var(--status-popover-w) - 2 * var(--s-4) - 2 * var(--hairline));
+    width: calc(var(--status-popover-w) - 2 * var(--s-8) - 2 * var(--hairline));
   }
 
   section {
@@ -260,6 +269,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--s-8);
+  }
+
+  .with-buddy {
+    display: flex;
+    align-items: center;
+    gap: var(--s-12);
   }
 
   .warning {
@@ -300,24 +315,6 @@
     align-items: center;
     gap: var(--s-8);
     min-height: var(--target-min);
-  }
-
-  .marker {
-    width: var(--track-marker-w);
-    height: var(--track-marker-h);
-    flex: none;
-  }
-
-  .marker.game {
-    background: var(--track-game);
-  }
-
-  .marker.comms {
-    background: var(--track-comms);
-  }
-
-  .marker.mic {
-    background: var(--track-mic);
   }
 
   .name {

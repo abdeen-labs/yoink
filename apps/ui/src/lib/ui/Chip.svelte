@@ -21,28 +21,30 @@
   <span class="text">{label}</span>
   {#if onremove}
     <button type="button" class="remove" aria-label={removeLabel ?? `Remove ${label}`} {disabled} onclick={onremove}>
-      <Icon name="close" />
+      <Icon name="close" size="var(--chip-remove-icon)" />
     </button>
   {/if}
 </span>
 
 <style>
   .chip {
+    --rond: var(--rond-round);
     display: inline-flex;
     align-items: center;
     height: var(--chip-h);
     max-width: 100%;
-    padding: 0 var(--s-8);
-    border: var(--hairline) solid var(--line-2);
-    border-radius: var(--r-1);
+    padding: 0 var(--chip-pad);
+    border-radius: var(--r-pill);
     background: var(--bg-2);
     color: var(--fg-0);
+    font-weight: var(--fw-semibold);
     white-space: nowrap;
     flex: none;
   }
 
+  /* The close button sits 4 px from the chip's end, as far in as it is from top and bottom. */
   .removable {
-    padding-right: 0;
+    padding-right: calc((var(--chip-h) - var(--chip-remove)) / 2);
   }
 
   .subtle {
@@ -55,24 +57,33 @@
   }
 
   .remove {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: var(--target-min);
-    height: calc(var(--chip-h) - 2 * var(--hairline));
+    width: var(--chip-remove);
+    height: var(--chip-remove);
     margin-left: var(--s-4);
     padding: 0;
     border: 0;
-    border-radius: 0 var(--r-1) var(--r-1) 0;
+    border-radius: var(--r-pill);
     background: transparent;
     color: var(--fg-1);
+    flex: none;
     transition:
       background-color var(--t-fast) var(--ease),
       color var(--t-fast) var(--ease);
   }
 
+  /* A 24 px pointer target around the 18 px circle. */
+  .remove::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--chip-remove) - var(--target-min)) / 2);
+  }
+
   .remove:hover:not(:disabled) {
-    background: var(--bg-3);
+    background: var(--bg-4);
     color: var(--fg-0);
   }
 

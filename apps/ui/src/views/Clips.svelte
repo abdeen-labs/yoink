@@ -743,7 +743,7 @@
   /* `Clear search` on its own line: its label, not its padding, lines up with the sentence above
      (the rule of ui-spec 8.1 for text buttons, applied here too). */
   .empty :global(.btn.ghost) {
-    margin-left: calc((var(--s-12) + var(--hairline)) * -1);
+    margin-left: calc(var(--btn-text-inset) * -1);
   }
 
   .state {

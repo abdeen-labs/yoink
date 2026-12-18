@@ -100,6 +100,20 @@ svelte-check 4.8.1 (build tool)
     Upstream: https://github.com/tauri-apps/tauri
 
 
+Fonts
+-----
+
+allo-font 1.2.5 (the Allo typeface; only AlloVariable.woff2 is built into yoink.exe)
+    Licence:  OFL-1.1
+    Upstream: https://github.com/joshpuckett/allo
+    Copyright 2026 Josh Puckett (https://joshpuckett.me)
+    Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+
+Allo is bundled unmodified, as the package publishes it. The SIL Open Font
+License 1.1 text from the package (OFL.txt) is included in
+THIRD_PARTY_LICENSES.txt.
+
+
 FFmpeg (separate executable)
 ----------------------------
 

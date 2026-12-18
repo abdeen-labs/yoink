@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! The tray icon image: an anti-aliased ring with an optional centre dot (ui-spec 9), rasterised
-//! in software and turned into an `HICON`.
+//! The tray icon image: the mark (ui-spec 2.5 and 9, `docs/design/mark.svg`), with a dot at the
+//! bottom right for errors, rasterised in software with supersampling and turned into an `HICON`.
+//! The same outline is drawn by the toast (`paint.rs`) through [`render_mark`].
 
 use std::ffi::c_void;
 
@@ -18,19 +19,19 @@ use crate::error::{ResultExt, ShellError};
 /// What the tray icon shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TrayState {
-    /// Orange ring with an orange centre dot: buffering.
+    /// The mark in the accent (`#FFD23F`): buffering.
     Active,
-    /// Grey ring, no dot.
+    /// The mark in `#8E87AB`.
     Paused,
-    /// Grey ring with a red dot.
+    /// The mark in `#8E87AB` with a `#FF6B7A` dot at the bottom right.
     Error,
 }
 
 impl TrayState {
-    /// `(ring, dot)` colours as `0xRRGGBB`.
+    /// `(mark, dot)` colours as `0xRRGGBB`.
     fn colors(self) -> (u32, Option<u32>) {
         match self {
-            TrayState::Active => (colors::ACCENT, Some(colors::ACCENT)),
+            TrayState::Active => (colors::ACCENT, None),
             TrayState::Paused => (colors::FG_2, None),
             TrayState::Error => (colors::FG_2, Some(colors::ERR)),
         }
@@ -40,55 +41,133 @@ impl TrayState {
 /// Samples per axis per pixel (8 x 8 = 64 coverage levels).
 const SS: u32 = 8;
 
-/// Renders the icon at `size` x `size` pixels: premultiplied BGRA, `size * size * 4` bytes,
-/// top-down. Pure.
+/// The mark's box, in units (`viewBox="0 0 24 24"`).
+const BOX: f64 = 24.0;
+/// Distance from the centre to each of the four points of the path, in units.
+const TIP: f64 = 9.5;
+/// Each quadratic curve's control point is (±CTRL, ±CTRL) from the centre.
+const CTRL: f64 = 2.32;
+/// Half the 2.6-unit round-joined stroke.
+const STROKE_R: f64 = 1.3;
+/// Straight segments per curve.
+const SEGS: usize = 32;
+
+/// The error dot: diameter 44 % of the side, centre 22 % in from the right and bottom edges, and
+/// a gap of 1 unit (1/24 of the side) cut out of the mark around it.
+const DOT_R: f64 = 0.22;
+const DOT_C: f64 = 0.78;
+const DOT_GAP: f64 = 1.0 / BOX;
+
+/// The mark's outline: the four quadratic curves of `docs/design/mark.svg` plus everything
+/// within half the stroke width of them.
 ///
-/// Geometry at size S, centred on (S/2, S/2): ring outer radius 0.4375 S, stroke S/8, centre dot
-/// radius 0.1875 S (a 14 px ring with a 2 px stroke and a 3 px dot at 16 px). Coverage is the
-/// fraction of an 8 x 8 grid of samples inside each shape; the sample grid is symmetric, so the
-/// image is exactly symmetric.
-pub fn render_icon(state: TrayState, size: u32) -> Vec<u8> {
+/// The path is symmetric about both axes through the centre, so a point is folded into the
+/// quadrant `x, y >= 0` (centred, y up), where the outline is a single curve from (0, TIP) via
+/// (CTRL, CTRL) to (TIP, 0), flattened into [`SEGS`] segments. The curve is monotone in both
+/// coordinates, so "inside the path" is "below the curve".
+struct Mark {
+    pts: [(f64, f64); SEGS + 1],
+}
+
+impl Mark {
+    fn new() -> Mark {
+        let mut pts = [(0.0, 0.0); SEGS + 1];
+        for (i, p) in pts.iter_mut().enumerate() {
+            let t = i as f64 / SEGS as f64;
+            let (a, b, c) = ((1.0 - t) * (1.0 - t), 2.0 * (1.0 - t) * t, t * t);
+            *p = (b * CTRL + c * TIP, a * TIP + b * CTRL);
+        }
+        Mark { pts }
+    }
+
+    /// `(x, y)` in units from the centre of the box.
+    fn contains(&self, x: f64, y: f64) -> bool {
+        let (u, v) = (x.abs(), y.abs());
+        if u > TIP + STROKE_R || v > TIP + STROKE_R {
+            return false;
+        }
+        if u <= TIP {
+            let i = self.pts[1..].partition_point(|p| p.0 < u).min(SEGS - 1);
+            let ((x0, y0), (x1, y1)) = (self.pts[i], self.pts[i + 1]);
+            let f = if x1 > x0 { (u - x0) / (x1 - x0) } else { 0.0 };
+            if v <= y0 + (y1 - y0) * f.clamp(0.0, 1.0) {
+                return true;
+            }
+        }
+        let r2 = STROKE_R * STROKE_R;
+        self.pts.windows(2).any(|w| {
+            let ((x0, y0), (x1, y1)) = (w[0], w[1]);
+            let (dx, dy) = (x1 - x0, y1 - y0);
+            let t = (((u - x0) * dx + (v - y0) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            let (ex, ey) = (u - x0 - t * dx, v - y0 - t * dy);
+            ex * ex + ey * ey <= r2
+        })
+    }
+}
+
+/// Renders the mark in `rgb`, filling a `size` x `size` box as the 24-unit box of
+/// `docs/design/mark.svg`, with an optional error dot in `dot_rgb`: premultiplied BGRA,
+/// `size * size * 4` bytes, top-down. Coverage is the fraction of an 8 x 8 grid of samples per
+/// pixel inside each shape. Pure.
+pub(crate) fn render_mark(size: u32, rgb: u32, dot_rgb: Option<u32>) -> Vec<u8> {
+    let mark = Mark::new();
     let s = size as f64;
-    let c = s / 2.0;
-    let outer = 0.4375 * s;
-    let inner = outer - s / 8.0;
-    let dot = 0.1875 * s;
-    let (outer2, inner2, dot2) = (outer * outer, inner * inner, dot * dot);
-    let (ring_rgb, dot_rgb) = state.colors();
+    let unit = BOX / s;
+    let (dc, dr, dg) = (DOT_C * s, DOT_R * s, (DOT_R + DOT_GAP) * s);
+    let (dr2, dg2) = (dr * dr, dg * dg);
 
     let mut out = vec![0u8; (size * size * 4) as usize];
     let total = (SS * SS) as f64;
     for py in 0..size {
         for px in 0..size {
-            let (mut ring_n, mut dot_n) = (0u32, 0u32);
+            let (mut mark_n, mut dot_n) = (0u32, 0u32);
             for sy in 0..SS {
-                let dy = py as f64 + (sy as f64 + 0.5) / SS as f64 - c;
+                let y = py as f64 + (sy as f64 + 0.5) / SS as f64;
                 for sx in 0..SS {
-                    let dx = px as f64 + (sx as f64 + 0.5) / SS as f64 - c;
-                    let d2 = dx * dx + dy * dy;
-                    if d2 <= outer2 && d2 >= inner2 {
-                        ring_n += 1;
-                    } else if dot_rgb.is_some() && d2 <= dot2 {
-                        dot_n += 1;
+                    let x = px as f64 + (sx as f64 + 0.5) / SS as f64;
+                    if dot_rgb.is_some() {
+                        let d2 = (x - dc) * (x - dc) + (y - dc) * (y - dc);
+                        if d2 <= dr2 {
+                            dot_n += 1;
+                            continue;
+                        }
+                        if d2 <= dg2 {
+                            continue;
+                        }
+                    }
+                    if mark.contains(x * unit - BOX / 2.0, y * unit - BOX / 2.0) {
+                        mark_n += 1;
                     }
                 }
             }
-            let ring_a = ring_n as f64 / total;
+            let mark_a = mark_n as f64 / total;
             let dot_a = dot_n as f64 / total;
             let dot_rgb = dot_rgb.unwrap_or(0);
             let channel = |shift: u32| {
-                let rc = ((ring_rgb >> shift) & 0xFF) as f64;
+                let mc = ((rgb >> shift) & 0xFF) as f64;
                 let dc = ((dot_rgb >> shift) & 0xFF) as f64;
-                (rc * ring_a + dc * dot_a).round().min(255.0) as u8
+                (mc * mark_a + dc * dot_a).round().min(255.0) as u8
             };
             let i = ((py * size + px) * 4) as usize;
             out[i] = channel(0); // B
             out[i + 1] = channel(8); // G
             out[i + 2] = channel(16); // R
-            out[i + 3] = (255.0 * (ring_a + dot_a)).round().min(255.0) as u8;
+            out[i + 3] = (255.0 * (mark_a + dot_a)).round().min(255.0) as u8;
         }
     }
     out
+}
+
+/// Renders the tray icon at `size` x `size` pixels: premultiplied BGRA, `size * size * 4` bytes,
+/// top-down. Pure.
+///
+/// The mark (ui-spec 9) fills the icon as its 24-unit box (with the stroke it spans 90 % of the
+/// side, centred); the error state adds a dot of 44 % of the side touching the right and bottom
+/// edges, with a 1-unit transparent gap cut out of the mark around it. The sample grid is
+/// symmetric, so the mark alone is symmetric under mirroring and quarter turns.
+pub fn render_icon(state: TrayState, size: u32) -> Vec<u8> {
+    let (mark, dot) = state.colors();
+    render_mark(size, mark, dot)
 }
 
 /// An owned `HICON`, destroyed on drop.
@@ -211,77 +290,105 @@ mod tests {
         [rgb as u8, (rgb >> 8) as u8, (rgb >> 16) as u8, 255]
     }
 
+    fn close(a: [u8; 4], b: [u8; 4], tol: i32) -> bool {
+        (0..4).all(|k| (a[k] as i32 - b[k] as i32).abs() <= tol)
+    }
+
     #[test]
     fn icon_geometry_and_colours() {
         for state in [TrayState::Active, TrayState::Paused, TrayState::Error] {
-            let (ring, dot) = state.colors();
+            let (mark, dot) = state.colors();
             for size in [16u32, 20, 24, 32] {
                 let img = render_icon(state, size);
                 assert_eq!(img.len(), (size * size * 4) as usize);
-                let s = size as f64;
                 let c = size / 2;
+                let last = size - 1;
 
-                // Centre.
-                let centre = px(&img, size, c, c);
-                match dot {
-                    Some(d) => assert_eq!(centre, bgra(d), "{state:?} {size} centre"),
-                    None => assert_eq!(centre, [0, 0, 0, 0], "{state:?} {size} centre"),
+                // The centre is the mark's colour, fully opaque.
+                assert_eq!(px(&img, size, c, c), bgra(mark), "{state:?} {size} centre");
+                assert_eq!(px(&img, size, c - 1, c - 1), bgra(mark), "{state:?} {size}");
+
+                // Corners are transparent (the round dot does not reach its corner either).
+                for (x, y) in [(0, 0), (last, 0), (0, last), (last, last)] {
+                    assert_eq!(
+                        px(&img, size, x, y)[3],
+                        0,
+                        "{state:?} {size} corner {x},{y}"
+                    );
                 }
 
-                // The ring at 12, 3, 6 and 9 o'clock (radius = outer - stroke / 2).
-                let rm = 0.4375 * s - s / 16.0;
-                let row = (s / 2.0 - rm).floor() as u32;
-                let far = size - 1 - row;
-                for (x, y) in [(c, row), (far, c), (c, far), (row, c)] {
-                    let p = px(&img, size, x, y);
-                    assert!(p[3] >= 250, "{state:?} {size} ring alpha at {x},{y}: {p:?}");
-                    let want = bgra(ring);
-                    for k in 0..3 {
-                        let expect = (want[k] as u32 * p[3] as u32 / 255) as i32;
-                        assert!(
-                            (p[k] as i32 - expect).abs() <= 1,
-                            "{state:?} {size} ring colour"
-                        );
-                    }
-                }
-
-                // Corners.
-                for (x, y) in [(0, 0), (size - 1, 0), (0, size - 1), (size - 1, size - 1)] {
-                    assert_eq!(px(&img, size, x, y)[3], 0);
-                }
-
-                // A pixel wholly between dot and ring.
-                let dot_r = 0.1875 * s;
-                let inner = 0.4375 * s - s / 8.0;
-                let gap = (0..size / 2)
-                    .find(|&k| {
-                        // Pixel (c + k, c) spans dx in [k, k+1], dy in [0, 1].
-                        let min = k as f64;
-                        let max = ((k as f64 + 1.0).powi(2) + 1.0).sqrt();
-                        min >= dot_r && max <= inner
-                    })
-                    .expect("a gap pixel exists");
-                assert_eq!(px(&img, size, c + gap, c)[3], 0, "{state:?} {size} gap");
-
-                // Anti-aliasing, symmetry, premultiplication.
+                // Anti-aliased: partially transparent pixels along the edge.
+                let partial = img
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|p| p[3] > 0 && p[3] < 255)
+                    .count();
                 assert!(
-                    img.as_chunks::<4>()
-                        .0
-                        .iter()
-                        .any(|p| p[3] > 0 && p[3] < 255)
+                    partial >= size as usize,
+                    "{state:?} {size}: {partial} partial"
                 );
+
                 for y in 0..size {
                     for x in 0..size {
                         let p = px(&img, size, x, y);
-                        assert_eq!(p, px(&img, size, size - 1 - x, y), "mirror x");
-                        assert_eq!(p, px(&img, size, x, size - 1 - y), "mirror y");
                         assert!(
                             p[0] <= p[3] && p[1] <= p[3] && p[2] <= p[3],
                             "premultiplied"
                         );
+                        if dot.is_none() {
+                            // Four-fold symmetry: a quarter turn and a mirror image.
+                            let turned = px(&img, size, last - y, x);
+                            assert!(close(p, turned, 1), "{state:?} {size} turn {x},{y}");
+                            let mirrored = px(&img, size, last - x, y);
+                            assert!(close(p, mirrored, 1), "{state:?} {size} mirror {x},{y}");
+                        }
+                    }
+                }
+
+                if let Some(d) = dot {
+                    // The dot's centre is 22 % in from the right and bottom edges.
+                    let k = (DOT_C * size as f64).floor() as u32;
+                    assert_eq!(px(&img, size, k, k), bgra(d), "{state:?} {size} dot");
+                    // It touches both edges: the edge pixels in line with its centre are drawn.
+                    assert!(
+                        px(&img, size, last, k)[3] > 0,
+                        "{state:?} {size} right edge"
+                    );
+                    assert!(
+                        px(&img, size, k, last)[3] > 0,
+                        "{state:?} {size} bottom edge"
+                    );
+                    // The rest of the mark is unchanged: the top-left quadrant equals the
+                    // paused mark's.
+                    let paused = render_icon(TrayState::Paused, size);
+                    for y in 0..c {
+                        for x in 0..c {
+                            assert_eq!(px(&img, size, x, y), px(&paused, size, x, y));
+                        }
                     }
                 }
             }
         }
+    }
+
+    #[test]
+    fn mark_outline() {
+        let m = Mark::new();
+        // The four tips and the centre, inside.
+        for (x, y) in [(0.0, 0.0), (0.0, 9.5), (9.5, 0.0), (0.0, -9.5), (-9.5, 0.0)] {
+            assert!(m.contains(x, y), "{x},{y}");
+        }
+        // The stroke reaches 1.3 units past the tips, and no further.
+        assert!(m.contains(0.0, 10.75));
+        assert!(!m.contains(0.0, 10.85));
+        assert!(m.contains(-10.75, 0.0));
+        assert!(!m.contains(-10.85, 0.0));
+        // On the diagonal the curve is at 3.535 units per axis; the stroke adds 1.3 units
+        // (0.919 per axis).
+        assert!(m.contains(4.4, 4.4));
+        assert!(!m.contains(4.5, 4.5));
+        // The box's corners are far outside.
+        assert!(!m.contains(11.9, 11.9));
     }
 }

@@ -22,3 +22,13 @@ export function tokenPx(name: `--${string}`): number {
   const n = parseFloat(raw);
   return Number.isFinite(n) ? n : 0;
 }
+
+/** A token's raw value, such as an easing or an angle. */
+export function tokenString(name: `--${string}`): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/** True when the user asked for reduced motion: nothing animates (ui-spec 2.3). */
+export function reducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}

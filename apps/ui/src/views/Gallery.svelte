@@ -14,13 +14,17 @@
   import ClipCell from './clips/ClipCell.svelte';
   import { dbValueText, formatDayHeader, formatDb } from '../lib/format';
   import { iconNames } from '../lib/icons';
+  import Badge from '../lib/ui/Badge.svelte';
+  import Buddy from '../lib/ui/Buddy.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Checkbox from '../lib/ui/Checkbox.svelte';
   import Chip from '../lib/ui/Chip.svelte';
+  import Confetti from '../lib/ui/Confetti.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import InlineStatus, { type StatusMessage } from '../lib/ui/InlineStatus.svelte';
   import Keycap from '../lib/ui/Keycap.svelte';
   import Keys from '../lib/ui/Keys.svelte';
+  import Mark from '../lib/ui/Mark.svelte';
   import Menu from '../lib/ui/Menu.svelte';
   import Meter from '../lib/ui/Meter.svelte';
   import NoticeBar from '../lib/ui/NoticeBar.svelte';
@@ -29,35 +33,49 @@
   import Segmented from '../lib/ui/Segmented.svelte';
   import Select from '../lib/ui/Select.svelte';
   import Slider, { piecewiseScale } from '../lib/ui/Slider.svelte';
+  import Sticker from '../lib/ui/Sticker.svelte';
   import TextField from '../lib/ui/TextField.svelte';
   import Toggle from '../lib/ui/Toggle.svelte';
   import RecorderStatusButton from '../shell/RecorderStatus.svelte';
   import TopBar from '../shell/TopBar.svelte';
 
   const COLOURS = [
-    ['--bg-0', 'Window background, video letterbox'],
-    ['--bg-1', 'Panels, timeline lanes, thumbnails before load'],
-    ['--bg-2', 'Controls at rest, selected list row'],
-    ['--bg-3', 'Control hover'],
-    ['--bg-4', 'Control pressed, toggled-on neutral'],
-    ['--line-1', 'Hairlines between regions and lanes'],
+    ['--bg-0', 'Window background, the timeline well'],
+    ['--bg-1', 'Cards and panels, the tab capsule, thumbnails before load'],
+    ['--bg-2', 'Controls at rest, tiles, popovers and menus'],
+    ['--bg-3', 'Hover, the current tab, the chosen segment'],
+    ['--bg-4', 'Pressed, slider and meter tracks, toggle off'],
+    ['--bg-video', 'Behind the video (letterbox)'],
+    ['--line-1', 'Hairlines inside cards'],
     ['--line-2', 'Control borders, popover border'],
     ['--fg-0', 'Primary text, playhead'],
     ['--fg-1', 'Secondary text'],
-    ['--fg-2', 'Captions, ruler labels, hints'],
+    ['--fg-2', 'Captions, ruler labels, hints, meta lines'],
     ['--fg-3', 'Disabled text, muted waveform'],
-    ['--accent', 'Primary button, trim, current tab'],
+    ['--accent', 'Primary, on, selected, trim, the mark'],
     ['--accent-hover', ''],
     ['--accent-press', ''],
-    ['--accent-ink', 'Text on accent'],
+    ['--accent-lip', 'The lip under accent-filled buttons'],
+    ['--accent-ink', 'Text and icons on accent, the buddy\'s face'],
+    ['--accent-soft', 'Selected tile, loop and solo when on'],
     ['--ok', 'Buffering dot, success'],
     ['--warn', 'Warnings, mute-on'],
     ['--err', 'Errors, clipping'],
-    ['--track-game', 'Game lane waveform, meter, marker'],
-    ['--track-comms', 'Comms lane'],
-    ['--track-mic', 'Mic lane'],
+    ['--ok-soft', 'Banner and badge backgrounds'],
+    ['--warn-soft', ''],
+    ['--err-soft', ''],
+    ['--candy-1', 'Pink'],
+    ['--candy-2', 'Mint'],
+    ['--candy-3', 'Sky'],
+    ['--candy-4', 'Lilac'],
+    ['--candy-5', 'Peach'],
+    ['--candy-6', 'Lime'],
+    ['--track-game', 'Game lane (--candy-2)'],
+    ['--track-comms', 'Comms lane (--candy-3)'],
+    ['--track-mic', 'Mic lane (--candy-1)'],
     ['--scrim', 'Trimmed-out region overlay'],
-    ['--badge-bg', 'Duration badge (5.2)'],
+    ['--dim', 'Duration pill on a thumbnail'],
+    ['--selection', 'Selected text'],
   ] as const;
 
   // Library cells (5.2): one clip in each state. Images come from the mock (canvas rectangles).
@@ -108,14 +126,17 @@
   ];
 
   const TYPE_ROLES = [
-    ['caption', '11 / 16 · 600 · uppercase', 'Section label'],
-    ['small', '12 / 16 · 400', 'Secondary lines and help text'],
-    ['body', '13 / 20 · 400', 'Default text of the window'],
-    ['label', '13 / 20 · 600', 'Control labels, lane names'],
-    ['title-s', '15 / 20 · 600', 'Section and panel titles'],
-    ['title', '20 / 28 · 600 · Display', 'No clips yet'],
-    ['num-s', '11 / 16 · 400 · mono', '00:12.34  -12.0 dB  76 MB'],
-    ['num', '13 / 20 · 400 · mono', '00:12.34  -12.0 dB  76 MB'],
+    ['micro', '11 / 14 · 700 · round', 'Discord  M  S'],
+    ['caption', '12 / 16 · 700 · --fg-2', 'Section label'],
+    ['small', '12 / 16 · 500', 'Secondary lines and help text'],
+    ['body', '14 / 20 · 500', 'Press Alt F8 to save the last 30 seconds. C:\\Clips -> D:\\Exports'],
+    ['label', '14 / 20 · 700 · round', 'Control labels, buttons, lane names'],
+    ['title-s', '18 / 24 · 800 · round', 'Today'],
+    ['title', '24 / 32 · 800 · round', 'Settings'],
+    ['display', '32 / 40 · 900 · round', 'Nothing yoinked yet'],
+    ['num-s', '12 / 16 · 600 · tabular', '0:30  -12.0 dB  76 MB'],
+    ['num', '14 / 20 · 600 · tabular', '00:12.34 / 00:30.60  1111 8888'],
+    ['mono-s', '11 / 16 · 400 · monospaced, FFmpeg log only', 'frame= 1834 fps=412 q=-1.0 size=19MiB -> done'],
   ] as const;
 
   const VARIANTS = ['secondary', 'primary', 'ghost', 'danger'] as const;
@@ -166,6 +187,27 @@
   let menuAnchor: HTMLButtonElement | undefined = $state();
   let lastMenu = $state('');
   let status: StatusMessage | null = $state(null);
+  let confetti: Confetti | undefined = $state();
+  let galleryMark: Mark | undefined = $state();
+  let topBar: TopBar | undefined = $state();
+  let compactGain = $state(0);
+  const POSES = ['hello', 'yay', 'oops', 'sleepy'] as const;
+  const MARK_SIZES = [
+    ['16 px', 'var(--mark-s)'],
+    ['24 px', 'var(--brand-mark)'],
+    ['32 px', 'var(--buddy-s)'],
+    ['48 px', 'var(--buddy-m)'],
+  ] as const;
+  const LANES = [
+    ['game', 'var(--track-game)'],
+    ['comms', 'var(--track-comms)'],
+    ['mic', 'var(--track-mic)'],
+  ] as const;
+
+  function popMarks() {
+    galleryMark?.pop();
+    topBar?.popMark();
+  }
 
   const gainScale = piecewiseScale([
     [0, -60],
@@ -229,8 +271,9 @@
     <h1 class="title">Component gallery</h1>
     <p class="body muted">
       Development builds only. Every component of docs/ui-spec.md section 3 in its variants and states, on
-      <code class="num">--bg-0</code> (window) and <code class="num">--bg-1</code> (panels). Hover, pressed and focused
-      are forced with <code class="num">data-state</code> so they can be compared side by side.
+      <code class="num">--bg-0</code> (window) and <code class="num">--bg-1</code> (cards), the mark, the buddy and the
+      confetti. Hover, pressed and focused are forced with <code class="num">data-state</code> so they can be compared
+      side by side.
     </p>
   </header>
 
@@ -268,9 +311,51 @@
       {#each iconNames as name (name)}
         <div class="icon-cell">
           <Icon {name} />
+          <Button variant="ghost" icon={name} label={name} compact />
           <span class="num-s muted">{name}</span>
         </div>
       {/each}
+    </div>
+  </section>
+
+  <!-- Mark, buddy, confetti -->
+  <section>
+    <h2 class="caption">The mark and the buddy (2.5)</h2>
+    <div class="row">
+      <span class="small muted row-label">mark</span>
+      {#each MARK_SIZES as [name, size] (name)}
+        <span class="figure"><Mark {size} /><span class="num-s muted">{name}</span></span>
+      {/each}
+      <span class="figure"><Mark size="var(--buddy-s)" color="var(--fg-2)" /><span class="num-s muted">tray grey</span></span>
+      <span class="figure placeholder"><Mark size="var(--buddy-s)" color="var(--bg-3)" /></span>
+      <span class="num-s muted">placeholder</span>
+    </div>
+    <div class="row">
+      <span class="small muted row-label">mark pop</span>
+      <Mark bind:this={galleryMark} size="var(--buddy-m)" />
+      <Button onclick={popMarks}>Pop the mark</Button>
+      <span class="small muted">Pops this mark and the top bar's (at the bottom of the page), once.</span>
+    </div>
+    <div class="row">
+      <span class="small muted row-label">buddy, 120 px</span>
+      {#each POSES as pose (pose)}
+        <span class="figure"><Buddy {pose} size="var(--buddy-l)" /><span class="num-s muted">{pose}</span></span>
+      {/each}
+    </div>
+    <div class="row">
+      <span class="small muted row-label">buddy, 32 px</span>
+      {#each POSES as pose (pose)}
+        <span class="figure"><Buddy {pose} size="var(--buddy-s)" /><span class="num-s muted">{pose}</span></span>
+      {/each}
+    </div>
+    <div class="row">
+      <span class="small muted row-label">confetti</span>
+      <span class="figure confetti-stage">
+        <Buddy pose="yay" size="var(--buddy-m)" />
+        <span class="confetti-origin"><Confetti bind:this={confetti} /></span>
+      </span>
+      <Button variant="primary" icon="sparkle" onclick={() => confetti?.fire()}>Throw confetti</Button>
+      <span class="small muted">Fourteen pieces, once; nothing under reduced motion.</span>
     </div>
   </section>
 
@@ -296,8 +381,11 @@
     {/each}
     <div class="row">
       <span class="small muted row-label">large</span>
-      <Button large variant="primary">Export</Button>
+      <Button large variant="primary" icon="sparkle">Export</Button>
+      <Button large variant="primary" data-state="hover">Export</Button>
+      <Button large variant="primary" data-state="active">Export</Button>
       <Button large>Cancel</Button>
+      <Button large data-state="active">Cancel</Button>
       <Button large variant="primary" disabled>Export</Button>
     </div>
     <div class="row">
@@ -311,11 +399,24 @@
       <Button variant="ghost" icon="close" label="Close" data-state="hover" />
       <Button variant="ghost" icon="close" label="Close" data-state="focus" />
       <Button variant="ghost" icon="close" label="Close" disabled />
+      <Button variant="primary" icon="play" label="Play" />
+    </div>
+    <div class="row">
+      <span class="small muted row-label">compact icon</span>
+      <Button variant="ghost" icon="close" label="Close" compact />
+      <Button icon="more" label="More" compact />
+      <Button variant="ghost" icon="frame-back" label="Previous frame" compact data-state="hover" />
+      <Button variant="ghost" icon="loop" label="Loop" compact pressed={true} />
+      <Button variant="ghost" icon="trash" label="Delete" compact disabled />
     </div>
     <div class="row">
       <span class="small muted row-label">icon and text</span>
-      <Button variant="ghost" icon="chevron-left">Clips</Button>
+      <Button icon="chevron-left">Clips</Button>
       <Button icon="folder">Show in folder</Button>
+      <Button variant="primary" icon="sparkle">Export…</Button>
+      <Button variant="primary" icon="sparkle" pressed={true}>Export…</Button>
+      <Button variant="danger" icon="trash">Delete</Button>
+      <Button variant="ghost" icon="plus">Add app…</Button>
       <Button>Save replay <Keys combo="Alt+F8" /></Button>
       <Button disabled>Save replay <Keys combo="Alt+F8" /></Button>
     </div>
@@ -392,6 +493,8 @@
         <Toggle label="On" bind:checked={on} />
         <Toggle label="Off" bind:checked={off} />
         <Toggle label="Focused" checked={true} data-state="focus" />
+        <Toggle label="Pressed on" checked={true} data-state="active" />
+        <Toggle label="Pressed off" checked={false} data-state="active" />
         <Toggle label="Disabled on" checked={true} disabled />
         <Toggle label="Disabled off" checked={false} disabled />
         <span class="spacer-s"></span>
@@ -432,6 +535,12 @@
           <span class="cell"><TextField label="Title" bind:value={text} /></span>
           <span class="cell"><TextField label="Focused" value="Focused" data-state="focus" /></span>
           <span class="cell"><TextField label="Disabled" value="Disabled" disabled /></span>
+
+          <span class="small muted">compact</span>
+          <span class="cell"><TextField label="Clip name" value="Ace on Mirage" compact /></span>
+          <span class="w56"><NumberField label="Gain" value={-12} decimals={1} unit="dB" compact /></span>
+          <span class="w64"><NumberField label="Custom size" value={25} unit="MB" compact /></span>
+          <span class="w56"><NumberField label="Disabled" value={0} decimals={1} unit="dB" compact disabled /></span>
 
           <span class="small muted">NumberField</span>
           <span class="w96"><NumberField label="Replay length" bind:value={seconds} min={5} max={600} unit="s" /></span>
@@ -489,6 +598,33 @@
       </span>
       <span class="num">{formatDb(gain, -60)}</span>
 
+      <span class="small muted">compact, lane fills</span>
+      <span class="lane-sliders">
+        {#each LANES as [lane, fill] (lane)}
+          <span class="w124">
+            <Slider
+              label="{lane} gain"
+              bind:value={compactGain}
+              min={-60}
+              max={12}
+              step={1}
+              fineStep={0.1}
+              ticks={[0]}
+              snaps={[0]}
+              scale={gainScale}
+              compact
+              {fill}
+              valueText={(v) => dbValueText(v, -60)}
+            />
+          </span>
+        {/each}
+      </span>
+      <span class="num">{formatDb(compactGain, -60)}</span>
+
+      <span class="small muted">hover</span>
+      <span class="w240"><Slider label="Hover" value={60} min={0} max={100} data-state="hover" /></span>
+      <span></span>
+
       <span class="small muted">focused</span>
       <span class="w240"><Slider label="Focused" value={40} min={0} max={100} data-state="focus" /></span>
       <span></span>
@@ -517,6 +653,28 @@
       <Keys combo="Alt+F8" />
       <Keys combo="Ctrl+Shift+Z" />
       <span class="body muted">Press <Keys combo="Alt+F8" /> to save the last 30 seconds.</span>
+    </div>
+  </section>
+
+  <!-- Badge, Sticker -->
+  <section>
+    <h2 class="caption">Badge and Sticker</h2>
+    {#each ['bg-0', 'bg-1'] as bg (bg)}
+      <div class="surface {bg} row">
+        <span class="num-s muted row-label">--{bg}</span>
+        <Badge track="game" /><Badge track="comms" /><Badge track="mic" /><Badge track={4} />
+        <span class="spacer-s"></span>
+        <Badge track="game" small /><Badge track="comms" small /><Badge track="mic" small /><Badge track={4} small />
+        <span class="spacer-s"></span>
+        <Sticker text="Discord" color="var(--candy-1)" turn="var(--sticker-discord-turn)" />
+        <Sticker text="Nitro Basic" color="var(--candy-4)" turn="var(--sticker-nitro-turn)" />
+      </div>
+    {/each}
+    <div class="row">
+      <span class="small muted row-label">track rows</span>
+      <span class="track-row"><Badge track="game" /><span class="label">Game</span></span>
+      <span class="track-row"><Badge track="comms" /><span class="label">Comms</span></span>
+      <span class="track-row"><Badge track="mic" /><span class="label">Mic</span></span>
     </div>
   </section>
 
@@ -597,7 +755,7 @@
     <div class="row">
       <span class="small muted row-label">static</span>
       <div class="static-popover">
-        <p class="body">A popover: --bg-1, radius 6, padding 4, border --line-2, the only shadow.</p>
+        <p class="body">A popover: --bg-2, radius 16, padding 8, border --line-2, --shadow-float.</p>
       </div>
       <div class="static-tooltip small">Search clips <Keys combo="Ctrl+F" /></div>
     </div>
@@ -609,6 +767,7 @@
     <div class="notices">
       <NoticeBar message="The recorder is not running, so settings cannot be changed." action="Start recorder" />
       <NoticeBar tone="err" message="The clips folder D:\Clips cannot be read." action="Choose folder…" />
+      <NoticeBar message="FFmpeg was not found, so thumbnails cannot be made." />
     </div>
     <div class="row">
       <span class="small muted row-label">inline status</span>
@@ -657,14 +816,14 @@
       <div class="clip-case"><span class="small muted">no thumbnail (loading, or no FFmpeg)</span><ClipCell clip={demoClip} /></div>
     </div>
     <div class="day-headers">
-      {#each dayHeaders as h (h)}<span class="caption">{h}</span>{/each}
+      {#each dayHeaders as h (h)}<span class="title-s">{h}</span>{/each}
     </div>
   </section>
 
   <!-- Top bar -->
   <section>
     <h2 class="caption">Top bar (4), live</h2>
-    <div class="topbar-frame"><TopBar /></div>
+    <div class="topbar-frame"><TopBar bind:this={topBar} /></div>
   </section>
 </div>
 
@@ -714,7 +873,6 @@
     flex-direction: column;
     gap: var(--s-16);
     padding: var(--s-24) 0;
-    border-top: var(--hairline) solid var(--line-1);
   }
 
   .swatches {
@@ -752,7 +910,7 @@
 
   .icons {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(calc(var(--s-48) * 3), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--s-48) * 4), 1fr));
     gap: var(--s-8);
   }
 
@@ -760,17 +918,20 @@
     display: flex;
     align-items: center;
     gap: var(--s-12);
-    height: var(--s-32);
-    padding: 0 var(--s-8);
-    border: var(--hairline) solid var(--line-1);
-    border-radius: var(--r-1);
+    height: var(--h-large);
+    padding: 0 var(--s-12);
+    border-radius: var(--r-2);
+    background: var(--bg-1);
   }
 
   .surface {
     position: relative;
     padding: var(--s-16);
-    border: var(--hairline) solid var(--line-1);
-    border-radius: var(--r-2);
+    border-radius: var(--r-3);
+  }
+
+  .surface.bg-0 {
+    box-shadow: inset 0 0 0 var(--hairline) var(--line-1);
   }
 
   .surface.bg-0 {
@@ -876,11 +1037,11 @@
 
   .static-popover {
     max-width: var(--status-popover-w);
-    padding: var(--s-4);
+    padding: var(--s-8);
     border: var(--hairline) solid var(--line-2);
-    border-radius: var(--r-2);
-    background: var(--bg-1);
-    box-shadow: var(--shadow-popover);
+    border-radius: var(--r-3);
+    background: var(--bg-2);
+    box-shadow: var(--shadow-float);
   }
 
   .static-popover p {
@@ -891,15 +1052,64 @@
     display: inline-flex;
     align-items: center;
     gap: var(--s-8);
-    padding: var(--s-4) var(--s-8);
+    padding: var(--tooltip-pad-y) var(--tooltip-pad-x);
     border-radius: var(--r-1);
     background: var(--bg-4);
+    box-shadow: var(--shadow-float);
   }
 
   .notices {
     display: flex;
     flex-direction: column;
-    border: var(--hairline) solid var(--line-1);
+    gap: var(--s-8);
+    max-width: var(--settings-content-max);
+  }
+
+  .figure {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s-8);
+  }
+
+  .placeholder {
+    justify-content: center;
+    width: var(--clip-min-w);
+    aspect-ratio: var(--thumb-aspect);
+    border-radius: var(--r-3);
+    background: var(--bg-1);
+  }
+
+  .confetti-stage {
+    position: relative;
+  }
+
+  .confetti-origin {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+  }
+
+  .lane-sliders {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-4);
+  }
+
+  .track-row {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-8);
+  }
+
+  .w56 {
+    display: block;
+    width: var(--lane-db-w);
+  }
+
+  .w64 {
+    display: block;
+    width: var(--status-meter-w);
   }
 
   .recorder-states {
@@ -915,6 +1125,7 @@
   }
 
   .topbar-frame {
-    border: var(--hairline) solid var(--line-1);
+    border-radius: var(--r-3);
+    box-shadow: inset 0 0 0 var(--hairline) var(--line-1);
   }
 </style>

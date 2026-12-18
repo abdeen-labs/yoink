@@ -25,16 +25,25 @@
 </div>
 
 <style>
+  /* A rounded banner (ui-spec 3, "Notice banner"): a tint of the tone, the warning icon in the
+     tone, the message, one text action at the right. Long messages wrap. */
   .notice {
     display: flex;
     align-items: center;
     gap: var(--s-8);
-    height: var(--notice-h);
-    padding: 0 var(--s-4) 0 var(--s-16);
-    background: var(--bg-2);
-    border-bottom: var(--hairline) solid var(--line-1);
+    min-height: var(--notice-h);
+    padding: 0 var(--s-8) 0 var(--s-12);
+    border-radius: var(--r-2);
     color: var(--fg-0);
     flex: none;
+  }
+
+  .warn {
+    background: var(--warn-soft);
+  }
+
+  .err {
+    background: var(--err-soft);
   }
 
   .icon {
@@ -52,8 +61,7 @@
   .message {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    padding: var(--s-8) 0;
+    overflow-wrap: anywhere;
   }
 </style>

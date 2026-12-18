@@ -1,12 +1,26 @@
 /* SPDX-License-Identifier: Apache-2.0
    Copyright 2026 Abdeen Industries */
 
-/* Reset, typography roles, focus ring, scrollbars (docs/ui-spec.md sections 2.2 and 2.3). */
+/* Reset, typography roles, focus ring, scroll bars, selection, reduced motion
+   (docs/ui-spec.md sections 2.2 and 2.3). */
 
+/*
+ * Allo's axes on every element. font-variation-settings replaces rather than adds, and an
+ * inherited value would keep the roundness of the element that set it, so every element sets
+ * it again from --rond, which the type roles change (`--rond: var(--rond-round)`).
+ * Typed-arrow ligatures (clig) are off everywhere: no path, file name or log line changes shape.
+ */
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+  font-optical-sizing: auto;
+  font-variation-settings: "ROND" var(--rond);
+  font-feature-settings: "clig" 0;
+}
+
+:root {
+  --rond: var(--rond-text);
 }
 
 html,
@@ -18,10 +32,10 @@ body {
 body {
   background: var(--bg-0);
   color: var(--fg-0);
-  font-family: var(--font-ui);
+  font-family: var(--font);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-  font-weight: var(--fw-regular);
+  font-weight: var(--fw-medium);
   text-align: left;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -54,11 +68,15 @@ ol {
   list-style: none;
 }
 
+/* Not the `font` shorthand: it would reset the variation and feature settings above. */
 button,
 input,
 select,
 textarea {
-  font: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: inherit;
   color: inherit;
   letter-spacing: inherit;
 }
@@ -73,77 +91,112 @@ textarea,
   user-select: text;
 }
 
-kbd {
-  font: inherit;
+kbd,
+code {
+  font-family: inherit;
+  font-size: inherit;
 }
 
 svg {
   display: block;
 }
 
-/* Typography roles (2.2). Used everywhere instead of ad-hoc font sizes. */
+::selection {
+  background: var(--selection);
+}
+
+/*
+ * Typography roles (2.2). Used everywhere instead of ad-hoc font sizes. Round roles set the
+ * roundness axis to --rond-round; the rest keep --rond-text.
+ */
+.micro {
+  --rond: var(--rond-round);
+  font-family: var(--font);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+}
+
 .caption {
-  font-family: var(--font-ui);
+  font-family: var(--font);
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
-  font-weight: var(--fw-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--caption-tracking);
+  font-weight: var(--fw-bold);
   color: var(--fg-2);
 }
 
 .small {
-  font-family: var(--font-ui);
+  font-family: var(--font);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
-  font-weight: var(--fw-regular);
+  font-weight: var(--fw-medium);
 }
 
 .body {
-  font-family: var(--font-ui);
+  font-family: var(--font);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-  font-weight: var(--fw-regular);
+  font-weight: var(--fw-medium);
 }
 
 .label {
-  font-family: var(--font-ui);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  font-weight: var(--fw-semibold);
+  --rond: var(--rond-round);
+  font-family: var(--font);
+  font-size: var(--fs-label);
+  line-height: var(--lh-label);
+  font-weight: var(--fw-bold);
 }
 
 .title-s {
-  font-family: var(--font-ui);
+  --rond: var(--rond-round);
+  font-family: var(--font);
   font-size: var(--fs-title-s);
   line-height: var(--lh-title-s);
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-extrabold);
 }
 
 .title {
-  font-family: var(--font-display);
+  --rond: var(--rond-round);
+  font-family: var(--font);
   font-size: var(--fs-title);
   line-height: var(--lh-title);
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-extrabold);
+}
+
+.display {
+  --rond: var(--rond-round);
+  font-family: var(--font);
+  font-size: var(--fs-display);
+  line-height: var(--lh-display);
+  font-weight: var(--fw-black);
 }
 
 .num-s {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: var(--fs-num-s);
   line-height: var(--lh-num-s);
-  font-weight: var(--fw-regular);
+  font-weight: var(--fw-semibold);
   font-variant-numeric: tabular-nums;
 }
 
 .num {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: var(--fs-num);
   line-height: var(--lh-num);
-  font-weight: var(--fw-regular);
+  font-weight: var(--fw-semibold);
   font-variant-numeric: tabular-nums;
 }
 
-/* Focus (2.3): on :focus-visible only. [data-state~="focus"] lets the gallery show it. */
+/* The FFmpeg log in the export panel, and nothing else. */
+.mono-s {
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-s);
+  line-height: var(--lh-mono-s);
+  font-weight: var(--fw-regular);
+}
+
+/* Focus (2.3): on :focus-visible only; the outline follows the element's radius.
+   [data-state~="focus"] lets the gallery show it. */
 :focus {
   outline: none;
 }
@@ -167,8 +220,40 @@ svg {
   border: 0;
 }
 
-/* Scrollbars: thin, neutral, dark. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--bg-4) transparent;
+/* Scroll bars: thin, rounded, in the window's colours. (The standard scrollbar-width and
+   scrollbar-color would switch these off in Chromium, so they are not set.) */
+::-webkit-scrollbar {
+  width: var(--scrollbar);
+  height: var(--scrollbar);
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: var(--scrollbar-gap) solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-4);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--fg-3);
+}
+
+::-webkit-scrollbar-corner,
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* 2.3: reduced motion removes every transition and animation. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

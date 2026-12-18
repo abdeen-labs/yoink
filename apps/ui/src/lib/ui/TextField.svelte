@@ -13,14 +13,14 @@
     icon?: IconName | undefined;
     type?: 'text' | 'search';
     el?: HTMLInputElement | undefined;
-    /** A 20 px field (--lane-row-h) that replaces a line of text, such as the editor title. */
+    /** A compact 22 px field (--h-compact) that replaces a line of text, such as the editor title. */
     compact?: boolean;
   }
 
   let { value = $bindable(''), label, icon, type = 'text', el = $bindable(), compact = false, ...rest }: Props = $props();
 </script>
 
-<span class="field" class:with-icon={icon !== undefined} class:compact>
+<span class="field" class:with-icon={icon !== undefined} class:pill={type === 'search' || icon !== undefined} class:compact>
   {#if icon}<span class="lead" aria-hidden="true"><Icon name={icon} /></span>{/if}
   <input bind:this={el} bind:value class="body" {type} aria-label={label} spellcheck="false" autocomplete="off" {...rest} />
 </span>
@@ -37,26 +37,38 @@
   input {
     width: 100%;
     min-width: 0;
-    height: var(--control-h);
+    height: var(--h-control);
     margin: 0;
-    padding: 0 var(--s-8);
-    border: var(--hairline) solid var(--line-2);
-    border-radius: var(--r-1);
-    background: var(--bg-1);
+    padding: 0 var(--s-12);
+    border: var(--border-thick) solid var(--line-2);
+    border-radius: var(--r-2);
+    background: var(--bg-0);
     color: var(--fg-0);
     transition: border-color var(--t-fast) var(--ease);
   }
 
+  /* The search form: a pill with the icon inside. */
+  .pill input {
+    border-radius: var(--r-pill);
+  }
+
   .compact input {
-    height: var(--lane-row-h);
+    height: var(--h-compact);
+    padding: 0 var(--s-8);
+    border-radius: var(--r-1);
   }
 
   .with-icon input {
-    padding-left: calc(var(--s-8) + var(--icon) + var(--s-8));
+    padding-left: calc(var(--s-12) + var(--icon) + var(--s-8));
   }
 
   input::placeholder {
     color: var(--fg-2);
+  }
+
+  input:hover:not(:disabled),
+  input[data-state~='hover']:not(:disabled) {
+    border-color: var(--fg-3);
   }
 
   input:focus,
@@ -66,6 +78,7 @@
 
   input:disabled {
     color: var(--fg-3);
+    border-color: var(--bg-4);
   }
 
   input:disabled::placeholder {
@@ -78,7 +91,7 @@
 
   .lead {
     position: absolute;
-    left: var(--s-8);
+    left: var(--s-12);
     display: flex;
     color: var(--fg-2);
     pointer-events: none;

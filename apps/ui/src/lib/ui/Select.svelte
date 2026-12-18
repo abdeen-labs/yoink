@@ -41,7 +41,7 @@
 
 <span class="select" class:disabled>
   <select
-    class="body"
+    class="label"
     value={String(index)}
     {disabled}
     aria-label={label}
@@ -69,12 +69,12 @@
 
   select {
     appearance: none;
-    height: var(--control-h);
+    height: var(--h-control);
     max-width: 100%;
     margin: 0;
-    padding: 0 calc(var(--s-8) + var(--icon) + var(--s-8)) 0 var(--s-8);
+    padding: 0 var(--select-pad-r) 0 var(--select-pad-l);
     border: var(--hairline) solid var(--line-2);
-    border-radius: var(--r-1);
+    border-radius: var(--r-pill);
     background: var(--bg-2);
     color: var(--fg-0);
     text-overflow: ellipsis;
@@ -91,7 +91,7 @@
   }
 
   option {
-    background: var(--bg-1);
+    background: var(--bg-2);
     color: var(--fg-0);
   }
 
@@ -101,7 +101,7 @@
 
   .chevron {
     position: absolute;
-    right: var(--s-8);
+    right: var(--select-pad-l);
     display: flex;
     color: var(--fg-1);
     pointer-events: none;

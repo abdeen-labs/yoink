@@ -41,14 +41,14 @@
     height: var(--toggle-h);
     padding: 0;
     border: 0;
-    border-radius: var(--toggle-radius);
+    border-radius: var(--r-pill);
     background: var(--bg-4);
     flex: none;
     vertical-align: middle;
     transition: background-color var(--t-fast) var(--ease);
   }
 
-  /* Extends the pointer target to the 24 px minimum. */
+  /* Extends the pointer target to the 24 px minimum (the toggle is that high already). */
   .toggle::after {
     content: '';
     position: absolute;
@@ -58,26 +58,37 @@
     bottom: calc((var(--toggle-h) - var(--target-min)) / 2);
   }
 
+  /* The knob travels with the spring; while pressed it is wider, stretching towards the
+     middle. */
   .knob {
+    --travel: calc(var(--toggle-w) - 2 * var(--toggle-inset) - var(--toggle-knob));
     position: absolute;
-    top: calc((var(--toggle-h) - var(--toggle-knob)) / 2);
-    left: calc((var(--toggle-h) - var(--toggle-knob)) / 2);
+    top: var(--toggle-inset);
+    left: var(--toggle-inset);
     width: var(--toggle-knob);
     height: var(--toggle-knob);
-    border-radius: 50%;
+    border-radius: var(--r-pill);
     background: var(--fg-1);
+    box-shadow: var(--shadow-knob);
     transition:
-      transform var(--t-fast) var(--ease),
+      transform var(--t-fast) var(--ease-spring),
+      width var(--t-fast) var(--ease),
       background-color var(--t-fast) var(--ease);
   }
 
+  .toggle:active:not(:disabled) .knob,
+  .toggle[data-state~='active']:not(:disabled) .knob {
+    --travel: calc(var(--toggle-w) - 2 * var(--toggle-inset) - var(--toggle-knob-press));
+    width: var(--toggle-knob-press);
+  }
+
   .toggle[aria-checked='true'] {
-    background: var(--fg-0);
+    background: var(--accent);
   }
 
   .toggle[aria-checked='true'] .knob {
-    background: var(--bg-0);
-    transform: translateX(calc(var(--toggle-w) - var(--toggle-h)));
+    background: var(--accent-ink);
+    transform: translateX(var(--travel));
   }
 
   .toggle:disabled {
@@ -86,6 +97,7 @@
 
   .toggle:disabled .knob {
     background: var(--fg-3);
+    box-shadow: none;
   }
 
   .toggle[aria-checked='true']:disabled {

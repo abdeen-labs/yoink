@@ -93,6 +93,9 @@ export const ALLOWED = new Set([
   'BSL-1.0',
   'Unlicense',
   'MPL-2.0',
+  // A font licence (Allo, D-47): it lets the font be bundled and redistributed with any program,
+  // including an Apache-2.0 one, when shipped unmodified with its copyright notice and licence text.
+  'OFL-1.1',
 ]);
 
 function tokenize(expr) {
@@ -224,6 +227,7 @@ function selfTest() {
     ['UNLICENSED', false],
     ['MIT, Apache-2.0', false],
     ['  MIT  ', true],
+    ['OFL-1.1', true],
   ];
   let failed = 0;
   for (const [expr, want] of cases) {
@@ -260,7 +264,8 @@ function selfTest() {
 // ---------------------------------------------------------------------------------------------
 // Collection
 
-const LICENCE_FILE = /^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE|COPYRIGHT)/i;
+// OFL: fonts under the SIL Open Font License ship their licence as OFL.txt.
+const LICENCE_FILE = /^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE|COPYRIGHT|OFL)/i;
 
 /** Top-level licence files of a package directory, sorted by name. */
 function licenceFiles(dir) {
@@ -502,7 +507,10 @@ function policyErrors(packages) {
   return errors;
 }
 
-/** Entries of the "Rust crates" and "npm packages" sections of THIRD_PARTY_NOTICES. */
+/**
+ * Entries of the "Rust crates" and "npm packages" sections of THIRD_PARTY_NOTICES. The "Fonts"
+ * section lists npm packages too (allo-font), so it counts as npm.
+ */
 function parseNotices(text) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const out = { rust: new Map(), npm: new Map() };
@@ -510,7 +518,7 @@ function parseNotices(text) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (/^-{3,}$/.test(lines[i + 1] ?? '')) {
-      section = /^Rust crates/.test(line) ? 'rust' : /^npm packages/.test(line) ? 'npm' : null;
+      section = /^Rust crates/.test(line) ? 'rust' : /^(npm packages|Fonts)/.test(line) ? 'npm' : null;
       continue;
     }
     if (!section) continue;

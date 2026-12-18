@@ -66,6 +66,11 @@
     /** Spoken value, such as `+3.5 decibels`. */
     valueText?: ((value: number) => string) | undefined;
     disabled?: boolean;
+    /** The lane gain form: a 6 px track and a 14 px thumb in a 22 px band. */
+    compact?: boolean;
+    /** Colour of the filled part, a colour token such as `var(--track-game)` (default the
+     *  accent). */
+    fill?: string | undefined;
     /** Every change, while dragging too. */
     oninput?: (value: number) => void;
     /** A finished change (pointer up, key, wheel, reset). */
@@ -92,6 +97,8 @@
     'aria-labelledby': labelledBy,
     valueText,
     disabled = false,
+    compact = false,
+    fill,
     oninput,
     onchange,
     'data-state': dataState,
@@ -214,6 +221,8 @@
 <div
   class="slider"
   class:disabled
+  class:compact
+  style:--fill={fill}
   role="slider"
   tabindex={disabled ? -1 : 0}
   aria-label={label}
@@ -246,22 +255,33 @@
 </div>
 
 <style>
-  /* The track is centred in a 20 px band (thumb height plus room) so ticks sit below it. */
+  /* The track is centred on the thumb, which fills the band's height; ticks sit below the
+     track. The track is inset by half a thumb on each side so the thumb never overflows. */
   .slider {
+    --thumb: var(--slider-thumb);
+    --track: var(--slider-track);
+    --band: var(--slider-h);
     position: relative;
     width: 100%;
     min-width: var(--s-48);
-    height: var(--slider-h);
-    padding: 0 calc(var(--slider-thumb-w) / 2);
+    height: var(--band);
     touch-action: none;
+    border-radius: var(--r-pill);
+  }
+
+  .compact {
+    --thumb: var(--slider-thumb-compact);
+    --track: var(--slider-track-compact);
+    --band: var(--slider-h-compact);
   }
 
   .track {
     position: absolute;
-    left: calc(var(--slider-thumb-w) / 2);
-    right: calc(var(--slider-thumb-w) / 2);
-    top: calc((var(--slider-thumb-h) - var(--slider-track)) / 2);
-    height: var(--slider-track);
+    left: calc(var(--thumb) / 2);
+    right: calc(var(--thumb) / 2);
+    top: calc((var(--band) - var(--track)) / 2);
+    height: var(--track);
+    border-radius: var(--r-pill);
     background: var(--bg-4);
   }
 
@@ -270,24 +290,32 @@
     left: 0;
     top: 0;
     bottom: 0;
-    background: var(--fg-1);
+    border-radius: var(--r-pill);
+    background: var(--fill, var(--accent));
   }
 
   .thumb {
     position: absolute;
-    top: calc((var(--slider-track) - var(--slider-thumb-h)) / 2);
-    width: var(--slider-thumb-w);
-    height: var(--slider-thumb-h);
-    margin-left: calc(var(--slider-thumb-w) / -2);
-    border-radius: var(--slider-thumb-radius);
+    top: calc((var(--track) - var(--thumb)) / 2);
+    width: var(--thumb);
+    height: var(--thumb);
+    margin-left: calc(var(--thumb) / -2);
+    border-radius: var(--r-pill);
     background: var(--fg-0);
+    box-shadow: var(--shadow-knob);
+    transition: transform var(--t-fast) var(--ease-spring);
+  }
+
+  .slider:hover:not(.disabled) .thumb,
+  .slider[data-state~='hover']:not(.disabled) .thumb {
+    transform: scale(var(--thumb-hover-scale));
   }
 
   .ticks {
     position: absolute;
-    left: calc(var(--slider-thumb-w) / 2);
-    right: calc(var(--slider-thumb-w) / 2);
-    top: var(--slider-thumb-h);
+    left: calc(var(--thumb) / 2);
+    right: calc(var(--thumb) / 2);
+    top: calc((var(--band) + var(--track)) / 2 + var(--tick-w));
     height: var(--tick-h);
   }
 
@@ -297,6 +325,7 @@
     width: var(--tick-w);
     height: var(--tick-h);
     margin-left: calc(var(--tick-w) / -2);
+    border-radius: var(--r-pill);
     background: var(--line-2);
   }
 
@@ -306,5 +335,6 @@
 
   .disabled .thumb {
     background: var(--fg-3);
+    box-shadow: none;
   }
 </style>

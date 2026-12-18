@@ -39,6 +39,8 @@ export function place(el: HTMLElement, anchor: Anchor, placement: Placement, gap
 
   left = Math.max(margin, Math.min(left, vw - margin - w));
   top = Math.max(margin, Math.min(top, vh - margin - h));
+  // The side it opened on: popovers and menus grow from the edge nearest the anchor.
+  el.dataset.side = vertical;
   el.style.left = `${Math.round(left)}px`;
   el.style.top = `${Math.round(top)}px`;
 }

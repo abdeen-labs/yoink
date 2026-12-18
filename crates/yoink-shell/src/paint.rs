@@ -1,27 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! Painting the toast with GDI (ui-spec 10). Layout at 96 DPI, scaled to the monitor's DPI:
-//! accent bar x 0..3 over the full height, text from x = 16 to 16 px before the right edge,
-//! line 1 in y 11..29 (13 px semibold), line 2 in y 29..45 (12 px regular).
+//! Painting the toast with GDI (ui-spec 10). Layout at 96 DPI (300 x 64), scaled to the
+//! monitor's DPI: the mark, 28 px, at x 16..44 and centred vertically (y 18..46), in the accent
+//! or, for a failure, the error colour; text from x = 56 to 16 px before the right edge, the two
+//! lines centred as a pair: line 1 in y 14..34 (Segoe UI Variable Display 15 px bold), line 2 in
+//! y 34..50 (Segoe UI Variable Text 12 px regular). No font or image file is loaded: the mark is
+//! rasterised by `icon::render_mark` and the faces are the system's.
 
+use std::ffi::c_void;
 use std::sync::OnceLock;
 
 use windows::Win32::Foundation::{COLORREF, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
-    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleDC, CreateFontIndirectW,
-    CreateSolidBrush, DEFAULT_CHARSET, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
-    DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EnumFontFamiliesExW, FW_NORMAL, FW_SEMIBOLD,
-    FillRect, FrameRect, HDC, LOGFONTW, OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor,
-    TEXTMETRICW, TRANSPARENT,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS,
+    CreateCompatibleDC, CreateFontIndirectW, CreateSolidBrush, DEFAULT_CHARSET, DIB_RGB_COLORS,
+    DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject,
+    DrawTextW, EnumFontFamiliesExW, FW_BOLD, FW_NORMAL, FillRect, FrameRect, HDC, LOGFONTW,
+    OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetDIBitsToDevice, SetTextColor, TEXTMETRICW,
+    TRANSPARENT,
 };
 
 use crate::colors;
 use crate::dpi::scale;
+use crate::icon::render_mark;
 use crate::toast::ToastContent;
 
-const FACE_PRIMARY: &str = "Segoe UI Variable Text";
+/// Line 1's face.
+const FACE_DISPLAY: &str = "Segoe UI Variable Display";
+/// Line 2's face.
+const FACE_TEXT: &str = "Segoe UI Variable Text";
+/// Used for either when the Segoe UI Variable family is missing.
 const FACE_FALLBACK: &str = "Segoe UI";
+
+/// Layout at 96 DPI.
+const MARK_X: i32 = 16;
+const MARK_SIZE: i32 = 28;
+const TEXT_X: i32 = 56;
+const PAD_RIGHT: i32 = 16;
+const LINE1: (i32, i32) = (14, 34);
+const LINE2: (i32, i32) = (34, 50);
+const LINE1_PX: i32 = 15;
+const LINE2_PX: i32 = 12;
 
 pub(crate) fn colorref(rgb: u32) -> COLORREF {
     // COLORREF is 0x00BBGGRR.
@@ -34,8 +54,8 @@ pub fn paint_toast(hdc: isize, width: i32, height: i32, dpi: u32, content: &Toas
     paint(HDC(hdc as *mut _), width, height, dpi, content, false);
 }
 
-/// As [`paint_toast`]; with `own_border` a 1 px `#363C45` frame is drawn too (used when DWM
-/// refused the border colour) and the bar sits inside it.
+/// As [`paint_toast`]; with `own_border` a 1 px `#3F3960` frame is drawn too (used when DWM
+/// refused the border colour).
 pub(crate) fn paint(
     hdc: HDC,
     width: i32,
@@ -50,61 +70,111 @@ pub(crate) fn paint(
         right: width,
         bottom: height,
     };
-    let inset = own_border as i32;
-    let bar_rgb = if content.ok {
+    let mark_rgb = if content.ok {
         colors::ACCENT
     } else {
         colors::ERR
     };
-    let bar = RECT {
-        left: inset,
-        top: inset,
-        right: inset + scale(3, dpi),
-        bottom: height - inset,
-    };
-    let text_left = scale(16, dpi);
-    let text_right = width - scale(16, dpi);
-    let line1 = RECT {
+    let mark_size = scale(MARK_SIZE, dpi);
+    let mark_x = scale(MARK_X, dpi);
+    let mark_y = (height - mark_size) / 2;
+    let text_left = scale(TEXT_X, dpi);
+    let text_right = width - scale(PAD_RIGHT, dpi);
+    let line = |(top, bottom): (i32, i32)| RECT {
         left: text_left,
-        top: scale(11, dpi),
+        top: scale(top, dpi),
         right: text_right,
-        bottom: scale(29, dpi),
-    };
-    let line2 = RECT {
-        left: text_left,
-        top: scale(29, dpi),
-        right: text_right,
-        bottom: scale(45, dpi),
+        bottom: scale(bottom, dpi),
     };
 
     // SAFETY: `hdc` is a valid DC supplied by the caller; every GDI object created here is
     // deselected and deleted before returning.
     unsafe {
         fill(hdc, &full, colors::BG_1);
-        fill(hdc, &bar, bar_rgb);
         if own_border {
             let b = CreateSolidBrush(colorref(colors::LINE_2));
             FrameRect(hdc, &full, b);
             let _ = DeleteObject(b.into());
         }
+        draw_mark(hdc, mark_x, mark_y, mark_size, mark_rgb);
         SetBkMode(hdc, TRANSPARENT);
         draw_line(
             hdc,
             &content.line1,
-            line1,
-            scale(13, dpi),
-            true,
+            line(LINE1),
+            scale(LINE1_PX, dpi),
+            Font::Display,
             colors::FG_0,
         );
         draw_line(
             hdc,
             &content.line2,
-            line2,
-            scale(12, dpi),
-            false,
+            line(LINE2),
+            scale(LINE2_PX, dpi),
+            Font::Text,
             colors::FG_1,
         );
     }
+}
+
+/// Draws the mark, `size` x `size` device pixels with its top-left at `(x, y)`, in `rgb`,
+/// blended in software onto the toast's opaque background.
+///
+/// # Safety
+/// `hdc` must be a valid DC.
+unsafe fn draw_mark(hdc: HDC, x: i32, y: i32, size: i32, rgb: u32) {
+    if size <= 0 {
+        return;
+    }
+    // Premultiplied BGRA; turned into opaque pixels over the background, in place.
+    let mut px = render_mark(size as u32, rgb, None);
+    for p in px.as_chunks_mut::<4>().0 {
+        let inv = 255 - p[3] as u32;
+        for (k, c) in p[..3].iter_mut().enumerate() {
+            let bg = (colors::BG_1 >> (8 * k)) & 0xFF;
+            *c = (*c as u32 + (bg * inv + 127) / 255).min(255) as u8;
+        }
+        p[3] = 255;
+    }
+    let bmi = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: size,
+            biHeight: -size, // top-down
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: the caller guarantees `hdc`; `px` holds exactly size * size 32-bit pixels as
+    // described by `bmi` and outlives the synchronous call.
+    unsafe {
+        SetDIBitsToDevice(
+            hdc,
+            x,
+            y,
+            size as u32,
+            size as u32,
+            0,
+            0,
+            0,
+            size as u32,
+            px.as_ptr() as *const c_void,
+            &bmi,
+            DIB_RGB_COLORS,
+        );
+    }
+}
+
+/// Which of the toast's two fonts.
+#[derive(Clone, Copy)]
+enum Font {
+    /// Line 1: Segoe UI Variable Display, bold.
+    Display,
+    /// Line 2: Segoe UI Variable Text, regular.
+    Text,
 }
 
 /// Fills `rc` with `rgb`.
@@ -125,17 +195,21 @@ unsafe fn fill(hdc: HDC, rc: &RECT, rgb: u32) {
 ///
 /// # Safety
 /// `hdc` must be a valid DC.
-unsafe fn draw_line(hdc: HDC, text: &str, mut rc: RECT, px: i32, semibold: bool, rgb: u32) {
+unsafe fn draw_line(hdc: HDC, text: &str, mut rc: RECT, px: i32, font: Font, rgb: u32) {
+    let (face, weight) = match font {
+        Font::Display => (display_face(), FW_BOLD),
+        Font::Text => (text_face(), FW_NORMAL),
+    };
     let mut lf = LOGFONTW {
         lfHeight: -px,
-        lfWeight: if semibold { FW_SEMIBOLD.0 } else { FW_NORMAL.0 } as i32,
+        lfWeight: weight.0 as i32,
         lfCharSet: DEFAULT_CHARSET,
         lfOutPrecision: OUT_DEFAULT_PRECIS,
         lfClipPrecision: CLIP_DEFAULT_PRECIS,
         lfQuality: CLEARTYPE_QUALITY,
         ..Default::default()
     };
-    for (d, s) in lf.lfFaceName.iter_mut().zip(face_name().encode_utf16()) {
+    for (d, s) in lf.lfFaceName.iter_mut().zip(face.encode_utf16()) {
         *d = s;
     }
     let mut wide: Vec<u16> = text.encode_utf16().collect();
@@ -159,17 +233,25 @@ unsafe fn draw_line(hdc: HDC, text: &str, mut rc: RECT, px: i32, semibold: bool,
     }
 }
 
-/// "Segoe UI Variable Text" when installed, else "Segoe UI". Looked up once.
-fn face_name() -> &'static str {
+/// "Segoe UI Variable Display" when installed, else "Segoe UI". Looked up once.
+fn display_face() -> &'static str {
     static FACE: OnceLock<&'static str> = OnceLock::new();
-    FACE.get_or_init(|| {
-        if font_installed(FACE_PRIMARY) {
-            FACE_PRIMARY
-        } else {
-            log::info!("toast: {FACE_PRIMARY} not installed, using {FACE_FALLBACK}");
-            FACE_FALLBACK
-        }
-    })
+    FACE.get_or_init(|| installed_or_fallback(FACE_DISPLAY))
+}
+
+/// "Segoe UI Variable Text" when installed, else "Segoe UI". Looked up once.
+fn text_face() -> &'static str {
+    static FACE: OnceLock<&'static str> = OnceLock::new();
+    FACE.get_or_init(|| installed_or_fallback(FACE_TEXT))
+}
+
+fn installed_or_fallback(face: &'static str) -> &'static str {
+    if font_installed(face) {
+        face
+    } else {
+        log::info!("toast: {face} not installed, using {FACE_FALLBACK}");
+        FACE_FALLBACK
+    }
 }
 
 fn font_installed(face: &str) -> bool {

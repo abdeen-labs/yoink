@@ -5,7 +5,6 @@
   import type { ConnectionInfo, RecorderStatus } from '../lib/api/types';
   import { formatSeconds, formatVideoMode } from '../lib/format';
   import { recorder, recorderView, type RecorderView } from '../lib/stores/recorder.svelte';
-  import Button from '../lib/ui/Button.svelte';
   import StatusPopover from './StatusPopover.svelte';
 
   interface Props {
@@ -63,9 +62,10 @@
   let button: HTMLButtonElement | undefined = $state();
 </script>
 
-<Button
-  variant="ghost"
-  bind:el={button}
+<button
+  type="button"
+  class="pill"
+  bind:this={button}
   aria-haspopup="dialog"
   aria-expanded={open}
   data-state={dataState}
@@ -74,22 +74,50 @@
   <span class="dot {dot.tone}" class:ring={dot.ring} aria-hidden="true"></span>
   <span class="word label">{word}</span>
   {#if details}<span class="details num">{details}</span>{/if}
-</Button>
+</button>
 
 <StatusPopover bind:open anchor={button} connection={conn} status={stat} />
 
 <style>
+  /* A 36 px pill (ui-spec 4.1): the dot, the state word, the details. */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-8);
+    height: var(--status-h);
+    max-width: 100%;
+    padding: 0 var(--status-pad-r) 0 var(--status-pad-l);
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--bg-1);
+    color: var(--fg-0);
+    white-space: nowrap;
+    transition: background-color var(--t-fast) var(--ease);
+  }
+
+  .pill:hover,
+  .pill[data-state~='hover'],
+  .pill[aria-expanded='true'] {
+    background: var(--bg-2);
+  }
+
+  /* A 10 px dot with a 4 px halo of its colour at 18 % (a box-shadow, never animated); hollow
+     states are a 2 px ring without a halo. */
   .dot {
     width: var(--status-dot);
     height: var(--status-dot);
-    border-radius: 50%;
+    /* Room for the halo before the word. */
+    margin-right: var(--status-halo);
+    border-radius: var(--r-pill);
     flex: none;
     background: var(--dot);
+    box-shadow: 0 0 0 var(--status-halo) color-mix(in srgb, var(--dot) var(--halo), transparent);
   }
 
   .ring {
     background: transparent;
     border: var(--status-dot-ring) solid var(--dot);
+    box-shadow: none;
   }
 
   .ok {
@@ -112,10 +140,10 @@
     max-width: var(--status-word-max);
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--fg-0);
   }
 
   .details {
+    font-weight: var(--fw-medium);
     color: var(--fg-1);
   }
 </style>

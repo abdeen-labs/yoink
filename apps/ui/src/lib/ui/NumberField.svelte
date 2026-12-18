@@ -26,7 +26,7 @@
     /** Called with every committed value (typing then Enter or blur, or a step). */
     onchange?: (value: number) => void;
     el?: HTMLInputElement | undefined;
-    /** Editor lane rows: 20 px high (--lane-row-h), num-s digits, no side padding. */
+    /** Compact (timeline, the Custom tile): 22 px high (--h-compact), num-s digits. */
     compact?: boolean;
     /** Gallery only: forced visual state. */
     'data-state'?: string | undefined;
@@ -142,24 +142,32 @@
     gap: var(--s-4);
     width: 100%;
     min-width: 0;
-    height: var(--control-h);
-    padding: 0 var(--s-8);
-    border: var(--hairline) solid var(--line-2);
-    border-radius: var(--r-1);
-    background: var(--bg-1);
+    height: var(--h-control);
+    padding: 0 var(--s-12);
+    border: var(--border-thick) solid var(--line-2);
+    border-radius: var(--r-2);
+    background: var(--bg-0);
     color: var(--fg-0);
     transition: border-color var(--t-fast) var(--ease);
   }
 
-  /* Narrow fields: the digits get the whole width (`-12.0 dB` fills a 56 px field). */
+  /* Narrow fields: the digits get nearly the whole width (`-12.0 dB` fills a 56 px field). */
   .compact {
-    height: var(--lane-row-h);
+    gap: calc(var(--s-4) - var(--hairline));
+    height: var(--h-compact);
     padding: 0 var(--hairline);
+    border-radius: var(--r-1);
   }
 
-  .compact input {
+  .compact input,
+  .compact .unit {
     font-size: var(--fs-num-s);
     line-height: var(--lh-num-s);
+  }
+
+  .field:hover:not(.disabled),
+  .field[data-state~='hover']:not(.disabled) {
+    border-color: var(--fg-3);
   }
 
   .field:focus-within,
@@ -196,6 +204,7 @@
 
   .disabled {
     color: var(--fg-3);
+    border-color: var(--bg-4);
   }
 
   .disabled .unit {

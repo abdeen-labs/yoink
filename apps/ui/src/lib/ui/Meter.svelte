@@ -71,7 +71,9 @@
     if (!fill || !peakEl) return;
     const f = dbToFraction(level);
     const cut = `${((1 - f) * 100).toFixed(2)}%`;
-    fill.style.clipPath = orientation === 'horizontal' ? `inset(0 ${cut} 0 0)` : `inset(${cut} 0 0 0)`;
+    // Rounded at the moving end too: the bar is a pill however full it is.
+    fill.style.clipPath =
+      orientation === 'horizontal' ? `inset(0 ${cut} 0 0 round var(--r-pill))` : `inset(${cut} 0 0 0 round var(--r-pill))`;
     const p = dbToFraction(peak);
     if (p <= 0) {
       peakEl.style.visibility = 'hidden';
@@ -136,6 +138,7 @@
     --bar: var(--fg-1);
     position: relative;
     overflow: hidden;
+    border-radius: var(--r-pill);
     background: var(--bg-4);
     flex: none;
   }
@@ -207,6 +210,7 @@
   .peak {
     position: absolute;
     visibility: hidden;
+    border-radius: var(--r-pill);
     background: var(--bar);
   }
 

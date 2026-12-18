@@ -10,7 +10,9 @@
   interface Props extends Omit<HTMLButtonAttributes, 'class' | 'style' | 'children'> {
     variant?: 'secondary' | 'primary' | 'ghost' | 'danger';
     large?: boolean;
-    /** Leading icon; with no children the button is icon-only (28 x 28) and needs `label`. */
+    /** Icon-only buttons: a 28 px circle instead of 32. */
+    compact?: boolean;
+    /** Leading icon; with no children the button is icon-only (a circle) and needs `label`. */
     icon?: IconName | undefined;
     /** Accessible name and tooltip of an icon-only button. */
     label?: string | undefined;
@@ -25,6 +27,7 @@
   let {
     variant = 'secondary',
     large = false,
+    compact = false,
     icon,
     label,
     shortcut,
@@ -44,37 +47,43 @@
   {type}
   class="btn {variant}"
   class:large
+  class:compact
   class:icon-only={iconOnly}
   aria-label={iconOnly ? label : undefined}
   aria-pressed={pressed}
   use:tooltip={tip}
   {...rest}
 >
-  {#if icon}<Icon name={icon} />{/if}
+  {#if icon}<Icon name={icon} size={iconOnly ? 'var(--icon-l)' : undefined} />{/if}
   {#if children}<span class="text">{@render children()}</span>{/if}
 </button>
 
 <style>
   .btn {
+    --rond: var(--rond-round);
+    --press: var(--press-y);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: var(--s-8);
-    height: var(--control-h);
-    padding: 0 var(--s-12);
-    border-radius: var(--r-1);
+    height: var(--h-control);
+    padding: 0 var(--btn-pad);
+    border-radius: var(--r-pill);
     border: var(--hairline) solid var(--line-2);
     background: var(--bg-2);
+    box-shadow: var(--lip);
     color: var(--fg-0);
-    font-family: var(--font-ui);
-    font-size: var(--fs-body);
-    line-height: var(--lh-body);
-    font-weight: var(--fw-semibold);
+    font-family: var(--font);
+    font-size: var(--fs-label);
+    line-height: var(--lh-label);
+    font-weight: var(--fw-bold);
     white-space: nowrap;
     flex: none;
     transition:
       background-color var(--t-fast) var(--ease),
-      color var(--t-fast) var(--ease);
+      color var(--t-fast) var(--ease),
+      box-shadow var(--t-fast) var(--ease),
+      transform var(--t-fast) var(--ease-spring);
   }
 
   .text {
@@ -84,16 +93,33 @@
   }
 
   .large {
-    height: var(--control-h-large);
+    --press: var(--press-y-large);
+    height: var(--h-large);
+    padding: 0 var(--btn-pad-large);
+    font-size: var(--fs-large);
+    line-height: var(--lh-large);
+    font-weight: var(--fw-extrabold);
   }
 
   .icon-only {
-    width: var(--control-h);
+    width: var(--h-control);
     padding: 0;
   }
 
+  .icon-only.compact {
+    width: var(--icon-btn-compact);
+    height: var(--icon-btn-compact);
+  }
+
   .icon-only.large {
-    width: var(--control-h-large);
+    width: var(--h-large);
+  }
+
+  /* Pressed (all but ghost): no lip, and down by 1 px (2 px when large). */
+  .btn:active:not(:disabled),
+  .btn[data-state~='active']:not(:disabled) {
+    box-shadow: none;
+    transform: translateY(var(--press));
   }
 
   /* secondary (default) */
@@ -111,6 +137,7 @@
   .primary {
     background: var(--accent);
     border-color: transparent;
+    box-shadow: var(--lip-accent);
     color: var(--accent-ink);
   }
 
@@ -124,20 +151,24 @@
     background: var(--accent-press);
   }
 
-  /* ghost */
+  /* ghost: no fill, no border, no lip */
   .ghost {
     background: transparent;
     border-color: transparent;
+    box-shadow: none;
+    color: var(--fg-1);
   }
 
   .ghost:hover:not(:disabled),
   .ghost[data-state~='hover']:not(:disabled) {
-    background: var(--bg-3);
+    background: var(--bg-2);
+    color: var(--fg-0);
   }
 
   .ghost:active:not(:disabled),
   .ghost[data-state~='active']:not(:disabled) {
-    background: var(--bg-4);
+    background: var(--bg-3);
+    color: var(--fg-0);
   }
 
   /* danger: secondary with error text */
@@ -147,7 +178,7 @@
 
   .danger:hover:not(:disabled),
   .danger[data-state~='hover']:not(:disabled) {
-    background: var(--bg-3);
+    background: var(--err-soft);
   }
 
   .danger:active:not(:disabled),
@@ -155,21 +186,26 @@
     background: var(--bg-4);
   }
 
-  /* Toggle buttons when on (the editor's loop toggle). */
-  .btn[aria-pressed='true'] {
-    background: var(--bg-4);
-    color: var(--fg-0);
+  /* Toggle buttons when on (the editor's loop toggle, solo): accent-soft with an accent icon. */
+  .btn[aria-pressed='true']:not(.primary) {
+    background: var(--accent-soft);
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--accent);
   }
 
-  /* A primary button that opens something (Export… while the export panel is open). */
+  /* A primary button that opens something (Export… while the export panel is open): held
+     down. */
   .primary[aria-pressed='true'] {
     background: var(--accent-press);
-    color: var(--accent-ink);
+    box-shadow: none;
+    transform: translateY(var(--press));
   }
 
-  /* Disabled: --fg-3 text, no hover. Accent never marks a control that cannot be used. */
+  /* Disabled: --fg-3 text, no lip, no hover. Accent never marks a control that cannot be used. */
   .btn:disabled {
     color: var(--fg-3);
+    box-shadow: none;
   }
 
   .primary:disabled {

@@ -13,6 +13,7 @@
 
 <style>
   .keycap {
+    --rond: var(--rond-round);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -23,8 +24,9 @@
     border-radius: var(--r-1);
     background: var(--bg-2);
     border: var(--hairline) solid var(--line-2);
-    border-bottom-width: var(--keycap-bottom);
+    box-shadow: var(--lip);
     color: inherit;
+    font-weight: var(--fw-bold);
     white-space: nowrap;
     vertical-align: middle;
   }

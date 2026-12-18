@@ -171,9 +171,9 @@
     max-width: 100%;
     height: var(--control-h);
     padding: 0 var(--s-8);
-    border: var(--hairline) solid var(--line-2);
-    border-radius: var(--r-1);
-    background: var(--bg-1);
+    border: var(--border-thick) solid var(--line-2);
+    border-radius: var(--r-2);
+    background: var(--bg-0);
     color: var(--fg-0);
     text-align: left;
     transition: border-color var(--t-fast) var(--ease);
