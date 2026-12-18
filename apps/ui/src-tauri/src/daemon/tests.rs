@@ -400,6 +400,90 @@ fn server_close_fails_pending_then_reconnects_and_resubscribes() {
     });
 }
 
+/// Tauri runs a synchronous command (`daemon_subscribe`) on the main thread, which is not
+/// inside a Tokio runtime. `set_topics` must work there while connected.
+#[test]
+fn set_topics_from_a_thread_without_a_runtime_while_connected() {
+    block_on(async {
+        let (c, _rx, mut server, _) = connected(REQUEST_TIMEOUT).await;
+        let joined = std::thread::spawn({
+            let c = c.clone();
+            move || c.set_topics(vec!["stats".into(), "meters".into()])
+        })
+        .join();
+        assert!(joined.is_ok(), "set_topics panicked outside a runtime");
+        let sub = server.read_request().await;
+        assert_eq!(sub.method, method::EVENTS_SUBSCRIBE);
+        let p: SubscribeParams = sub.params_as().unwrap();
+        assert_eq!(p.topics, [Topic::Meters, Topic::Stats]);
+        server.respond(sub.id, &json!({})).await;
+        // The connection is still usable afterwards.
+        let pending = tokio::spawn({
+            let c = c.clone();
+            async move { c.request(method::STATUS_GET, json!({})).await }
+        });
+        let req = server.read_request().await;
+        assert_eq!(req.method, method::STATUS_GET);
+        server.respond(req.id, &buffering_status()).await;
+        assert!(pending.await.unwrap().is_ok());
+    });
+}
+
+/// The same call before any connection: no panic, nothing sent, and the set goes out once the
+/// connection is made.
+#[test]
+fn set_topics_from_a_thread_without_a_runtime_before_connecting() {
+    let name = unique_pipe();
+    let (c, mut rx) = client(&name, REQUEST_TIMEOUT);
+    let joined = std::thread::spawn({
+        let c = c.clone();
+        move || c.set_topics(vec!["status".into(), "clips".into()])
+    })
+    .join();
+    assert!(joined.is_ok(), "set_topics panicked outside a runtime");
+    assert!(!c.connection().connected);
+    block_on(async move {
+        let server = tokio::spawn({
+            let name = name.clone();
+            async move { TestServer::accept_hello(&name).await }
+        });
+        tokio::spawn(c.clone().run(None));
+        let mut server = server.await.unwrap();
+        expect_connected(&mut rx).await;
+        // The first request after hello is the subscription with the set made earlier.
+        let sub = server.read_request().await;
+        assert_eq!(sub.method, method::EVENTS_SUBSCRIBE);
+        let p: SubscribeParams = sub.params_as().unwrap();
+        assert_eq!(p.topics, [Topic::Clips, Topic::Status]);
+        server.respond(sub.id, &json!({})).await;
+    });
+}
+
+/// A subscription that is never answered times out, is only logged and leaves no entry in the
+/// pending map.
+#[test]
+fn unanswered_subscription_times_out_without_leaking() {
+    block_on(async {
+        let (c, _rx, mut server, _) = connected(Duration::from_millis(100)).await;
+        std::thread::spawn({
+            let c = c.clone();
+            move || c.set_topics(vec!["status".into()])
+        })
+        .join()
+        .expect("set_topics panicked outside a runtime");
+        let sub = server.read_request().await;
+        assert_eq!(sub.method, method::EVENTS_SUBSCRIBE);
+        timeout(WAIT, async {
+            while !c.shared().pending.is_empty() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the timed-out subscription stayed in the pending map");
+        assert!(c.connection().connected);
+    });
+}
+
 #[test]
 fn response_split_across_writes() {
     block_on(async {

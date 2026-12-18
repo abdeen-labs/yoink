@@ -148,6 +148,9 @@ type Reply = oneshot::Sender<Result<Value, IpcErrorDto>>;
 struct Session {
     tx: mpsc::UnboundedSender<Vec<u8>>,
     info: ConnectionInfo,
+    /// The runtime the connection task runs on. Work started from a caller that may not be
+    /// inside a runtime (a synchronous Tauri command runs on the main thread) is spawned here.
+    runtime: tokio::runtime::Handle,
 }
 
 #[derive(Default)]
@@ -276,6 +279,8 @@ impl DaemonClient {
 
     /// Sets the full set of topics this window wants. Sends `events.subscribe` when the set
     /// changes while connected; the connection task re-sends it after every reconnect.
+    ///
+    /// Safe to call from any thread, inside a Tokio runtime or not.
     pub fn set_topics(&self, topics: Vec<String>) {
         let mut topics = topics;
         topics.sort();
@@ -290,14 +295,18 @@ impl DaemonClient {
         }
     }
 
-    /// Queues `events.subscribe` with the current topics; the response is only logged.
+    /// Queues `events.subscribe` with the current topics; the response is only logged. Does not
+    /// need an ambient runtime: the wait runs on the session's runtime.
     fn send_subscription(&self, shared: &mut Shared) {
+        let Some(runtime) = shared.session.as_ref().map(|s| s.runtime.clone()) else {
+            return;
+        };
         let topics = shared.topics.clone();
         let params = SubscribeTopics { topics: &topics };
         match self.enqueue(shared, method::EVENTS_SUBSCRIBE, &params) {
             Ok((id, rx)) => {
                 let this = self.clone();
-                tokio::spawn(async move {
+                runtime.spawn(async move {
                     if let Err(e) = this.wait(id, rx).await {
                         log::warn!("events.subscribe failed: {e}");
                     }
@@ -410,6 +419,8 @@ impl DaemonClient {
             shared.session = Some(Session {
                 tx,
                 info: info.clone(),
+                // Inside the connection task, so a runtime is always current here.
+                runtime: tokio::runtime::Handle::current(),
             });
             if !shared.topics.is_empty() {
                 self.send_subscription(&mut shared);
