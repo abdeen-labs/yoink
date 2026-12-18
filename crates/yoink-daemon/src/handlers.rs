@@ -6,7 +6,8 @@
 //! listings (answered from a short-lived worker thread).
 //!
 //! A tray or menu command that mirrors a method calls the same `App` method: [`App::set_paused`],
-//! [`App::restart_recorder`], [`App::request_save`], [`App::apply_settings`].
+//! [`App::request_save`] (through `App::save_from_user`), [`App::request_shutdown`];
+//! [`App::restart_recorder`] and [`App::apply_settings`] are there for the same use.
 
 use serde::Serialize;
 use yoink_proto::ipc::{
@@ -17,6 +18,7 @@ use yoink_proto::status::RecorderState;
 
 use crate::app::App;
 use crate::changes::{Changes, classify};
+use crate::feedback::{Origin, SaveEvent};
 use crate::ipc::ClientId;
 use crate::ipc::dispatch::{Call, Routed};
 use crate::listing;
@@ -64,15 +66,22 @@ impl App {
                 Err(e) => self.reply_err(c, id, &e),
             },
             Call::HotkeySuspend(on) => {
-                let changed = self.hotkey.suspend(c, on, &self.settings);
+                let changed = self.hotkey.suspend(c, on);
                 self.reply_ok(c, id, &serde_json::json!({}));
                 if changed {
                     self.check_status();
                 }
             }
-            Call::ClipSave(seconds) => match self.request_save("ipc", seconds) {
+            Call::ClipSave(seconds) => match self.request_save(Origin::Ipc.reason(), seconds) {
                 Ok(()) => self.save_waiters.push((c, id)),
-                Err(e) => self.reply_err(c, id, &e),
+                Err(e) => {
+                    self.reply_err(c, id, &e);
+                    // A refusal is the client's answer; only the busy beep (if the save sound is
+                    // on) is shared with the hotkey.
+                    if e.code == ErrorCode::SaveInProgress {
+                        self.save_feedback(&SaveEvent::Busy);
+                    }
+                }
             },
             Call::SetPaused(paused) => {
                 self.set_paused(paused);
@@ -108,11 +117,10 @@ impl App {
                 }
             }
             Call::Shutdown => {
-                log::info!("daemon.shutdown requested");
                 self.reply_ok(c, id, &serde_json::json!({}));
-                // Same path as WM_CLOSE: the loop ends, shutdown drains the response.
-                // SAFETY: plain call on the UI thread.
-                unsafe { windows::Win32::UI::WindowsAndMessaging::PostQuitMessage(0) };
+                // Same path as WM_CLOSE and "Quit Yoink": the loop ends, shutdown drains the
+                // response.
+                self.request_shutdown("daemon.shutdown requested");
             }
         }
     }

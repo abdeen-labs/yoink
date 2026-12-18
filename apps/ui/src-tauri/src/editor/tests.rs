@@ -20,10 +20,10 @@ use super::{Editor, edits, tracks};
 use crate::library::{Library, code};
 
 /// A temporary folder under `%TEMP%`, removed on drop.
-struct TempDir(PathBuf);
+pub(crate) struct TempDir(PathBuf);
 
 impl TempDir {
-    fn new(tag: &str) -> TempDir {
+    pub(crate) fn new(tag: &str) -> TempDir {
         static N: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!(
             "yoink-ui-editor-test-{tag}-{}-{}",
@@ -35,11 +35,11 @@ impl TempDir {
         TempDir(dir)
     }
 
-    fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.0
     }
 
-    fn paths(&self) -> Paths {
+    pub(crate) fn paths(&self) -> Paths {
         Paths {
             profile: "t35".into(),
             config_dir: self.0.join("config"),
@@ -144,7 +144,7 @@ fn snapshot(empty: [bool; 3]) -> ClipSnapshot {
 }
 
 /// Metadata JSON with the given clip id and track list (`(index, role, name)`).
-fn meta(clip_id: &str, tracks: &[(u32, &str, &str)]) -> String {
+pub(crate) fn meta(clip_id: &str, tracks: &[(u32, &str, &str)]) -> String {
     let tracks: Vec<serde_json::Value> = tracks
         .iter()
         .map(|(i, r, n)| serde_json::json!({ "index": i, "role": r, "name": n }))
@@ -162,19 +162,19 @@ fn meta(clip_id: &str, tracks: &[(u32, &str, &str)]) -> String {
 }
 
 /// Writes a clip with yoink-mp4.
-fn write_clip(path: &Path, meta_json: &str, empty: [bool; 3]) {
+pub(crate) fn write_clip(path: &Path, meta_json: &str, empty: [bool; 3]) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let f = std::fs::File::create(path).unwrap();
     yoink_mp4::write_clip(&snapshot(empty), meta_json, std::io::BufWriter::new(f)).unwrap();
 }
 
-const STD_TRACKS: [(u32, &str, &str); 3] = [
+pub(crate) const STD_TRACKS: [(u32, &str, &str); 3] = [
     (0, "game", "Game"),
     (1, "comms", "Comms"),
     (2, "mic", "Mic"),
 ];
 
-fn rt() -> tokio::runtime::Runtime {
+pub(crate) fn rt() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

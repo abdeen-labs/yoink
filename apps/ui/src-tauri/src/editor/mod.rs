@@ -13,7 +13,7 @@ mod edits;
 mod tracks;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

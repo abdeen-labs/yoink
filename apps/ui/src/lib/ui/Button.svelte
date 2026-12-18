@@ -161,6 +161,12 @@
     color: var(--fg-0);
   }
 
+  /* A primary button that opens something (Export… while the export panel is open). */
+  .primary[aria-pressed='true'] {
+    background: var(--accent-press);
+    color: var(--accent-ink);
+  }
+
   /* Disabled: --fg-3 text, no hover. Accent never marks a control that cannot be used. */
   .btn:disabled {
     color: var(--fg-3);

@@ -12,10 +12,13 @@
 //! - [`WM_APP_IPC`]: requests or disconnects arrived from the IPC thread;
 //! - [`WM_APP_SAVED`]: a save finished (posted from the saver thread);
 //! - [`WM_APP_KICK`]: run supervision now (start a pipeline without waiting for the tick);
-//! - `WM_CLOSE` (also from Ctrl+C in `--console` and `daemon.shutdown`), `WM_QUERYENDSESSION`,
-//!   `WM_ENDSESSION`.
+//! - [`WM_APP_TRAY`]: the tray icon's callback (click, double-click, context menu);
+//! - [`WM_APP_HOOK`]: the keyboard hook saw the hotkey (hook mode; does what `WM_HOTKEY` does);
+//! - the registered `TaskbarCreated` message (Explorer restarted: add the tray icon again);
+//! - `WM_DISPLAYCHANGE` (add the tray icon again at the new small-icon size);
+//! - `WM_CLOSE` (also from Ctrl+C in `--console`), `WM_QUERYENDSESSION`, `WM_ENDSESSION`.
 
-use std::cell::RefCell;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
@@ -23,19 +26,24 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, MSG,
-    PostMessageW, PostQuitMessage, RegisterClassExW, TranslateMessage, WM_APP, WM_CLOSE,
-    WM_ENDSESSION, WM_HOTKEY, WM_QUERYENDSESSION, WM_TIMER, WNDCLASSEXW, WS_EX_TOOLWINDOW,
-    WS_OVERLAPPED,
+    ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    GetMessageW, MSG, MSGFLT_ALLOW, PostMessageW, PostQuitMessage, RegisterClassExW,
+    TranslateMessage, WM_APP, WM_CLOSE, WM_DISPLAYCHANGE, WM_ENDSESSION, WM_HOTKEY,
+    WM_QUERYENDSESSION, WM_TIMER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_OVERLAPPED,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 use yoink_proto::paths::{Paths, daemon_mutex_name};
 use yoink_proto::settings::Settings;
 use yoink_proto::settings::store::{self, LoadOutcome};
+use yoink_shell::TrayEvent;
 use yoink_win::perf;
 
 use crate::app::App;
+use crate::shell_ui::{MainCell, menu_flow};
 use crate::{config, console, logger};
 
 /// The supervision timer id and period.
@@ -50,6 +58,13 @@ pub const WM_APP_IPC: u32 = WM_APP + 1;
 pub const WM_APP_SAVED: u32 = WM_APP + 2;
 /// Run supervision now.
 pub const WM_APP_KICK: u32 = WM_APP + 3;
+/// The tray icon's callback message.
+pub const WM_APP_TRAY: u32 = WM_APP + 4;
+/// Posted by the keyboard hook thread when the hotkey goes down (hook mode).
+pub const WM_APP_HOOK: u32 = WM_APP + 5;
+
+/// `RegisterWindowMessageW("TaskbarCreated")`, set before the main window exists (0 = unknown).
+static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
 /// Options of a daemon run.
 pub struct RunOptions {
@@ -60,7 +75,7 @@ pub struct RunOptions {
 }
 
 thread_local! {
-    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+    static APP: MainCell<App> = const { MainCell::new() };
 }
 
 /// Runs the daemon until it is told to exit. Returns the process exit code.
@@ -85,6 +100,12 @@ pub fn run(opts: RunOptions) -> i32 {
         paths.profile,
         std::process::id()
     );
+    // Before any window exists: the toast and the tray icon size depend on it.
+    // SAFETY: plain call.
+    let dpi = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    if let Err(e) = dpi {
+        log::warn!("SetProcessDpiAwarenessContext(per-monitor v2) failed: {e}");
+    }
 
     // Single instance (the self-test does not take it).
     let name = HSTRING::from(daemon_mutex_name(&paths.profile));
@@ -198,12 +219,23 @@ pub(crate) fn set_working_set(settings: &Settings) {
 }
 
 fn run_loop(opts: RunOptions, paths: Paths, settings: Settings) -> Result<(), String> {
+    let taskbar_created = yoink_shell::taskbar_created_message();
+    TASKBAR_CREATED.store(taskbar_created, Ordering::Relaxed);
     let hwnd = create_window()?;
+    if taskbar_created != 0 {
+        // Lets Explorer's broadcast through when the daemon runs elevated (README workaround
+        // for elevated games); a no-op otherwise.
+        // SAFETY: our window; no extended result wanted.
+        let r = unsafe { ChangeWindowMessageFilterEx(hwnd, taskbar_created, MSGFLT_ALLOW, None) };
+        if let Err(e) = r {
+            log::info!("ChangeWindowMessageFilterEx(TaskbarCreated) failed: {e}");
+        }
+    }
     if opts.console {
         console::install_ctrl_handler(hwnd);
     }
     let app = App::new(hwnd, &opts, paths, settings);
-    APP.with(|a| *a.borrow_mut() = Some(app));
+    APP.with(|a| a.set(app));
     // The first tick starts the pipeline right away.
     with_app(|app| app.on_tick());
 
@@ -216,8 +248,9 @@ fn run_loop(opts: RunOptions, paths: Paths, settings: Settings) -> Result<(), St
             DispatchMessageW(&msg);
         }
     }
-    let app = APP.with(|a| a.borrow_mut().take());
+    let app = APP.with(|a| a.take());
     if let Some(app) = app {
+        // Removes the tray icon first, before the window goes.
         app.shutdown();
     }
     // SAFETY: our window, destroyed once on this thread.
@@ -226,17 +259,32 @@ fn run_loop(opts: RunOptions, paths: Paths, settings: Settings) -> Result<(), St
 }
 
 /// Runs `f` on the app. Returns false when the app is not available (not created yet, gone, or
-/// already borrowed by an outer call on this thread).
+/// already borrowed by an outer call on this thread, which is counted as a skipped message).
 fn with_app(f: impl FnOnce(&mut App)) -> bool {
-    APP.with(|a| {
-        if let Ok(mut g) = a.try_borrow_mut()
-            && let Some(app) = g.as_mut()
-        {
-            f(app);
-            return true;
+    APP.with(|a| a.with(f))
+}
+
+/// The tray callback. Decoding and every command run under short borrows; the menu itself runs
+/// with nothing borrowed (it dispatches this window's messages in its own modal loop).
+fn on_tray_message(hwnd: HWND, wp: WPARAM, lp: LPARAM) {
+    let mut ev = None;
+    with_app(|a| ev = a.on_tray(wp.0, lp.0));
+    match ev {
+        Some(TrayEvent::Open) => {
+            with_app(|a| crate::shell_ui::MenuActions::open_app(a, false));
         }
-        false
-    })
+        Some(TrayEvent::Menu { x, y }) => {
+            APP.with(|cell| {
+                menu_flow(
+                    cell,
+                    |a| a.menu_model(),
+                    |m| yoink_shell::show_menu(hwnd.0 as isize, x, y, m),
+                    |a, c| a.on_menu_command(c),
+                )
+            });
+        }
+        None => {}
+    }
 }
 
 /// Posts `msg` to `hwnd` (given as an integer so other threads can hold it).
@@ -259,6 +307,23 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             with_app(|a| a.on_hotkey());
             LRESULT(0)
         }
+        WM_APP_HOOK => {
+            with_app(|a| a.on_hotkey());
+            LRESULT(0)
+        }
+        WM_APP_TRAY => {
+            on_tray_message(hwnd, wp, lp);
+            LRESULT(0)
+        }
+        WM_DISPLAYCHANGE => {
+            with_app(|a| a.on_display_change());
+            // SAFETY: default handling as well.
+            unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
+        }
+        m if m != 0 && m == TASKBAR_CREATED.load(Ordering::Relaxed) => {
+            with_app(|a| a.on_taskbar_created());
+            LRESULT(0)
+        }
         WM_APP_IPC | WM_APP_SAVED | WM_APP_KICK => {
             let done = with_app(|a| match msg {
                 WM_APP_IPC => a.on_ipc(),
@@ -267,7 +332,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             });
             // Re-entered while the app was busy: try again from the queue (the IPC notification
             // must never be lost, or the inbox would stall). Not after shutdown took the app.
-            if !done && APP.with(|a| a.try_borrow().map_or(true, |g| g.is_some())) {
+            if !done && APP.with(|a| a.busy_or_present()) {
                 post(hwnd.0 as isize, msg);
             }
             LRESULT(0)
@@ -283,7 +348,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             if wp.0 != 0 {
                 // The process ends when this returns: shut down now.
                 log::info!("WM_ENDSESSION");
-                let app = APP.with(|a| a.try_borrow_mut().ok().and_then(|mut g| g.take()));
+                let app = APP.with(|a| a.take());
                 if let Some(app) = app {
                     app.shutdown();
                 }

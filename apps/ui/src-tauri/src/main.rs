@@ -9,12 +9,13 @@
 mod commands;
 mod daemon;
 mod editor;
+mod export;
 mod launch;
 mod library;
 mod logger;
 mod window_state;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use tauri::utils::config::Color;
 use tauri::{Emitter, Manager, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -84,6 +85,11 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
         debug: cfg!(debug_assertions),
     };
 
+    // The exporter is made in setup, which runs once the event loop starts; the exit below
+    // waits for its job.
+    let exporter_cell: Arc<OnceLock<Arc<export::Exporter>>> = Arc::new(OnceLock::new());
+    let setup_cell = Arc::clone(&exporter_cell);
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             let args: Vec<String> = argv.into_iter().skip(1).collect();
@@ -124,6 +130,12 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             editor::commands::clip_peaks,
             editor::commands::edit_save,
             editor::commands::ui_log,
+            // Export from the editor (export/commands.rs).
+            export::commands::export_defaults,
+            export::commands::export_plans,
+            export::commands::export_pick_folder,
+            export::commands::export_start,
+            export::commands::export_cancel,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -132,6 +144,8 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             library::setup(app, paths.clone());
             // The editor (shares the library's FFmpeg detection and permits).
             editor::setup(app);
+            // Export (shares the library's FFmpeg detection, not its permits).
+            let _ = setup_cell.set(export::setup(app));
 
             // Daemon connection.
             let session = yoink_win::util::current_session_id();
@@ -190,10 +204,13 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
 
             let state = Arc::new(state);
             let tracked = window.clone();
+            let exporter = Arc::clone(app.state::<Arc<export::Exporter>>().inner());
             window.on_window_event(move |event| match event {
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => state.track(&tracked),
                 WindowEvent::CloseRequested { .. } => {
                     state.save(&tracked);
+                    // A running export stops now; its cleanup is awaited before the exit.
+                    exporter.cancel_all();
                     log::info!("window closing");
                 }
                 _ => {}
@@ -202,5 +219,11 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
         })
         .build(context)?;
 
-    Ok(app.run_return(|_, _| {}))
+    let code = app.run_return(|_, _| {});
+    // Closing during an export: the job removes its partial file before the process exits
+    // (architecture 14.2).
+    if let Some(exporter) = exporter_cell.get() {
+        exporter.shutdown(export::SHUTDOWN_WAIT);
+    }
+    Ok(code)
 }

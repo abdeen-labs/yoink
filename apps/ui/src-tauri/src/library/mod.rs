@@ -12,9 +12,9 @@ pub mod commands;
 pub(crate) mod guard;
 pub(crate) mod media;
 pub(crate) mod names;
-mod ops;
+pub(crate) mod ops;
 pub(crate) mod scan;
-mod shell;
+pub(crate) mod shell;
 
 #[cfg(test)]
 mod tests;
@@ -50,6 +50,10 @@ pub mod code {
     pub const IO: &str = "io";
     /// Something that should not happen (a worker thread failed).
     pub const INTERNAL: &str = "internal";
+    /// An export is already running (one at a time; architecture 14.2).
+    pub const BUSY: &str = "busy";
+    /// The export folder is neither the settings' folder nor one picked in this run.
+    pub const DIR_NOT_ALLOWED: &str = "dir_not_allowed";
 }
 
 /// Shorthand for an error of the library commands.

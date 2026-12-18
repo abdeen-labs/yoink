@@ -4338,6 +4338,7 @@ dependencies = [
  "yoink-media",
  "yoink-mp4",
  "yoink-proto",
+ "yoink-shell",
  "yoink-win",
 ]
 

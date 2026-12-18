@@ -7,11 +7,13 @@
   import { backend, BackendError } from '../../lib/api';
   import { formatBytes, formatClock, formatDayHeader, formatVideoMode } from '../../lib/format';
   import { editor } from '../../lib/stores/editor.svelte';
+  import { EXPORT_BUTTON_ID, exportPanel } from '../../lib/stores/export.svelte';
   import { library } from '../../lib/stores/library.svelte';
   import { nav } from '../../lib/stores/nav.svelte';
   import Button from '../../lib/ui/Button.svelte';
   import InlineStatus from '../../lib/ui/InlineStatus.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
+  import { tooltip } from '../../lib/ui/tooltip-action.svelte';
 
   const open = $derived(editor.open);
   const clip = $derived(open?.clip ?? null);
@@ -138,9 +140,19 @@
   <div class="actions">
     <InlineStatus message={editor.status} />
     <Button disabled={!clip} onclick={reveal}>Show in folder</Button>
-    <Button variant="primary" shortcut="Ctrl+E" disabled={!open} onclick={() => (editor.exportOpen = true)}>
-      Export…
-    </Button>
+    <span class="export-wrap" class:missing={editor.ffmpegMissing} use:tooltip={editor.ffmpegMissing ? 'FFmpeg was not found' : ''}>
+      <Button
+        id={EXPORT_BUTTON_ID}
+        variant="primary"
+        shortcut="Ctrl+E"
+        disabled={!open || editor.ffmpegMissing}
+        pressed={editor.exportOpen}
+        aria-controls={editor.exportOpen ? 'export-panel' : undefined}
+        onclick={() => exportPanel.toggle()}
+      >
+        Export…
+      </Button>
+    </span>
   </div>
 </div>
 
@@ -199,6 +211,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* With FFmpeg missing the disabled button lets the pointer through to the tooltip. */
+  .export-wrap {
+    display: inline-flex;
+  }
+
+  .missing > :global(.btn) {
+    pointer-events: none;
   }
 
   .actions {

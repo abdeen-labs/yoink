@@ -16,6 +16,9 @@ import type {
   ConnectionInfo,
   DeleteResult,
   EditState,
+  ExportDefaults,
+  ExportPlanRow,
+  ExportStarted,
   FfmpegStatus,
   FilmstripInfo,
   LaunchArgs,
@@ -33,6 +36,8 @@ import type {
  */
 function tauriEventName(event: BackendEvent): string {
   if (event === 'launch') return 'app://launch';
+  if (event === 'export.progress') return 'export://progress';
+  if (event === 'export.finished') return 'export://finished';
   return `daemon://${event.replace(/[^A-Za-z0-9\-/:_]/g, '_')}`;
 }
 
@@ -115,6 +120,12 @@ export function createTauriBackend(): Backend {
     uiLog: (level, message) => {
       invoke('ui_log', { level, message }).catch(() => {});
     },
+
+    exportDefaults: () => command<ExportDefaults>('export_defaults'),
+    exportPlans: (args) => command<ExportPlanRow[]>('export_plans', { args }),
+    exportPickFolder: () => command<string | null>('export_pick_folder'),
+    exportStart: (args) => command<ExportStarted>('export_start', { args }),
+    exportCancel: (job) => command<void>('export_cancel', { job }),
   };
 }
 

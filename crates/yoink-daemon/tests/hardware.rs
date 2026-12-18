@@ -5,7 +5,7 @@
 //! devices. Run with
 //! `cargo test -p yoink-daemon --release -- --ignored --nocapture --test-threads=1`.
 //!
-//! Every child runs with `YOINK_PROFILE=t21` and `YOINK_DATA_DIR` pointing at a fresh folder
+//! Every child runs with `YOINK_PROFILE=t22` and `YOINK_DATA_DIR` pointing at a fresh folder
 //! under `%TEMP%`, which is deleted at the end of each test (clips included). Clips are only
 //! inspected for container structure; no picture or sound is decoded or kept.
 
@@ -20,12 +20,14 @@ use yoink_proto::clip::ClipMetadata;
 
 const EXE: &str = env!("CARGO_BIN_EXE_yoinkd");
 /// The profile every child runs under.
-const PROFILE: &str = "t21";
+const PROFILE: &str = "t22";
 
 #[path = "hardware/ipc.rs"]
 mod ipc;
 #[path = "hardware/pipe_client.rs"]
 mod pipe_client;
+#[path = "hardware/shell.rs"]
+mod shell;
 
 /// A test data folder, deleted on drop.
 struct DataDir(PathBuf);
@@ -53,6 +55,18 @@ impl Drop for DataDir {
         }
         eprintln!("warning: could not delete {}", self.0.display());
     }
+}
+
+/// Writes a settings file with the save toast and sound off, for a test that saves a clip
+/// without looking at the toast.
+fn write_quiet_settings(dir: &DataDir) {
+    let cfg = dir.0.join("config");
+    std::fs::create_dir_all(&cfg).unwrap();
+    std::fs::write(
+        cfg.join("settings.json"),
+        r#"{ "general": { "save_toast": false, "save_sound": false } }"#,
+    )
+    .unwrap();
 }
 
 /// A line from the child: `(is_stderr, text)`.
@@ -383,6 +397,7 @@ fn hw_second_instance_exits_at_once() {
 #[ignore = "hardware"]
 fn hw_restart_after_video_failure() {
     let dir = DataDir::new("restart");
+    write_quiet_settings(&dir);
     let mut d = Daemon::start(
         &dir,
         &["--console", "--exit-after", "16"],
@@ -455,7 +470,7 @@ fn hw_hotkey_saves_one_clip() {
     std::fs::create_dir_all(&cfg).unwrap();
     std::fs::write(
         cfg.join("settings.json"),
-        r#"{ "replay": { "hotkey": "F24" } }"#,
+        r#"{ "replay": { "hotkey": "F24" }, "general": { "save_toast": false, "save_sound": false } }"#,
     )
     .unwrap();
     let mut d = Daemon::start(&dir, &["--console", "--exit-after", "25"], &[]);

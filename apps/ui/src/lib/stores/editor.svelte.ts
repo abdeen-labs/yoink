@@ -101,8 +101,10 @@ class Editor {
   focusLane = $state(0);
   loop = $state(false);
   playing = $state(false);
-  /** Ctrl+E: the export panel (a later task) is open. */
+  /** Ctrl+E: the export panel is open. */
   exportOpen = $state(false);
+  /** An export runs: trim, gains, mute, solo, undo and redo are locked (ui-spec 7). */
+  exportLocked = $state(false);
   /** Timeline: first visible second and pixels per second (null: the whole clip fits). */
   viewStart = $state(0);
   pps: number | null = $state(null);
@@ -282,6 +284,7 @@ class Editor {
 
   /** Starts a gesture (a drag): the edits until `end` are one undo step. */
   begin(): void {
+    if (this.exportLocked) return;
     this.gestureStart ??= clone(this.model);
   }
 
@@ -298,6 +301,7 @@ class Editor {
 
   /** Changes the model; inside a gesture, or as a gesture of its own. */
   change(fn: (m: EditModel) => void): void {
+    if (this.exportLocked) return;
     const own = this.gestureStart === null;
     if (own) this.begin();
     const next = clone(this.model);
@@ -311,6 +315,7 @@ class Editor {
   }
 
   undo(): void {
+    if (this.exportLocked) return;
     this.end();
     const prev = this.undoStack.pop();
     if (!prev) return;
@@ -321,6 +326,7 @@ class Editor {
   }
 
   redo(): void {
+    if (this.exportLocked) return;
     this.end();
     const next = this.redoStack.pop();
     if (!next) return;

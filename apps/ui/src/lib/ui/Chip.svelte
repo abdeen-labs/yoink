@@ -10,12 +10,14 @@
     /** Accessible name of the close button (default `Remove <label>`). */
     removeLabel?: string | undefined;
     disabled?: boolean;
+    /** Secondary text colour (--fg-1), for a tag such as the export presets' "Discord". */
+    subtle?: boolean;
   }
 
-  let { label, onremove, removeLabel, disabled = false }: Props = $props();
+  let { label, onremove, removeLabel, disabled = false, subtle = false }: Props = $props();
 </script>
 
-<span class="chip small" class:removable={onremove !== undefined} class:disabled>
+<span class="chip small" class:removable={onremove !== undefined} class:subtle class:disabled>
   <span class="text">{label}</span>
   {#if onremove}
     <button type="button" class="remove" aria-label={removeLabel ?? `Remove ${label}`} {disabled} onclick={onremove}>
@@ -41,6 +43,10 @@
 
   .removable {
     padding-right: 0;
+  }
+
+  .subtle {
+    color: var(--fg-1);
   }
 
   .text {

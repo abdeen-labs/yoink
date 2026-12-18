@@ -175,6 +175,14 @@
   --timeline-scrollbar-h: 6px;
   /* 6.2 Waveform bars in the track colour at this opacity. Read by scripts. */
   --waveform-opacity: 0.85;
+  /* 7 Export panel: column width, preset rows and their selection bar, the Custom row's field,
+     the progress line and the Details box. */
+  --export-panel-w: 380px;
+  --preset-row-h: 44px;
+  --preset-bar-w: 2px;
+  --preset-custom-w: 72px;
+  --export-progress-h: 2px;
+  --export-details-max-h: 160px;
 }
 
 /* 1.7: prefers-reduced-motion removes transitions. */

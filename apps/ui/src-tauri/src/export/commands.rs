@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Abdeen Industries
+
+//! Tauri commands of the export (architecture 14.2). Errors reach the page as
+//! `{ code, message }`.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tauri::{AppHandle, Emitter, State, WebviewWindow};
+
+use super::{
+    Copier, ExportDefaults, ExportEvents, Exporter, FINISHED_EVENT, FinishedEvent, PROGRESS_EVENT,
+    PlanRow, PlansArgs, ProgressEvent, StartArgs, Started, ffmpeg_runner, folder,
+};
+use crate::daemon::IpcErrorDto;
+use crate::library::media::join_error;
+use crate::library::{code, err, shell};
+
+/// Job events as Tauri events.
+struct TauriEvents(AppHandle);
+
+impl ExportEvents for TauriEvents {
+    fn progress(&self, event: &ProgressEvent) {
+        if let Err(e) = self.0.emit(PROGRESS_EVENT, event) {
+            log::debug!("could not emit {PROGRESS_EVENT}: {e}");
+        }
+    }
+
+    fn finished(&self, event: &FinishedEvent) {
+        if let Err(e) = self.0.emit(FINISHED_EVENT, event) {
+            log::warn!("could not emit {FINISHED_EVENT}: {e}");
+        }
+    }
+}
+
+fn hwnd(window: &WebviewWindow) -> Result<isize, IpcErrorDto> {
+    window
+        .hwnd()
+        .map(|h| h.0 as isize)
+        .map_err(|e| err(code::INTERNAL, e.to_string()))
+}
+
+/// The export folder, the clipboard choice and the last preset from `settings.json`.
+#[tauri::command]
+pub async fn export_defaults(
+    exporter: State<'_, Arc<Exporter>>,
+) -> Result<ExportDefaults, IpcErrorDto> {
+    let ex = Arc::clone(&exporter);
+    tokio::task::spawn_blocking(move || ex.defaults())
+        .await
+        .map_err(join_error)
+}
+
+/// The plan of every preset for the current trim and mix. Runs no process; fails as a whole
+/// only when FFmpeg cannot be used.
+#[tauri::command]
+pub async fn export_plans(
+    exporter: State<'_, Arc<Exporter>>,
+    args: PlansArgs,
+) -> Result<Vec<PlanRow>, IpcErrorDto> {
+    let ex = Arc::clone(&exporter);
+    let caps = ex.lib.ffmpeg().await?;
+    tokio::task::spawn_blocking(move || ex.plans(&caps, args))
+        .await
+        .map_err(join_error)?
+}
+
+/// The folder dialog, owned by the window, opened at the current export folder. The folder
+/// returned is allowed as an export folder for the rest of this run; `null` when cancelled.
+#[tauri::command]
+pub async fn export_pick_folder(
+    window: WebviewWindow,
+    exporter: State<'_, Arc<Exporter>>,
+) -> Result<Option<String>, IpcErrorDto> {
+    let owner = hwnd(&window)?;
+    let ex = Arc::clone(&exporter);
+    let start = tokio::task::spawn_blocking({
+        let ex = Arc::clone(&ex);
+        move || ex.dialog_start()
+    })
+    .await
+    .map_err(join_error)?;
+    let picked = tokio::task::spawn_blocking(move || {
+        shell::on_sta_thread(move || folder::pick_folder(owner, &start)).and_then(|r| r)
+    })
+    .await
+    .map_err(join_error)?
+    .map_err(|m| err(code::IO, m))?;
+    Ok(picked.map(|dir: PathBuf| {
+        log::info!("export folder picked: {}", dir.display());
+        ex.allow_dir(&dir);
+        dir.to_string_lossy().into_owned()
+    }))
+}
+
+/// Starts an export; answers `{ job, output }` at once. Progress and the end arrive as
+/// `export://progress` and `export://finished`.
+#[tauri::command]
+pub async fn export_start(
+    app: AppHandle,
+    window: WebviewWindow,
+    exporter: State<'_, Arc<Exporter>>,
+    args: StartArgs,
+) -> Result<Started, IpcErrorDto> {
+    let owner = hwnd(&window)?;
+    let ex = Arc::clone(&exporter);
+    let caps = ex.lib.ffmpeg().await?;
+    let copier: Copier = Box::new(move |path| shell::copy_files(owner, &[path.to_path_buf()]));
+    let events: Arc<dyn ExportEvents> = Arc::new(TauriEvents(app));
+    tokio::task::spawn_blocking(move || ex.start(caps, args, ffmpeg_runner(), Some(copier), events))
+        .await
+        .map_err(join_error)?
+}
+
+/// Asks the job to stop; it then ends with `cancelled`.
+#[tauri::command]
+pub fn export_cancel(exporter: State<'_, Arc<Exporter>>, job: u64) {
+    exporter.cancel(job);
+}

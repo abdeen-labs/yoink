@@ -7,9 +7,11 @@
   import { onDestroy, untrack } from 'svelte';
   import { backend } from '../lib/api';
   import { editor } from '../lib/stores/editor.svelte';
+  import { exportPanel } from '../lib/stores/export.svelte';
   import { nav } from '../lib/stores/nav.svelte';
   import NoticeBar from '../lib/ui/NoticeBar.svelte';
   import EditorFooter from './editor/EditorFooter.svelte';
+  import ExportPanel from './editor/ExportPanel.svelte';
   import { PreviewEngine, type EngineLevels } from './editor/preview-engine';
   import Timeline from './editor/Timeline.svelte';
   import Transport from './editor/Transport.svelte';
@@ -182,11 +184,21 @@
     if (key === 'Escape') {
       e.preventDefault();
       if (document.fullscreenElement) return;
-      if (editor.exportOpen) editor.exportOpen = false;
+      // While exporting: "Stop this export?"; else the panel closes, then the editor is left.
+      if (exportPanel.phase === 'running') exportPanel.askStop();
+      else if (editor.exportOpen) exportPanel.close();
       else nav.go('clips');
       return;
     }
-    if (ctrl && lower === 'z') {
+    // Ctrl+E also from the file name field (it toggles the panel, or asks to stop an export).
+    if (ctrl && lower === 'e' && !e.shiftKey) {
+      e.preventDefault();
+      if (editor.open && !editor.ffmpegMissing) exportPanel.toggle();
+      return;
+    }
+    // Ctrl+Z in the export file name undoes the typing, not an edit.
+    const inPanelField = isTextField(e.target) && (e.target as HTMLElement).closest('#export-panel') !== null;
+    if (ctrl && lower === 'z' && !inPanelField) {
       e.preventDefault();
       if (e.shiftKey) editor.redo();
       else editor.undo();
@@ -194,18 +206,19 @@
     }
     if (isTextField(e.target)) return;
     if (ctrl) {
-      if (lower === 'e' && !e.shiftKey) {
-        e.preventDefault();
-        if (editor.open) editor.exportOpen = true;
-      } else if (lower === 'y') {
+      if (lower === 'y') {
         e.preventDefault();
         editor.redo();
       }
       return;
     }
     // Space and Enter on a focused button press the button.
-    const onButton = e.target instanceof HTMLButtonElement;
-    if ((key === ' ' || key === 'Enter') && onButton) return;
+    // Space and Enter on a checkbox or radio change it; neither toggles playback.
+    const onControl =
+      e.target instanceof HTMLButtonElement ||
+      e.target instanceof HTMLInputElement ||
+      (e.target instanceof HTMLElement && e.target.closest('[role="radio"], summary') !== null);
+    if ((key === ' ' || key === 'Enter') && onControl) return;
     if (!editor.open) return;
 
     let handled = true;
@@ -277,63 +290,103 @@
     if (handled) e.preventDefault();
   }
 
+  // The `editor-export` mock scenario opens the clip with the export panel open (dev only).
+  if (import.meta.env.DEV && new URLSearchParams(location.search).get('mock') === 'editor-export') {
+    let shown = false;
+    $effect(() => {
+      if (shown || !editor.open || editor.ffmpegMissing) return;
+      shown = true;
+      untrack(() => (editor.exportOpen = true));
+    });
+  }
+
   const devMediaMissing = $derived(editor.error?.code === 'dev_media_missing');
 </script>
 
 <svelte:window {onkeydown} />
 
 <section class="editor" aria-label="Editor">
-  {#if devMediaMissing}
-    <NoticeBar tone="err" message="The editor's test media is missing: run npm run dev:media in apps/ui, then reload." />
-  {:else if editor.error}
-    <NoticeBar tone="err" message="This clip could not be opened: {editor.error.message}" />
-  {:else if editor.mediaError}
-    <NoticeBar tone="err" message="This clip could not be played: {editor.mediaError}" />
-  {:else if editor.ffmpegMissing}
-    <NoticeBar
-      message="FFmpeg was not found, so audio preview and export are unavailable."
-      action="Locate…"
-      onaction={() => nav.go('settings', 'general')}
-    />
-  {:else if editor.fallback}
-    <NoticeBar message="Preview is using basic audio: gains above 0 dB are not audible in the preview but are exported." />
-  {/if}
-
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions:
-       Space and K do the same from the keyboard. -->
-  <div class="preview" bind:this={previewEl} onclick={() => engine?.toggle()}>
-    {#if videoUrl}
-      <video
-        bind:this={video}
-        src={videoUrl}
-        preload="auto"
-        muted
-        playsinline
-        disablepictureinpicture
-        onloadedmetadata={onVideoMeta}
-        onerror={onVideoError}
-      ></video>
+  <div class="main">
+    {#if devMediaMissing}
+      <NoticeBar tone="err" message="The editor's test media is missing: run npm run dev:media in apps/ui, then reload." />
+    {:else if editor.error}
+      <NoticeBar tone="err" message="This clip could not be opened: {editor.error.message}" />
+    {:else if editor.mediaError}
+      <NoticeBar tone="err" message="This clip could not be played: {editor.mediaError}" />
+    {:else if editor.ffmpegMissing}
+      <NoticeBar
+        message="FFmpeg was not found, so audio preview and export are unavailable."
+        action="Locate…"
+        onaction={() => nav.go('settings', 'general')}
+      />
+    {:else if editor.fallback}
+      <NoticeBar message="Preview is using basic audio: gains above 0 dB are not audible in the preview but are exported." />
     {/if}
-  </div>
 
-  <Transport
-    bind:this={transport}
-    disabled={!engine}
-    toIn={() => seek(editor.range.in_s)}
-    toOut={() => seek(editor.range.out_s)}
-    step={(n) => engine?.step(n)}
-    toggle={() => engine?.toggle()}
-  />
-  <Timeline bind:this={timeline} {seek} playhead={playheadTime} {pause} />
-  <EditorFooter />
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions:
+         Space and K do the same from the keyboard. -->
+    <div class="preview" bind:this={previewEl} onclick={() => engine?.toggle()}>
+      {#if videoUrl}
+        <video
+          bind:this={video}
+          src={videoUrl}
+          preload="auto"
+          muted
+          playsinline
+          disablepictureinpicture
+          onloadedmetadata={onVideoMeta}
+          onerror={onVideoError}
+        ></video>
+      {/if}
+    </div>
+
+    <Transport
+      bind:this={transport}
+      disabled={!engine}
+      toIn={() => seek(editor.range.in_s)}
+      toOut={() => seek(editor.range.out_s)}
+      step={(n) => engine?.step(n)}
+      toggle={() => engine?.toggle()}
+    />
+    <Timeline bind:this={timeline} {seek} playhead={playheadTime} {pause} />
+    <EditorFooter />
+  </div>
+  {#if editor.exportOpen}
+    <div class="side">
+      <ExportPanel />
+    </div>
+  {/if}
 </section>
 
 <style>
   .editor {
     display: flex;
-    flex-direction: column;
     height: 100%;
     min-height: 0;
+  }
+
+  /* The preview, transport, timeline and footer narrow while the export panel is open. */
+  .main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* The export panel's column slides in by growing to the panel's width. */
+  .side {
+    flex: none;
+    width: var(--export-panel-w);
+    min-height: 0;
+    overflow: hidden;
+    transition: width var(--t-panel) var(--ease);
+  }
+
+  @starting-style {
+    .side {
+      width: 0;
+    }
   }
 
   .preview {

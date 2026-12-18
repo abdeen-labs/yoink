@@ -35,6 +35,8 @@ pub struct StatusInputs<'a> {
     pub hotkey: HotkeyStatus,
     /// The hotkey should be registered and is not (not suspended).
     pub hotkey_failed: bool,
+    /// The current game runs elevated (`game_elevated`; set by game detection).
+    pub game_elevated: bool,
     /// The resolved clips folder.
     pub clips_dir: String,
     /// The current game (none until game detection exists).
@@ -92,6 +94,9 @@ pub fn build(i: &StatusInputs) -> RecorderStatus {
     if i.hotkey_failed {
         warnings.push(warning::HOTKEY_UNREGISTERED.to_owned());
     }
+    if i.game_elevated {
+        warnings.push(warning::GAME_ELEVATED.to_owned());
+    }
     RecorderStatus {
         state: i.state,
         error: i.error.map(PipelineError::to_ipc),
@@ -144,6 +149,7 @@ mod tests {
                 mode: HotkeyMode::Register,
             },
             hotkey_failed: false,
+            game_elevated: false,
             clips_dir: r"C:\clips".into(),
             game: None,
         }
@@ -196,6 +202,7 @@ mod tests {
         i.tracks = Some(&tracks);
         i.error = Some(&err);
         i.hotkey_failed = true;
+        i.game_elevated = true;
         i.pipeline = Some((
             VideoStatus {
                 width: 1920,
@@ -219,7 +226,10 @@ mod tests {
         assert_eq!(st.audio.game.description, "All other apps (2)");
         assert!(!st.audio.comms.enabled);
         assert_eq!(st.error.unwrap().code, ErrorCode::NoKeyframes);
-        assert_eq!(st.warnings, [warning::HOTKEY_UNREGISTERED]);
+        assert_eq!(
+            st.warnings,
+            [warning::HOTKEY_UNREGISTERED, warning::GAME_ELEVATED]
+        );
     }
 
     #[test]

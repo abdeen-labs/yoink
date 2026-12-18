@@ -46,6 +46,8 @@ pub struct PipelineInfo {
     pub seconds: u32,
     /// Ring ceiling, bytes.
     pub max_bytes: u64,
+    /// The captured monitor (an `HMONITOR`); the save toast shows there.
+    pub monitor: isize,
 }
 
 /// A running pipeline.
@@ -166,6 +168,7 @@ impl Pipeline {
             hdr_tonemap: settings.video.hdr_tonemap,
             seconds: settings.replay.seconds,
             max_bytes,
+            monitor,
         };
         log::info!(
             "pipeline started in {} ms: {}x{} @ {} fps, {} kbps, encoder \"{}\", ring {} s / {} bytes",

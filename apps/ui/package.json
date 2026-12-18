@@ -9,7 +9,8 @@
     "dev": "vite",
     "dev:media": "node scripts/make-dev-media.mjs",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc --noEmit -p tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc --noEmit -p tsconfig.json && npm run test",
+    "test": "node src/lib/export-presets.test.ts",
     "tauri": "tauri"
   },
   "devDependencies": {

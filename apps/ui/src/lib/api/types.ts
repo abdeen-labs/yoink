@@ -43,6 +43,11 @@ export type LibraryErrorCode =
   | 'timed_out'
   | 'stalled'
   | 'cancelled'
+  // Export (src-tauri/src/export; ExportError::code()).
+  | 'too_long'
+  | 'over_target'
+  | 'busy'
+  | 'dir_not_allowed'
   // Mock backend only: the editor's synthetic media has not been generated.
   | 'dev_media_missing';
 
@@ -481,6 +486,124 @@ export interface PeaksDto {
   values: number[];
 }
 
+// ---------------------------------------------------------------------------------------------
+// Export commands (apps/ui/src-tauri/src/export; types of crates/yoink-export)
+
+/** `yoink_export::Preset`. Sizes are decimal: 20 MB is 20,000,000 bytes. */
+export type ExportPreset = { kind: 'full_quality'; keep_tracks: boolean } | { kind: 'target_size'; bytes: number };
+
+/** `yoink_export::TrackMix`: one audio track by file index; tracks not listed are left out. */
+export interface TrackMix {
+  index: number;
+  gain_db: number;
+  muted: boolean;
+}
+
+export interface VideoPlan {
+  copy: boolean;
+  width: number;
+  height: number;
+  fps: number;
+  bitrate_bps: number;
+  /** FFmpeg encoder name, or `copy`. */
+  encoder: string;
+  two_pass: boolean;
+}
+
+export interface AudioPlan {
+  copy: boolean;
+  mix_to_one: boolean;
+  bitrate_bps: number;
+  /** Audio streams in the output; 0 = no audio. */
+  tracks: number;
+}
+
+/** `yoink_export::ExportPlan` without its FFmpeg argument lists. */
+export interface ExportPlan {
+  file_copy: boolean;
+  video: VideoPlan;
+  audio: AudioPlan;
+  in_s: number;
+  out_s: number;
+  duration_s: number;
+  /** The planner's estimate; the file's size for a file copied as it is. */
+  estimated_bytes: number;
+}
+
+/** One row of `export_plans`, in the order of the presets asked for. */
+export type ExportPlanRow = { ok: true; plan: ExportPlan } | { ok: false; code: ErrorCode; message: string };
+
+export interface ExportPlansArgs {
+  input: string;
+  /** null: the whole clip. */
+  trim: Trim | null;
+  tracks: TrackMix[];
+  presets: ExportPreset[];
+}
+
+/** `export_defaults()`, read from settings.json. */
+export interface ExportDefaults {
+  /** The export folder (`export.dir`, else `<clips dir>\Exports`). */
+  dir: string;
+  copy_to_clipboard: boolean;
+  /** `full`, `10mb`, `20mb`, `50mb`, `100mb`, `1gb` or `custom:<megabytes>`. */
+  last_preset: string;
+}
+
+export interface ExportStartArgs {
+  input: string;
+  trim: Trim | null;
+  tracks: TrackMix[];
+  preset: ExportPreset;
+  /** Without `.mp4`; the backend sanitises it and picks `name (2).mp4` if the name is taken. */
+  file_stem: string;
+  /** null: the export folder of the settings; else a folder `export_pick_folder` returned. */
+  dir: string | null;
+  copy_to_clipboard: boolean;
+}
+
+export interface ExportStarted {
+  job: number;
+  /** Where the file will be saved. */
+  output: string;
+}
+
+/** `yoink_export::Stage`. */
+export type ExportStage =
+  | { kind: 'copying' }
+  | { kind: 'mixing' }
+  | { kind: 'encoding'; pass: number; passes: number }
+  | { kind: 'retrying'; attempt: number; over_percent: number }
+  | { kind: 'finishing' };
+
+/** `export://progress`: at most ten a second; every change of stage is sent. */
+export interface ExportProgress {
+  job: number;
+  stage: ExportStage;
+  /** 0..1 of the whole job (a retry starts again at 0). */
+  fraction: number;
+}
+
+/** `export://finished`, sent exactly once per job. */
+export type ExportFinished =
+  | {
+      job: number;
+      ok: true;
+      /** The final path (it may differ from the one export_start answered). */
+      output: string;
+      bytes: number;
+      attempts: number;
+      copied: boolean;
+      copy_error: string | null;
+    }
+  | {
+      job: number;
+      ok: false;
+      code: ErrorCode;
+      message: string;
+      details: string | null;
+    };
+
 /** Events a Backend delivers, by name. Daemon events use the daemon's event names. */
 export interface BackendEvents {
   connection: ConnectionInfo;
@@ -489,6 +612,10 @@ export interface BackendEvents {
   meters: Meters;
   'clip.saved': ClipSaved;
   launch: LaunchArgs;
+  /** `export://progress` (UI backend). */
+  'export.progress': ExportProgress;
+  /** `export://finished` (UI backend), once per job. */
+  'export.finished': ExportFinished;
 }
 
 export type BackendEvent = keyof BackendEvents;

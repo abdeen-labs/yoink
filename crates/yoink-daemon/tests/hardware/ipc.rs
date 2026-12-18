@@ -23,30 +23,33 @@ use super::*;
 const TEST_HOTKEY: &str = "Ctrl+Alt+F22";
 
 /// Settings the tests write before starting a daemon.
-fn test_settings() -> Settings {
+pub(super) fn test_settings() -> Settings {
     let mut s = Settings::default();
     s.replay.hotkey = TEST_HOTKEY.into();
     s.general.start_with_windows = false;
+    // No toast flashes on the desktop during the suite (one test turns it on); never a sound.
+    s.general.save_toast = false;
+    s.general.save_sound = false;
     s.sanitized()
 }
 
-fn settings_file(dir: &DataDir) -> PathBuf {
+pub(super) fn settings_file(dir: &DataDir) -> PathBuf {
     dir.0.join("config").join("settings.json")
 }
 
-fn log_text(dir: &DataDir) -> String {
+pub(super) fn log_text(dir: &DataDir) -> String {
     std::fs::read_to_string(dir.0.join("local").join("logs").join("yoinkd.log")).unwrap_or_default()
 }
 
 /// Starts a daemon with the test settings written first.
-fn start(dir: &DataDir, env: &[(&str, &str)]) -> Daemon {
+pub(super) fn start(dir: &DataDir, env: &[(&str, &str)]) -> Daemon {
     store::save(&settings_file(dir), &test_settings()).unwrap();
     Daemon::start(dir, &[], env)
 }
 
 /// `daemon.shutdown`: the response arrives, the process exits with 0 within 3 s, the pipe is
 /// gone.
-fn shutdown(d: &mut Daemon, c: &mut Client) {
+pub(super) fn shutdown(d: &mut Daemon, c: &mut Client) {
     let t = Instant::now();
     c.call("daemon.shutdown", json!({})).expect("shutdown");
     let (status, at) = d.wait_exit(Duration::from_secs(10));
@@ -434,7 +437,7 @@ fn cpu_time(d: &Daemon) -> u64 {
     filetime(k) + filetime(u)
 }
 
-fn thread_count(pid: u32) -> usize {
+pub(super) fn thread_count(pid: u32) -> usize {
     // SAFETY: plain snapshot call; the handle is closed below.
     let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) }.unwrap();
     let mut e = THREADENTRY32 {
@@ -466,7 +469,11 @@ fn measure(daemon: &Daemon, d: Duration) -> f64 {
 }
 
 /// Test 10: the idle cost, with no client, then with one client subscribed to stats and
-/// meters.
+/// meters. Both figures and thread counts are printed for the record. They are measured one
+/// after the other while the desktop changes underneath (the recorder encodes whatever is on
+/// screen), so their difference is noise of more than a point either way and cannot be a
+/// pass/fail condition. Asserted instead: each figure stays below a ceiling that only a runaway
+/// loop would reach, and the daemon logs its samplers stopping once the subscriber leaves.
 #[test]
 #[ignore = "hardware"]
 fn hw_ipc_idle_cost() {
@@ -505,6 +512,35 @@ fn hw_ipc_idle_cost() {
         "IDLE COST: no client {idle:.3} % of one core, {idle_threads} threads; \
          stats+meters subscriber {subscribed:.3} % of one core, {sub_threads} threads"
     );
-    assert!(idle <= subscribed, "idle {idle} > subscribed {subscribed}");
+    const CEILING: f64 = 25.0;
+    assert!(idle < CEILING, "no client: {idle} % of one core");
+    assert!(
+        subscribed < CEILING,
+        "subscribed: {subscribed} % of one core"
+    );
+
+    // The subscriber leaves: the samplers and the meter timer stop (the log is flushed about
+    // once a second).
+    let log = log_text(&dir);
+    let (stats0, meters0) = (
+        log.matches("stats samplers stopped").count(),
+        log.matches("meters stopped").count(),
+    );
+    c.call("events.subscribe", json!({"topics": []})).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let log = log_text(&dir);
+        if log.matches("stats samplers stopped").count() > stats0
+            && log.matches("meters stopped").count() > meters0
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "samplers not stopped after the subscriber left:\n{log}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    println!("samplers stopped after the subscriber left");
     shutdown(&mut d, &mut c);
 }

@@ -49,6 +49,8 @@
   }
 
   const sliderValueText = (v: number) => dbValueText(v, GAIN_MIN_DB);
+  /** An export runs: gains, mute and solo are locked. */
+  const locked = $derived(editor.exportLocked);
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the
@@ -66,6 +68,7 @@
       type="button"
       class="toggle mute num-s"
       aria-pressed={edit.muted}
+      disabled={locked}
       aria-label="Mute {track.name}"
       use:tooltip={{ text: 'Mute', shortcut: 'M' }}
       onclick={() => editor.toggleMute(lane)}>M</button
@@ -74,6 +77,7 @@
       type="button"
       class="toggle solo num-s"
       aria-pressed={edit.solo}
+      disabled={locked}
       aria-label="Solo {track.name}"
       use:tooltip={{ text: 'Solo', shortcut: 'S' }}
       onclick={() => editor.toggleSolo(lane)}>S</button
@@ -96,6 +100,7 @@
         snapPx={3}
         scale={TAPER}
         label="{track.name} gain"
+        disabled={locked}
         valueText={sliderValueText}
         oninput={(v) => {
           editor.begin();
@@ -114,6 +119,7 @@
         fineStep={0.1}
         decimals={1}
         label="{track.name} gain in decibels"
+        disabled={locked}
         format={(v) => formatDb(v, GAIN_MIN_DB)}
         parse={parseDb}
         valueText={sliderValueText}
@@ -199,9 +205,14 @@
       color var(--t-fast) var(--ease);
   }
 
-  .toggle:hover {
+  .toggle:hover:enabled {
     background: var(--bg-3);
     color: var(--fg-0);
+  }
+
+  /* Locked while an export runs: --fg-3 text, like a disabled button. */
+  .toggle:disabled {
+    color: var(--fg-3);
   }
 
   /* M and S sit 4 px apart. */

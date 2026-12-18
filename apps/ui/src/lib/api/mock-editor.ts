@@ -2,8 +2,8 @@
 // Copyright 2026 Abdeen Industries
 
 // The editor half of the mock backend. `?mock=editor|editor-noffmpeg|editor-silent|editor-long|
-// editor-edited|editor-missing` opens the editor on a clip whose media are real files made by
-// `npm run dev:media` and served by the dev server at /dev-media/. Edit states are kept in
+// editor-edited|editor-missing|editor-export` opens the editor on a clip whose media are real files
+// made by `npm run dev:media` and served by the dev server at /dev-media/. Edit states are kept in
 // sessionStorage (so a reload restores them) and every editSave is recorded in
 // `window.__yoinkMock.editSaves` for checks from the console. Part of the mock chunk.
 
@@ -18,6 +18,8 @@ export const editorScenarios = [
   'editor-long',
   'editor-edited',
   'editor-missing',
+  // The editor with the export panel open (Editor.svelte opens it; mock-export.ts).
+  'editor-export',
 ] as const;
 export type EditorScenario = (typeof editorScenarios)[number];
 
@@ -67,7 +69,13 @@ export interface MockSave {
 
 declare global {
   interface Window {
-    __yoinkMock?: { editSaves: MockSave[] };
+    __yoinkMock?: {
+      editSaves: MockSave[];
+      // Export switches (mock-export.ts).
+      exportOutcome?: string;
+      pickFolder?: string | null;
+      exports?: string[];
+    };
   }
 }
 

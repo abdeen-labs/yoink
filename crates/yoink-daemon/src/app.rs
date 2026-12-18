@@ -6,9 +6,11 @@
 //! method calls themselves are in [`crate::handlers`].
 //!
 //! Inputs for the next task: the current game goes into [`App::game_pid`] (one place; it drives
-//! the audio policy, the `games_only` hold and the pipeline start); a save's outcome is
-//! available on the main thread in [`App::on_saved`]; a tray command that does what an IPC
-//! method does calls the same `App` method the handler calls.
+//! the audio policy, the `games_only` hold and the pipeline start) and its facts into
+//! `App::game` (read through [`App::current_game`]: status, tray menu, toast); an elevated game
+//! sets `App::game_elevated` (the `game_elevated` warning and the second tooltip line). A save's
+//! outcome arrives on the main thread in [`App::on_saved`], which shows the toast. The tray
+//! lives in [`crate::shell_ui`]; its commands call the same `App` methods as IPC.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -22,17 +24,19 @@ use yoink_proto::ipc::{
 };
 use yoink_proto::paths::Paths;
 use yoink_proto::settings::{CaptureWhen, Settings};
-use yoink_proto::status::{ClipSaved, PausedReason, RecorderState, RecorderStatus};
+use yoink_proto::status::{ClipSaved, GameInfo, PausedReason, RecorderState, RecorderStatus};
 
 use crate::daemon::{
-    METER_TIMER_ID, RunOptions, TICK_MS, TIMER_ID, WM_APP_KICK, WM_APP_SAVED, deadline,
-    env_seconds, post,
+    METER_TIMER_ID, RunOptions, TICK_MS, TIMER_ID, WM_APP_HOOK, WM_APP_KICK, WM_APP_SAVED,
+    deadline, env_seconds, post,
 };
+use crate::feedback::{Origin, SaveEvent, failure_reason};
 use crate::hotkey::HotkeyManager;
 use crate::ipc::dispatch::Session;
 use crate::ipc::subs::Subscriptions;
 use crate::ipc::{ClientId, Inbound, IpcHandle, IpcServer};
 use crate::saver::{SaveError, Saver};
+use crate::shell_ui::ShellUi;
 use crate::stats::{SharedStatus, StatsPublisher, format_readout};
 use crate::status_view::{self, StatusInputs, change_key};
 use crate::supervisor::{Hold, Supervisor};
@@ -69,6 +73,13 @@ pub struct App {
     /// The current game's process. The one input for game detection (next task); always None
     /// for now.
     pub(crate) game_pid: Option<u32>,
+    /// The current game's facts (name, exe, pid), set together with `game_pid` by game
+    /// detection (next task); always None for now. Read through [`App::current_game`].
+    pub(crate) game: Option<GameInfo>,
+    /// The current game runs elevated (warning `game_elevated`); set by game detection.
+    pub(crate) game_elevated: bool,
+    /// Tray icon, menu and save feedback.
+    pub(crate) shell: ShellUi,
     /// Change key of the last `status` event sent.
     last_status: Option<RecorderStatus>,
     meters_on: bool,
@@ -124,7 +135,8 @@ impl App {
                 }),
             )
         };
-        let hotkey = HotkeyManager::new(hwnd, &settings, opts.console);
+        let hotkey = HotkeyManager::new(hwnd, WM_APP_HOOK, &settings, opts.console);
+        let shell = ShellUi::new(hwnd);
 
         let pipe =
             yoink_proto::paths::pipe_name(&paths.profile, yoink_win::util::current_session_id());
@@ -165,6 +177,9 @@ impl App {
             save_waiters: Vec::new(),
             user_paused: false,
             game_pid: None,
+            game: None,
+            game_elevated: false,
+            shell,
             last_status: None,
             meters_on: false,
             exit_at: deadline(opts.exit_after),
@@ -256,14 +271,14 @@ impl App {
         self.broadcast(Topic::Meters, yoink_proto::ipc::event::METERS, &m);
     }
 
-    /// `WM_HOTKEY`.
+    /// `WM_HOTKEY` or the hook's `WM_APP_HOOK`.
     pub fn on_hotkey(&mut self) {
-        // The save beep for an ignored request is the next task.
-        if let Err(why) = self.saver.save("hotkey")
-            && self.console
-        {
-            println!("save ignored: {why:?}");
-        }
+        self.save_from_user(Origin::Hotkey);
+    }
+
+    /// The current game, if any (none until game detection exists).
+    pub(crate) fn current_game(&self) -> Option<&GameInfo> {
+        self.game.as_ref()
     }
 
     /// `WM_APP_IPC`: handles everything the IPC thread delivered.
@@ -286,13 +301,13 @@ impl App {
         self.sessions.remove(&c);
         self.subs.remove(c);
         self.save_waiters.retain(|(w, _)| *w != c);
-        if self.hotkey.release(c, &self.settings) {
+        if self.hotkey.release(c) {
             self.check_status();
         }
     }
 
-    /// `WM_APP_SAVED`: answers waiting `clip.save` requests and sends `clip.saved`. This is where
-    /// a save's outcome is available on the main thread (toast and sound go here).
+    /// `WM_APP_SAVED`: answers waiting `clip.save` requests, sends `clip.saved` and shows the
+    /// toast (and plays the sound) for every save, whatever asked for it.
     pub fn on_saved(&mut self) {
         let results = std::mem::take(&mut *self.saves.lock().unwrap_or_else(|e| e.into_inner()));
         for r in results {
@@ -302,9 +317,19 @@ impl App {
                     Err(e) => self.reply_err(c, id, &IpcError::new(e.code, e.message.clone())),
                 }
             }
-            if let Ok(clip) = &r {
-                self.broadcast(Topic::Clips, yoink_proto::ipc::event::CLIP_SAVED, clip);
-            }
+            let ev = match &r {
+                Ok(clip) => {
+                    self.broadcast(Topic::Clips, yoink_proto::ipc::event::CLIP_SAVED, clip);
+                    SaveEvent::Saved {
+                        name: clip.game.clone().unwrap_or_else(|| self.game_or_desktop()),
+                        duration_s: clip.duration_s,
+                    }
+                }
+                Err(e) => SaveEvent::Failed {
+                    reason: failure_reason(e),
+                },
+            };
+            self.save_feedback(&ev);
         }
     }
 
@@ -344,17 +369,20 @@ impl App {
             settings: &self.settings,
             hotkey: self.hotkey.status(),
             hotkey_failed: self.hotkey.failed(),
+            game_elevated: self.game_elevated,
             clips_dir: self.paths.clips_dir(&self.settings).display().to_string(),
-            game: None,
+            game: self.current_game().cloned(),
         })
     }
 
-    /// Sends a `status` event to subscribers when the status changed since the last one sent.
+    /// Updates the tray icon and sends a `status` event to subscribers when the status changed
+    /// since the last one sent.
     pub(crate) fn check_status(&mut self) {
+        let s = self.status();
+        self.refresh_tray(&s);
         if !self.subs.any(Topic::Status) {
             return;
         }
-        let s = self.status();
         let key = change_key(&s);
         if self.last_status.as_ref() != Some(&key) {
             self.last_status = Some(key);
@@ -399,11 +427,20 @@ impl App {
         }
     }
 
-    /// Stops everything: timers, hotkey, pipeline, then the IPC server (which lets queued
-    /// responses drain first).
+    /// The clean shutdown of `daemon.shutdown` and the tray's "Quit Yoink": the message loop
+    /// ends after the current message, then [`shutdown`](Self::shutdown) runs.
+    pub(crate) fn request_shutdown(&self, why: &str) {
+        log::info!("{why}");
+        // SAFETY: plain call on the UI thread.
+        unsafe { PostQuitMessage(0) };
+    }
+
+    /// Stops everything: tray icon, timers, hotkey, pipeline, then the IPC server (which lets
+    /// queued responses drain first). Runs before the main window is destroyed.
     pub fn shutdown(mut self) {
         let t = Instant::now();
         log::info!("shutting down");
+        self.shell.remove_icon();
         // SAFETY: our window and timers.
         unsafe {
             let _ = KillTimer(Some(self.hwnd), TIMER_ID);

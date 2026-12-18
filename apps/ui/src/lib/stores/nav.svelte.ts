@@ -16,13 +16,25 @@ class Nav {
   /** A settings section to show when the settings page opens (storage, general, ...). */
   section: string | null = $state(null);
 
+  /**
+   * Asked before the editor is left or shows another clip; returning false keeps it (a running
+   * export asks whether to stop it first).
+   */
+  leaveGuard: (() => boolean) | null = null;
+
+  private mayLeave(): boolean {
+    return this.view !== 'editor' || this.leaveGuard === null || this.leaveGuard();
+  }
+
   /** Switches view; section scrolls the settings page to that section. */
   go(view: Exclude<View, 'editor'>, section: string | null = null): void {
+    if (!this.mayLeave()) return;
     this.section = view === 'settings' ? section : null;
     this.view = view;
   }
 
   openEditor(path: string): void {
+    if (path !== this.clip && !this.mayLeave()) return;
     this.clip = path;
     this.view = 'editor';
   }

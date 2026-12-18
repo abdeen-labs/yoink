@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! `yoinkd`, the Yoink recorder daemon: pipeline wiring, hotkey, saver, stats, the IPC server
-//! and self-tests (tray, toast and game detection come in later tasks).
+//! `yoinkd`, the Yoink recorder daemon: pipeline wiring, hotkey, saver, stats, the IPC server,
+//! the tray icon and save toast, and self-tests (game detection comes in a later task).
 //!
 //! Module map:
 //! - [`args`]: command-line parsing;
@@ -22,7 +22,10 @@
 //! - [`ipc`]: the named-pipe server thread, routing, subscriptions, per-client queues;
 //! - [`status_view`]: `RecorderStatus` assembly and change detection;
 //! - [`changes`]: which appliers a settings change needs;
-//! - [`hotkey`]: hotkey registration and suspension;
+//! - [`hotkey`]: the hotkey (registered or hooked) and its suspension;
+//! - [`shell_ui`]: the tray icon and menu, the main-thread state cell; [`tray_view`]: what the
+//!   tray shows (pure); [`feedback`]: toast, save sound and beep; [`launch`]: starting
+//!   `yoink.exe` and opening the clips folder;
 //! - [`listing`]: devices, sessions, displays, encoders;
 //! - [`autostart`]: the `Run` registry value;
 //! - [`selftest`]: `selftest clip`;
@@ -48,6 +51,7 @@ mod config;
 mod console;
 mod daemon;
 mod error;
+mod feedback;
 mod ffmpeg_find;
 mod frameclock;
 mod handlers;
@@ -55,12 +59,14 @@ mod helper_proc;
 mod helper_window;
 mod hotkey;
 mod ipc;
+mod launch;
 mod listing;
 mod logger;
 mod pipeline;
 mod saver;
 mod selftest;
 mod selftest_sync;
+mod shell_ui;
 mod stats;
 mod status_view;
 mod supervisor;
@@ -68,6 +74,7 @@ mod sync_analysis;
 mod sync_decode;
 mod sync_helper;
 mod sync_proto;
+mod tray_view;
 mod video;
 mod wintime;
 

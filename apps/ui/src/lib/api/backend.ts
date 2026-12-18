@@ -14,6 +14,11 @@ import type {
   DeleteResult,
   EditState,
   ErrorCode,
+  ExportDefaults,
+  ExportPlanRow,
+  ExportPlansArgs,
+  ExportStartArgs,
+  ExportStarted,
   FfmpegStatus,
   FilmstripInfo,
   IpcError,
@@ -78,6 +83,18 @@ export interface Backend {
   clipPeaks(path: string, track: number): Promise<PeaksDto>;
   /** Stores a clip's edit state (the untouched state deletes it); returns what was stored. */
   editSave(clipId: string, state: EditState): Promise<EditState>;
+
+  // Export (architecture 14.2). Each rejects with a BackendError.
+  /** The export folder, the clipboard choice and the last preset from the settings. */
+  exportDefaults(): Promise<ExportDefaults>;
+  /** One plan row per preset; rejects only when FFmpeg is missing or unusable. */
+  exportPlans(args: ExportPlansArgs): Promise<ExportPlanRow[]>;
+  /** The folder dialog; null when cancelled. A returned folder may be exported to this run. */
+  exportPickFolder(): Promise<string | null>;
+  /** Starts the one export job; progress and the end arrive as `export.*` events. */
+  exportStart(args: ExportStartArgs): Promise<ExportStarted>;
+  /** Asks a job to stop; it ends with a `cancelled` finished event. */
+  exportCancel(job: number): Promise<void>;
   /** A line for the UI log (debug builds, or with YOINK_UI_LOG set). Never rejects. */
   uiLog(level: 'info' | 'warn' | 'error', message: string): void;
 }

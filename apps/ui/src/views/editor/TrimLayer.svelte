@@ -40,7 +40,7 @@
   }
 
   function down(e: PointerEvent, kind: 'in' | 'out' | 'move') {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || editor.exportLocked) return;
     e.preventDefault();
     e.stopPropagation();
     const el = e.currentTarget as HTMLElement;
@@ -80,6 +80,7 @@
   }
 
   function reset(kind: 'in' | 'out') {
+    if (editor.exportLocked) return;
     if (kind === 'in') editor.setIn(0);
     else editor.setOut(editor.duration);
   }
@@ -88,7 +89,7 @@
   const tipT = $derived(drag?.kind === 'out' ? range.out_s : range.in_s);
 </script>
 
-<div class="trim" style:--ruler="{rulerHeight}px">
+<div class="trim" class:locked={editor.exportLocked} style:--ruler="{rulerHeight}px">
   {#if trimmed}
     <div class="scrim" style:left="0" style:width="{Math.max(0, xIn)}px"></div>
     <div class="scrim" style:left="{Math.max(0, xOut)}px" style:right="0"></div>
@@ -126,6 +127,12 @@
 </div>
 
 <style>
+  /* An export runs: the handles and the selection do not react (clicks reach the timeline). */
+  .locked .handle,
+  .locked .selection {
+    pointer-events: none;
+  }
+
   .trim {
     position: absolute;
     inset: 0;

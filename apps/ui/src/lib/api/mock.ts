@@ -6,12 +6,15 @@
 // an empty library); `?mock=library|library-1000|library-empty|library-missing|library-unreadable|
 // library-noffmpeg` selects a library situation (with a buffering recorder). See mock-library.ts.
 // `?mock=editor|editor-noffmpeg|editor-silent|editor-long|editor-edited|editor-missing` opens the
-// editor on real test media (npm run dev:media). See mock-editor.ts.
+// editor on real test media (npm run dev:media). See mock-editor.ts. `?mock=editor-export` opens it
+// with the export panel open; `&export=normal|retry|fail|clipboard|collide` picks how the next
+// export ends. See mock-export.ts.
 // The stats (1 Hz) and meters (10 Hz) streams run only while something subscribes to them,
 // like the real daemon.
 
 import { BackendError, TopicSet, type Backend, type Unsubscribe } from './backend';
 import { createMockEditor, editorScenarios, type EditorScenario } from './mock-editor';
+import { createMockExport, exportOutcomes, type ExportOutcome } from './mock-export';
 import { createMockLibrary, libraryScenarios, mockClipPath, mockFileUrl, type LibraryScenario } from './mock-library';
 import type {
   AppInfo,
@@ -207,6 +210,11 @@ function pickEditorScenario(search: string): EditorScenario | null {
   return (editorScenarios as readonly string[]).includes(v ?? '') ? (v as EditorScenario) : null;
 }
 
+function pickExportOutcome(search: string): ExportOutcome {
+  const v = new URLSearchParams(search).get('export');
+  return (exportOutcomes as readonly string[]).includes(v ?? '') ? (v as ExportOutcome) : 'normal';
+}
+
 function pickLaunch(search: string, editorClip: string | null): LaunchArgs {
   if (editorClip) return { view: 'editor', clip: editorClip };
   const q = new URLSearchParams(search);
@@ -259,6 +267,14 @@ export function createMockBackend(search: string): Backend {
   let metersTimer: ReturnType<typeof setInterval> | null = null;
   let subscribed: Topic[] = [];
   let beforePause: RecorderStatus | null = null;
+  const exporter = createMockExport({
+    outcome: pickExportOutcome(search),
+    settings: () => settings,
+    clipsDir: CLIPS_DIR,
+    open: (path) => editor.clipOpen(path),
+    progress: (p) => emit('export.progress', p),
+    finished: (f) => emit('export.finished', f),
+  });
   const walks: Record<TrackRole, LevelWalk> = {
     game: new LevelWalk(-16, 6, 0.01),
     comms: new LevelWalk(-30, 10),
@@ -510,5 +526,11 @@ export function createMockBackend(search: string): Backend {
     uiLog: (level, message) => {
       console[level](`[ui_log] ${message}`);
     },
+
+    exportDefaults: () => exporter.defaults(),
+    exportPlans: (args) => exporter.plans(args),
+    exportPickFolder: () => exporter.pickFolder(),
+    exportStart: (args) => exporter.start(args),
+    exportCancel: (job) => exporter.cancel(job),
   };
 }
