@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Abdeen Industries
+
+//! Pipeline supervision on the main thread every 250 ms (architecture 11.4, the part task T1.8
+//! needs): restart with back-off after a video failure or a failed start, the keyframe guard
+//! and the video-loss guard. Full recovery (lock, sleep, display change) is task T2.4.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use yoink_media::{HNS_PER_SEC, Hns};
+use yoink_proto::clip::ClipVideo;
+use yoink_proto::settings::Settings;
+use yoink_proto::status::RecorderState;
+
+use crate::error::{PipelineError, codes};
+use crate::pipeline::Pipeline;
+use crate::saver::{SaveSource, Saver};
+
+/// Restart delays, in order; the last one repeats.
+pub const BACKOFF_S: [u64; 6] = [1, 2, 5, 10, 30, 60];
+/// Healthy running time after which the back-off starts again from the first step.
+pub const BACKOFF_RESET: Duration = Duration::from_secs(60);
+/// Keyframe guard: no new IDR for this long while frames are submitted.
+pub const KEYFRAME_TIMEOUT: Duration = Duration::from_secs(5);
+/// Video-loss guard: audio this far ahead of video.
+pub const VIDEO_LOSS_HNS: Hns = 5 * HNS_PER_SEC;
+
+/// The restart back-off schedule.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Backoff {
+    step: usize,
+}
+
+impl Backoff {
+    /// The next delay; advances the schedule.
+    pub fn next_delay(&mut self) -> Duration {
+        let s = BACKOFF_S[self.step.min(BACKOFF_S.len() - 1)];
+        self.step = (self.step + 1).min(BACKOFF_S.len() - 1);
+        Duration::from_secs(s)
+    }
+
+    /// Back to the first step.
+    pub fn reset(&mut self) {
+        self.step = 0;
+    }
+}
+
+/// Keyframe guard state: trips when the IDR count stays the same for [`KEYFRAME_TIMEOUT`]
+/// while the submitted-frame count grows.
+#[derive(Clone, Debug)]
+pub struct KeyframeGuard {
+    keyframes: u64,
+    submitted: u64,
+    since: Instant,
+}
+
+impl KeyframeGuard {
+    /// Starts watching at `now`.
+    pub fn new(now: Instant) -> Self {
+        Self {
+            keyframes: 0,
+            submitted: 0,
+            since: now,
+        }
+    }
+
+    /// Feeds the current counters; returns true when the guard trips.
+    pub fn check(&mut self, now: Instant, keyframes: u64, submitted: u64) -> bool {
+        if keyframes != self.keyframes {
+            self.keyframes = keyframes;
+            self.submitted = submitted;
+            self.since = now;
+            return false;
+        }
+        now.duration_since(self.since) >= KEYFRAME_TIMEOUT && submitted > self.submitted
+    }
+}
+
+/// Video-loss guard: the newest audio end (over tracks that hold data) is more than 5 s ahead
+/// of the video end.
+pub fn video_lost(video_end: Hns, audio_end: &[Hns]) -> bool {
+    let audio = audio_end.iter().copied().filter(|&e| e != 0).max();
+    audio.is_some_and(|a| a - video_end > VIDEO_LOSS_HNS)
+}
+
+/// Owns the pipeline and restarts it.
+pub struct Supervisor {
+    pipeline: Option<Pipeline>,
+    backoff: Backoff,
+    next_start: Instant,
+    last_error: Option<PipelineError>,
+    state: RecorderState,
+    healthy_since: Instant,
+    keyframes: KeyframeGuard,
+    saver: Arc<Saver>,
+}
+
+impl Supervisor {
+    /// A supervisor whose first tick starts the pipeline.
+    pub fn new(saver: Arc<Saver>) -> Self {
+        let now = Instant::now();
+        Self {
+            pipeline: None,
+            backoff: Backoff::default(),
+            next_start: now,
+            last_error: None,
+            state: RecorderState::Starting,
+            healthy_since: now,
+            keyframes: KeyframeGuard::new(now),
+            saver,
+        }
+    }
+
+    /// One supervision step. `game_pid` is where a detected game will be passed (task T2.3).
+    pub fn tick(&mut self, settings: &Settings, game_pid: Option<u32>) {
+        let now = Instant::now();
+        let Some(p) = &self.pipeline else {
+            if now < self.next_start {
+                self.state = RecorderState::Starting;
+                return;
+            }
+            match Pipeline::start(settings, game_pid) {
+                Ok(p) => {
+                    self.saver.set_source(Some(save_source(&p)));
+                    self.pipeline = Some(p);
+                    self.state = RecorderState::Starting;
+                    self.healthy_since = now;
+                    self.keyframes = KeyframeGuard::new(now);
+                }
+                Err(e) => self.fail(e, now),
+            }
+            return;
+        };
+        if let Some(e) = p.failure() {
+            self.restart(e, now);
+            return;
+        }
+        let v = p.video();
+        if self.keyframes.check(
+            now,
+            v.keyframes.load(Ordering::Relaxed),
+            v.submitted.load(Ordering::Relaxed),
+        ) {
+            self.restart(
+                PipelineError::new(codes::NO_KEYFRAMES, "no keyframe for 5 s while encoding"),
+                now,
+            );
+            return;
+        }
+        let rs = p.ring().stats();
+        if video_lost(rs.video_end_pts, &rs.audio_end_pts) {
+            self.restart(
+                PipelineError::new(
+                    codes::VIDEO_STALLED,
+                    format!(
+                        "audio is more than 5 s ahead of video (video ends at {:.1} s)",
+                        rs.video_end_pts as f64 / HNS_PER_SEC as f64
+                    ),
+                ),
+                now,
+            );
+            return;
+        }
+        self.state = p.state();
+        if self.state == RecorderState::Buffering && self.last_error.is_some() {
+            log::info!("pipeline buffering again");
+            self.last_error = None;
+        }
+        if now.duration_since(self.healthy_since) >= BACKOFF_RESET
+            && self.backoff != Backoff::default()
+        {
+            self.backoff.reset();
+        }
+    }
+
+    fn fail(&mut self, e: PipelineError, now: Instant) {
+        let delay = self.backoff.next_delay();
+        log::error!("pipeline error: {e}; restarting in {} s", delay.as_secs());
+        self.state = RecorderState::Error;
+        self.last_error = Some(e);
+        self.next_start = now + delay;
+    }
+
+    fn restart(&mut self, e: PipelineError, now: Instant) {
+        self.saver.set_source(None);
+        if let Some(p) = self.pipeline.take() {
+            p.stop();
+        }
+        self.fail(e, now);
+    }
+
+    /// Stops the pipeline (shutdown).
+    pub fn stop(&mut self) {
+        self.saver.set_source(None);
+        if let Some(p) = self.pipeline.take() {
+            p.stop();
+        }
+    }
+
+    /// Current state.
+    pub fn state(&self) -> RecorderState {
+        self.state
+    }
+
+    /// The last error, kept while restarting.
+    pub fn last_error(&self) -> Option<&PipelineError> {
+        self.last_error.as_ref()
+    }
+
+    /// The running pipeline.
+    pub fn pipeline(&self) -> Option<&Pipeline> {
+        self.pipeline.as_ref()
+    }
+}
+
+/// What the saver needs from `p`.
+pub fn save_source(p: &Pipeline) -> SaveSource {
+    let i = p.info();
+    SaveSource {
+        ring: p.ring().clone(),
+        clock: p.clock().clone(),
+        video: ClipVideo {
+            width: i.width,
+            height: i.height,
+            fps: i.fps,
+            bitrate_kbps: i.bitrate_kbps,
+            encoder: i.encoder.clone(),
+            hdr_tonemapped: i.source_hdr && i.hdr_tonemap,
+        },
+        seconds: i.seconds,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backoff_schedule() {
+        let mut b = Backoff::default();
+        let got: Vec<u64> = (0..8).map(|_| b.next_delay().as_secs()).collect();
+        assert_eq!(got, vec![1, 2, 5, 10, 30, 60, 60, 60]);
+        b.reset();
+        assert_eq!(b.next_delay().as_secs(), 1);
+        assert_eq!(b.next_delay().as_secs(), 2);
+    }
+
+    #[test]
+    fn keyframe_guard() {
+        let t0 = Instant::now();
+        let mut g = KeyframeGuard::new(t0);
+        assert!(!g.check(t0, 1, 10));
+        // Same keyframe count, frames submitted, but not yet 5 s.
+        assert!(!g.check(t0 + Duration::from_secs(4), 1, 250));
+        // 5 s without a keyframe while submitting: trips.
+        assert!(g.check(t0 + Duration::from_secs(5), 1, 310));
+        // A new keyframe resets it.
+        assert!(!g.check(t0 + Duration::from_secs(6), 2, 370));
+        // 5 s with no keyframe but nothing submitted either: no trip.
+        let mut g = KeyframeGuard::new(t0);
+        assert!(!g.check(t0, 3, 100));
+        assert!(!g.check(t0 + Duration::from_secs(9), 3, 100));
+    }
+
+    #[test]
+    fn video_loss_guard() {
+        let s = HNS_PER_SEC;
+        assert!(!video_lost(10 * s, &[12 * s, 0, 14 * s]));
+        assert!(!video_lost(10 * s, &[15 * s, 0, 0])); // exactly 5 s is fine
+        assert!(video_lost(10 * s, &[0, 15 * s + 1, 0]));
+        assert!(video_lost(0, &[6 * s, 6 * s, 6 * s])); // no video at all after 6 s of audio
+        assert!(!video_lost(0, &[0, 0, 0])); // nothing at all yet
+    }
+}

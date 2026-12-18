@@ -431,6 +431,10 @@ impl Default for GameAudioSettings {
                 "voicemeeter8.exe",
                 "wavelink.exe",
                 "audiorelay.exe",
+                "elgato.wavelink.exe",
+                "voicemeeter_x64.exe",
+                "voicemeeterpro_x64.exe",
+                "voicemeeter8x64.exe",
             ]),
         }
     }
@@ -697,7 +701,9 @@ mod tests {
                        "source": "game_only",
                        "exclude": ["steelseriessonar.exe", "steelseriesgg.exe", "voicemeeter.exe",
                                    "voicemeeterpro.exe", "voicemeeter8.exe", "wavelink.exe",
-                                   "audiorelay.exe"] }
+                                   "audiorelay.exe", "elgato.wavelink.exe",
+                                   "voicemeeter_x64.exe", "voicemeeterpro_x64.exe",
+                                   "voicemeeter8x64.exe"] }
           },
           "games": { "always": [], "never": [] },
           "performance": { "gpu_priority": "low" },
