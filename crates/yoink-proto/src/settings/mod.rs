@@ -249,8 +249,25 @@ pub struct MicSettings {
 pub struct CommsSettings {
     /// Record the comms track.
     pub enabled: bool,
-    /// Executable names (lower case) routed to the comms track.
+    /// What goes on the comms track: the comms apps, or one output device (D-50).
+    pub source: CommsAudioSource,
+    /// Device mode: the render endpoint id of the output to record; `None` is the Windows
+    /// default output. Kept (and ignored) in app mode.
+    pub device: Option<String>,
+    /// Executable names (lower case) routed to the comms track. Kept (and ignored) in device
+    /// mode.
     pub apps: Vec<String>,
+}
+
+/// What goes on the comms track.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommsAudioSource {
+    /// The processes of the apps in `audio.comms.apps` (process loopback).
+    #[default]
+    Apps,
+    /// Everything that plays on the output `audio.comms.device` (endpoint loopback).
+    Device,
 }
 
 /// `audio.game` section.
@@ -260,7 +277,11 @@ pub struct GameAudioSettings {
     pub enabled: bool,
     /// What goes on the game track.
     pub source: GameAudioSource,
-    /// Executable names (lower case) never recorded on the game track.
+    /// Device mode: the render endpoint id of the output to record; `None` is the Windows
+    /// default output. Kept (and ignored) in the app modes.
+    pub device: Option<String>,
+    /// Executable names (lower case) never recorded on the game track. Kept (and ignored) in
+    /// device mode.
     pub exclude: Vec<String>,
 }
 
@@ -273,7 +294,13 @@ pub enum GameAudioSource {
     GameOnly,
     /// Every app except comms apps and the exclusions.
     AllOther,
+    /// Everything that plays on the output `audio.game.device` (endpoint loopback, D-50).
+    Device,
 }
+
+/// Longest `audio.<track>.device` kept, in bytes; longer values are cut (at a character
+/// boundary). Windows endpoint ids are about 55 characters.
+pub const MAX_DEVICE_ID_LEN: usize = 512;
 
 /// `games` section: detection overrides by executable name (lower case).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -406,6 +433,8 @@ impl Default for CommsSettings {
     fn default() -> Self {
         CommsSettings {
             enabled: true,
+            source: CommsAudioSource::Apps,
+            device: None,
             apps: strings(&[
                 "discord.exe",
                 "discordptb.exe",
@@ -423,6 +452,7 @@ impl Default for GameAudioSettings {
         GameAudioSettings {
             enabled: true,
             source: GameAudioSource::GameOnly,
+            device: None,
             exclude: strings(&[
                 "steelseriessonar.exe",
                 "steelseriesgg.exe",
@@ -499,8 +529,8 @@ lenient_struct!(MicSettings {
     device,
     gain_db
 });
-lenient_struct!(CommsSettings { enabled } lists { apps });
-lenient_struct!(GameAudioSettings { enabled, source } lists { exclude });
+lenient_struct!(CommsSettings { enabled, source, device } lists { apps });
+lenient_struct!(GameAudioSettings { enabled, source, device } lists { exclude });
 lenient_struct!(GamesSettings {} lists { always, never });
 lenient_struct!(PerformanceSettings { gpu_priority });
 lenient_struct!(ExportSettings {
@@ -536,6 +566,23 @@ fn sanitize_opt(s: Option<String>) -> Option<String> {
     })
 }
 
+/// An output device id: blank becomes `None`, anything else is trimmed and cut to
+/// [`MAX_DEVICE_ID_LEN`] bytes (at a character boundary). Otherwise opaque and kept as it is.
+fn sanitize_device(s: Option<String>) -> Option<String> {
+    sanitize_opt(s).map(|mut s| {
+        if s.len() > MAX_DEVICE_ID_LEN {
+            let mut end = MAX_DEVICE_ID_LEN;
+            while !s.is_char_boundary(end) {
+                end -= 1;
+            }
+            s.truncate(end);
+            // The cut may leave trailing whitespace.
+            s.truncate(s.trim_end().len());
+        }
+        s
+    })
+}
+
 fn snap_audio_bitrate(kbps: u32) -> u32 {
     let mut best = AUDIO_BITRATES_KBPS[0];
     for b in AUDIO_BITRATES_KBPS {
@@ -557,6 +604,8 @@ impl Settings {
     /// - executable-name lists trimmed, lower-cased, de-duplicated (order kept), empties removed;
     /// - `replay.hotkey` rewritten in canonical form, or reset to `Alt+S` if it does not parse;
     /// - optional strings that are empty or whitespace become `None`, others are trimmed;
+    ///   `audio.game.device` and `audio.comms.device` are also cut to [`MAX_DEVICE_ID_LEN`]
+    ///   bytes (an unknown `source` string already reads as the default);
     /// - `capture.display` trimmed, empty becomes `"auto"`; `export.last_preset` trimmed, empty
     ///   becomes `"20mb"`.
     pub fn sanitized(mut self) -> Settings {
@@ -599,7 +648,9 @@ impl Settings {
             0.0
         };
         a.comms.apps = sanitize_exe_list(std::mem::take(&mut a.comms.apps));
+        a.comms.device = sanitize_device(a.comms.device.take());
         a.game.exclude = sanitize_exe_list(std::mem::take(&mut a.game.exclude));
+        a.game.device = sanitize_device(a.game.device.take());
 
         let gm = &mut self.games;
         gm.always = sanitize_exe_list(std::mem::take(&mut gm.always));
@@ -695,10 +746,13 @@ mod tests {
             "bitrate_kbps": 160,
             "mic":   { "enabled": true, "device": null, "gain_db": 0.0 },
             "comms": { "enabled": true,
+                       "source": "apps",
+                       "device": null,
                        "apps": ["discord.exe", "discordptb.exe", "discordcanary.exe",
                                 "ts3client_win64.exe", "teamspeak.exe", "mumble.exe"] },
             "game":  { "enabled": true,
                        "source": "game_only",
+                       "device": null,
                        "exclude": ["steelseriessonar.exe", "steelseriesgg.exe", "voicemeeter.exe",
                                    "voicemeeterpro.exe", "voicemeeter8.exe", "wavelink.exe",
                                    "audiorelay.exe", "elgato.wavelink.exe",
@@ -752,11 +806,14 @@ mod tests {
                 },
                 comms: CommsSettings {
                     enabled: false,
+                    source: CommsAudioSource::Device,
+                    device: Some("{0.0.0.00000000}.{chat}".into()),
                     apps: vec!["skype.exe".into()],
                 },
                 game: GameAudioSettings {
                     enabled: false,
-                    source: GameAudioSource::AllOther,
+                    source: GameAudioSource::Device,
+                    device: Some("{0.0.0.00000000}.{game}".into()),
                     exclude: vec![],
                 },
             },
@@ -1028,6 +1085,18 @@ mod tests {
             ("capture.when", |s| s.capture.when = CaptureWhen::GamesOnly),
             ("audio.mic.gain_db", |s| s.audio.mic.gain_db = 3.0),
             ("audio.comms.apps", |s| s.audio.comms.apps.clear()),
+            ("audio.comms.source", |s| {
+                s.audio.comms.source = CommsAudioSource::Device
+            }),
+            ("audio.comms.device", |s| {
+                s.audio.comms.device = Some("{x}".into())
+            }),
+            ("audio.game.source", |s| {
+                s.audio.game.source = GameAudioSource::Device
+            }),
+            ("audio.game.device", |s| {
+                s.audio.game.device = Some("{y}".into())
+            }),
             ("general.clips_dir", |s| {
                 s.general.clips_dir = Some("D:\\".into())
             }),
@@ -1044,6 +1113,80 @@ mod tests {
             assert!(!base.restart_required(&new), "{name}");
         }
         assert!(!base.restart_required(&base.clone()));
+    }
+
+    #[test]
+    fn output_device_fields() {
+        // A file written before device mode existed: the new fields take their defaults and the
+        // rest is kept.
+        let s = parse(json!({ "audio": {
+            "comms": { "enabled": false, "apps": ["mumble.exe"] },
+            "game": { "source": "all_other", "exclude": ["x.exe"] }
+        } }));
+        assert_eq!(s.audio.comms.source, CommsAudioSource::Apps);
+        assert_eq!(s.audio.comms.device, None);
+        assert!(!s.audio.comms.enabled);
+        assert_eq!(s.audio.comms.apps, ["mumble.exe"]);
+        assert_eq!(s.audio.game.source, GameAudioSource::AllOther);
+        assert_eq!(s.audio.game.device, None);
+        assert_eq!(s.audio.game.exclude, ["x.exe"]);
+
+        // Device mode, as the Settings page writes it.
+        let id = "{0.0.0.00000000}.{8f0c3c5e-0d4f-4f8e-9f0e-2b1d7c1b9a11}";
+        let v = json!({ "audio": {
+            "comms": { "source": "device", "device": id },
+            "game": { "source": "device", "device": null }
+        } });
+        let s = parse(v);
+        assert_eq!(s.audio.comms.source, CommsAudioSource::Device);
+        assert_eq!(s.audio.comms.device.as_deref(), Some(id));
+        assert_eq!(s.audio.game.source, GameAudioSource::Device);
+        assert_eq!(s.audio.game.device, None);
+        // The app lists are kept untouched in device mode.
+        assert_eq!(s.audio.comms.apps, CommsSettings::default().apps);
+        assert_eq!(s.audio.game.exclude, GameAudioSettings::default().exclude);
+        // Round trip, sanitised or not.
+        let text = serde_json::to_string(&s).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), s);
+        assert_eq!(s.clone().sanitized(), s);
+        let out = serde_json::to_value(&s).unwrap();
+        assert_eq!(out["audio"]["comms"]["source"], "device");
+        assert_eq!(out["audio"]["comms"]["device"], id);
+        assert_eq!(out["audio"]["game"]["source"], "device");
+        assert_eq!(out["audio"]["game"]["device"], Value::Null);
+
+        // Unknown source strings and wrongly typed values take the defaults; the rest stays.
+        let s = parse(json!({ "audio": {
+            "comms": { "source": "speakers", "device": 7, "apps": ["a.exe"] },
+            "game": { "source": "everything", "device": ["x"], "enabled": false }
+        } }));
+        assert_eq!(s.audio.comms.source, CommsAudioSource::Apps);
+        assert_eq!(s.audio.comms.device, None);
+        assert_eq!(s.audio.comms.apps, ["a.exe"]);
+        assert_eq!(s.audio.game.source, GameAudioSource::GameOnly);
+        assert_eq!(s.audio.game.device, None);
+        assert!(!s.audio.game.enabled);
+
+        // The id is opaque: trimmed, case and braces kept, blank is the default output.
+        let mut s = Settings::default();
+        s.audio.game.device = Some(format!("  {id}\t"));
+        s.audio.comms.device = Some("   ".into());
+        let s = s.sanitized();
+        assert_eq!(s.audio.game.device.as_deref(), Some(id));
+        assert_eq!(s.audio.comms.device, None);
+        let mut s = Settings::default();
+        s.audio.game.device = Some("{ABC}.{Def}".into());
+        assert_eq!(
+            s.sanitized().audio.game.device.as_deref(),
+            Some("{ABC}.{Def}")
+        );
+
+        // An absurdly long value is cut to the limit, at a character boundary.
+        let mut s = Settings::default();
+        s.audio.comms.device = Some("é".repeat(MAX_DEVICE_ID_LEN));
+        let d = s.sanitized().audio.comms.device.unwrap();
+        assert!(d.len() <= MAX_DEVICE_ID_LEN && d.len() >= MAX_DEVICE_ID_LEN - 1);
+        assert!(d.chars().all(|c| c == 'é'));
     }
 
     #[test]

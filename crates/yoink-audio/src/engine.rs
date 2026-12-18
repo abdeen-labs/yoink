@@ -527,6 +527,13 @@ struct MicFeed {
     endpoint: String,
 }
 
+/// A running endpoint-loopback feed (device mode). Its identity is (endpoint id, track).
+struct RunningEndpoint {
+    id: u64,
+    endpoint: String,
+    track: TrackId,
+}
+
 struct Supervisor {
     shared: Arc<Shared>,
     policy: RoutingPolicy,
@@ -535,6 +542,8 @@ struct Supervisor {
     next_id: u64,
     running: Vec<RunningFeed>,
     retry: HashMap<FeedKey, Instant>,
+    endpoints: Vec<RunningEndpoint>,
+    endpoint_retry: HashMap<(String, TrackId), Instant>,
     mic: Option<MicFeed>,
     mic_retry: Option<Instant>,
 }
@@ -567,6 +576,8 @@ fn supervisor_main(shared: Arc<Shared>, policy: RoutingPolicy) {
         next_id: 1,
         running: Vec::new(),
         retry: HashMap::new(),
+        endpoints: Vec::new(),
+        endpoint_retry: HashMap::new(),
         mic: None,
         mic_retry: None,
     };
@@ -661,6 +672,14 @@ impl Supervisor {
                         let r = self.running.swap_remove(pos);
                         log::info!("{} feed on pid {} ended ({hr})", r.track.name(), r.key.pid);
                         self.retry.insert(r.key, now + RETRY);
+                    } else if let Some(pos) = self.endpoints.iter().position(|r| r.id == f.id) {
+                        let r = self.endpoints.swap_remove(pos);
+                        log::info!(
+                            "{} output feed ended ({hr}); retrying in 5 s",
+                            r.track.name()
+                        );
+                        self.endpoint_retry
+                            .insert((r.endpoint, r.track), now + RETRY);
                     }
                 }
                 FromAudio::Retired(f) => f.capture.stop(),
@@ -677,12 +696,20 @@ impl Supervisor {
                 None
             }
         };
-        let sessions = self.scanner.scan().unwrap_or_else(|e| {
+        let resolve_default = self.policy.records_default_output();
+        let sessions = self.scanner.scan(resolve_default).unwrap_or_else(|e| {
             log::warn!("audio session scan failed: {e}");
             Default::default()
         });
         if let Some(table) = table {
-            let plan = router::plan(&table, &sessions.pids(), &self.policy, TREE_REACH);
+            let plan = router::plan(
+                &table,
+                &sessions.pids(),
+                self.scanner.outputs(),
+                &self.policy,
+                TREE_REACH,
+            );
+            self.apply_endpoint_plan(&plan, now);
             let running: Vec<(FeedKey, TrackId)> =
                 self.running.iter().map(|r| (r.key, r.track)).collect();
             let diff = plan.diff(&running);
@@ -701,7 +728,7 @@ impl Supervisor {
                 if self.retry.get(&f.key).is_some_and(|&t| now < t) {
                     continue;
                 }
-                if self.running.len() + 1 >= MAX_FEEDS {
+                if self.running.len() + self.endpoints.len() + 1 >= MAX_FEEDS {
                     log::warn!("feed limit reached; not recording pid {}", f.key.pid);
                     break;
                 }
@@ -758,6 +785,83 @@ impl Supervisor {
                 .collect();
         }
         self.manage_mic(now);
+    }
+
+    /// Device mode (D-50): closes the endpoint feeds the plan no longer has (a track back in app
+    /// mode, another output chosen, the default output moved, the output gone) and opens the new
+    /// ones. Activation runs here, on the supervisor thread; a failure is logged and retried
+    /// after 5 s.
+    fn apply_endpoint_plan(&mut self, plan: &router::RoutingPlan, now: Instant) {
+        let running: Vec<(String, TrackId)> = self
+            .endpoints
+            .iter()
+            .map(|r| (r.endpoint.clone(), r.track))
+            .collect();
+        let diff = plan.endpoint_diff(&running);
+        for (endpoint, track) in &diff.close {
+            if let Some(pos) = self
+                .endpoints
+                .iter()
+                .position(|r| r.endpoint == *endpoint && r.track == *track)
+            {
+                let r = self.endpoints.swap_remove(pos);
+                log::info!("closing the {} output feed", track.name());
+                self.send(ToAudio::Remove(r.id));
+            }
+        }
+        // Retries for outputs that are no longer planned are dropped.
+        self.endpoint_retry.retain(|(e, t), _| {
+            plan.endpoint_feeds
+                .iter()
+                .any(|f| f.endpoint_id == *e && f.track == *t)
+        });
+        for f in &diff.open {
+            let key = (f.endpoint_id.clone(), f.track);
+            if self.endpoint_retry.get(&key).is_some_and(|&t| now < t) {
+                continue;
+            }
+            if self.running.len() + self.endpoints.len() + 1 >= MAX_FEEDS {
+                log::warn!("feed limit reached; not recording output \"{}\"", f.name);
+                break;
+            }
+            // SAFETY: plain COM call on a live enumerator.
+            let dev = unsafe { self.en.GetDevice(&HSTRING::from(f.endpoint_id.as_str())) };
+            let opened = match dev {
+                Ok(dev) => Capture::open_endpoint_loopback(&dev),
+                Err(e) => Err(AudioError::Windows {
+                    context: "IMMDeviceEnumerator::GetDevice",
+                    source: e,
+                }),
+            };
+            match opened {
+                Ok(capture) => {
+                    self.endpoint_retry.remove(&key);
+                    let id = self.next_id;
+                    self.next_id += 1;
+                    log::info!("{} feed on output \"{}\"", f.track.name(), f.name);
+                    self.send(ToAudio::Add(Feed {
+                        id,
+                        track: f.track,
+                        capture,
+                        clock: FeedClock::new(),
+                    }));
+                    self.endpoints.push(RunningEndpoint {
+                        id,
+                        endpoint: f.endpoint_id.clone(),
+                        track: f.track,
+                    });
+                }
+                Err(e) => {
+                    log::warn!(
+                        "endpoint loopback on output \"{}\" for the {} track failed: {e}; \
+                         retrying in 5 s",
+                        f.name,
+                        f.track.name()
+                    );
+                    self.endpoint_retry.insert(key, now + RETRY);
+                }
+            }
+        }
     }
 
     fn manage_mic(&mut self, now: Instant) {

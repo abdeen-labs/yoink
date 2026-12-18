@@ -32,10 +32,10 @@ pub use paths::{
 };
 pub use settings::store::{LoadOutcome, LoadResult};
 pub use settings::{
-    AudioSettings, CaptureMode, CaptureSettings, CaptureWhen, CommsSettings, EncoderChoice,
-    EncoderPreset, ExportSettings, GameAudioSettings, GameAudioSource, GamesSettings,
-    GeneralSettings, GpuPriority, HotkeyMode, MicSettings, PerformanceSettings, RateControl,
-    ReplaySettings, Resolution, Settings, VideoSettings,
+    AudioSettings, CaptureMode, CaptureSettings, CaptureWhen, CommsAudioSource, CommsSettings,
+    EncoderChoice, EncoderPreset, ExportSettings, GameAudioSettings, GameAudioSource,
+    GamesSettings, GeneralSettings, GpuPriority, HotkeyMode, MicSettings, PerformanceSettings,
+    RateControl, ReplaySettings, Resolution, Settings, VideoSettings,
 };
 pub use status::{
     AudioStatus, BufferStatus, ClipSaved, GameInfo, HotkeyStatus, Meters, PausedReason,

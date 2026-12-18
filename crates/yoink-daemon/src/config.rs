@@ -9,8 +9,8 @@ use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
 };
 use windows::core::BOOL;
-use yoink_audio::RoutingPolicy;
 use yoink_audio::router::KNOWN_AUDIO_ROUTERS;
+use yoink_audio::{OutputDevice, RoutingPolicy};
 use yoink_capture::{CaptureConfig, CaptureTarget};
 use yoink_encode::{EncoderPreset, RateControl, VendorPreference, VideoEncoderConfig};
 use yoink_media::RingConfig;
@@ -110,6 +110,15 @@ pub fn exclude_union(user: &[String]) -> Vec<String> {
     out
 }
 
+/// A track's `device` setting to the output it records: `None` (or blank) is the Windows default
+/// output, anything else an endpoint id.
+pub fn output_device(device: Option<&str>) -> OutputDevice {
+    match device.map(str::trim).filter(|d| !d.is_empty()) {
+        Some(id) => OutputDevice::Id(id.to_owned()),
+        None => OutputDevice::Default,
+    }
+}
+
 /// The audio routing policy. `game_pid` is the current game (none without one); `own_pid` is
 /// this process.
 pub fn routing_policy(s: &Settings, game_pid: Option<u32>, own_pid: u32) -> RoutingPolicy {
@@ -127,6 +136,10 @@ pub fn routing_policy(s: &Settings, game_pid: Option<u32>, own_pid: u32) -> Rout
         game_all_other: a.game.source == settings::GameAudioSource::AllOther,
         exclude: exclude_union(&a.game.exclude),
         own_pids: vec![own_pid],
+        game_device: (a.game.source == settings::GameAudioSource::Device)
+            .then(|| output_device(a.game.device.as_deref())),
+        comms_device: (a.comms.source == settings::CommsAudioSource::Device)
+            .then(|| output_device(a.comms.device.as_deref())),
         mic_enabled: a.mic.enabled,
         mic_device: a.mic.device.clone(),
         mic_gain_db: a.mic.gain_db as f32,
@@ -379,5 +392,32 @@ mod tests {
         assert_eq!(p.game_pid, Some(77));
         assert_eq!(p.mic_device.as_deref(), Some("{id}"));
         assert_eq!(p.mic_gain_db, -6.5);
+        assert_eq!((p.game_device, p.comms_device), (None, None));
+    }
+
+    #[test]
+    fn device_mode_policy() {
+        let mut s = Settings::default();
+        // App modes: no device, whatever the device fields say.
+        s.audio.game.device = Some("{g}".into());
+        s.audio.comms.device = Some("{c}".into());
+        let p = routing_policy(&s, Some(9), 1);
+        assert_eq!(
+            (p.game_device.clone(), p.comms_device.clone()),
+            (None, None)
+        );
+        // Device mode with an id, and with the default output.
+        s.audio.game.source = settings::GameAudioSource::Device;
+        s.audio.comms.source = settings::CommsAudioSource::Device;
+        s.audio.comms.device = None;
+        let p = routing_policy(&s, Some(9), 1);
+        assert_eq!(p.game_device, Some(OutputDevice::Id("{g}".into())));
+        assert_eq!(p.comms_device, Some(OutputDevice::Default));
+        assert!(!p.game_all_other);
+        // The app lists still reach the router (comms apps stay comms for ownership).
+        assert_eq!(p.comms_apps, s.audio.comms.apps);
+        assert_eq!(p.game_pid, Some(9));
+        assert_eq!(output_device(Some("  ")), OutputDevice::Default);
+        assert_eq!(output_device(Some(" {x} ")), OutputDevice::Id("{x}".into()));
     }
 }

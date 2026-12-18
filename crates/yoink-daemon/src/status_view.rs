@@ -248,6 +248,40 @@ mod tests {
     }
 
     #[test]
+    fn device_mode_descriptions() {
+        // A track in device mode reports the output's name with one feed, or "Output not
+        // connected" with none (D-50); the router writes the text, the status carries it.
+        let mut s = Settings::default();
+        s.audio.game.source = yoink_proto::settings::GameAudioSource::Device;
+        s.audio.comms.source = yoink_proto::settings::CommsAudioSource::Device;
+        let tracks = [
+            ts("Game (Elgato Virtual Audio)", 1),
+            ts(yoink_audio::router::OUTPUT_NOT_CONNECTED, 0),
+            ts("Mic", 1),
+        ];
+        let mut i = inputs(&s);
+        i.tracks = Some(&tracks);
+        let st = build(&i);
+        assert_eq!(
+            (
+                st.audio.game.enabled,
+                st.audio.game.feeds,
+                st.audio.game.description.as_str()
+            ),
+            (true, 1, "Game (Elgato Virtual Audio)")
+        );
+        assert_eq!(
+            (st.audio.comms.feeds, st.audio.comms.description.as_str()),
+            (0, "Output not connected")
+        );
+        let v = serde_json::to_value(&st.audio.comms).unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!({"enabled": true, "feeds": 0, "description": "Output not connected"})
+        );
+    }
+
+    #[test]
     fn hdr_follows_the_display() {
         let info = PipelineInfo {
             width: 3840,

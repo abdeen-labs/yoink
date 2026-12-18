@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! WASAPI capture clients: process loopback and capture endpoints, polled without events
-//! (D-11).
+//! WASAPI capture clients: process loopback, endpoint loopback on an output device and capture
+//! endpoints, polled without events (D-11).
 
 use std::mem::ManuallyDrop;
 use std::sync::{Arc, Condvar, Mutex};
@@ -97,12 +97,42 @@ impl Capture {
         Self::start(client, flags)
     }
 
+    /// Opens shared-mode endpoint loopback on a render endpoint (an output device, D-50): the
+    /// endpoint's whole mix, whichever process plays it, in the same 48 kHz stereo float format
+    /// as every feed (the audio engine converts, `AUTOCONVERTPCM`).
+    ///
+    /// Accepted on every active output of the dev machine (see `hw_endpoint_format`), so there is
+    /// no mix-format fallback; an endpoint that refuses the format fails here with
+    /// [`AudioError::Windows`] whose context names endpoint loopback, and the supervisor logs it
+    /// and tries again after 5 s.
+    pub(crate) fn open_endpoint_loopback(dev: &IMMDevice) -> Result<Self, AudioError> {
+        // SAFETY: plain COM activation on a live device; no activation parameters.
+        let client: IAudioClient = unsafe { dev.Activate(CLSCTX_ALL, None) }
+            .ctx("IMMDevice::Activate(IAudioClient) for endpoint loopback")?;
+        let flags = AUDCLNT_STREAMFLAGS_LOOPBACK
+            | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+            | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        Self::start_with(
+            client,
+            flags,
+            "IAudioClient::Initialize (endpoint loopback, 48 kHz stereo float)",
+        )
+    }
+
     fn start(client: IAudioClient, flags: u32) -> Result<Self, AudioError> {
+        Self::start_with(client, flags, "IAudioClient::Initialize")
+    }
+
+    fn start_with(
+        client: IAudioClient,
+        flags: u32,
+        init_context: &'static str,
+    ) -> Result<Self, AudioError> {
         let fmt = float_format();
         // SAFETY: `fmt` is a valid WAVEFORMATEX that outlives the call; shared mode requires a
         // periodicity of 0; no session GUID.
         unsafe { client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, BUFFER_HNS, 0, &fmt, None) }
-            .ctx("IAudioClient::Initialize")?;
+            .ctx(init_context)?;
         // SAFETY: the client is initialised.
         let capture: IAudioCaptureClient =
             unsafe { client.GetService() }.ctx("IAudioClient::GetService(IAudioCaptureClient)")?;

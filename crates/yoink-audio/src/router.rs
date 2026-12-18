@@ -11,6 +11,10 @@
 //! launcher belongs to Comms. Processes that are neither are "other" apps on the Game track when
 //! the Game track records everything else, unless they or an ancestor are excluded by exe name or
 //! are one of the engine's own processes.
+//!
+//! Device mode (D-50): a track whose policy names an output device gets exactly one
+//! endpoint-loopback feed on that output (when it is active) and no process feeds. Ownership is
+//! computed exactly as in app mode, so the other track's routing does not change.
 
 use std::collections::{HashMap, HashSet};
 
@@ -57,6 +61,69 @@ pub const KNOWN_AUDIO_ROUTERS: &[&str] = &[
     "voicemeeter8x64.exe",
 ];
 
+/// Description of a device-mode track whose output is not an active render endpoint.
+pub const OUTPUT_NOT_CONNECTED: &str = "Output not connected";
+
+/// The output device a track records in device mode.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum OutputDevice {
+    /// The Windows default output (`eRender`, `eConsole`), resolved again on every plan.
+    Default,
+    /// A render endpoint id (`IMMDevice::GetId`).
+    Id(String),
+}
+
+/// One active render endpoint.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RenderEndpoint {
+    /// Endpoint id.
+    pub id: String,
+    /// Friendly name; the id when the name cannot be read.
+    pub name: String,
+}
+
+/// The active render endpoints and the default one, as the supervisor last saw them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RenderEndpoints {
+    /// Every active render endpoint.
+    pub active: Vec<RenderEndpoint>,
+    /// Id of the default render endpoint (console role), if there is one.
+    pub default_id: Option<String>,
+}
+
+impl RenderEndpoints {
+    /// The active endpoint `device` stands for now: the default output for
+    /// [`OutputDevice::Default`], the endpoint with that id otherwise. `None` when it is not
+    /// active (unplugged, disabled, or no default output).
+    pub fn resolve(&self, device: &OutputDevice) -> Option<&RenderEndpoint> {
+        let id = match device {
+            OutputDevice::Default => self.default_id.as_deref()?,
+            OutputDevice::Id(id) => id.as_str(),
+        };
+        self.active.iter().find(|e| e.id == id)
+    }
+}
+
+/// One endpoint-loopback feed of a plan. Its identity is `(endpoint_id, track)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlannedEndpointFeed {
+    /// Game or Comms.
+    pub track: TrackId,
+    /// The resolved endpoint id (the default output is resolved to its id).
+    pub endpoint_id: String,
+    /// The endpoint's friendly name.
+    pub name: String,
+}
+
+/// Endpoint feeds to open and close to go from the running set to a plan.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EndpointDiff {
+    /// Planned endpoint feeds that are not running.
+    pub open: Vec<PlannedEndpointFeed>,
+    /// Running endpoint feeds (endpoint id, track) that are not planned.
+    pub close: Vec<(String, TrackId)>,
+}
+
 /// Identity of a feed: a process id together with the process creation time, so that a reused
 /// pid is a different feed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -95,8 +162,10 @@ pub struct SkippedProcess {
 /// Result of [`plan`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RoutingPlan {
-    /// Feeds to run, sorted by track, then depth in the process tree, then pid.
+    /// Process feeds to run, sorted by track, then depth in the process tree, then pid.
     pub feeds: Vec<PlannedFeed>,
+    /// Endpoint-loopback feeds to run (device mode), at most one per track, Game first.
+    pub endpoint_feeds: Vec<PlannedEndpointFeed>,
     /// One entry per session-holding process, in the order given: the track it goes to, or None
     /// when it is not recorded.
     pub ownership: Vec<(u32, Option<TrackId>)>,
@@ -147,6 +216,34 @@ impl RoutingPlan {
                 .iter()
                 .filter(|k| !planned.contains(k))
                 .copied()
+                .collect(),
+        }
+    }
+
+    /// What endpoint feeds to open and close, given the (endpoint id, track) of the running ones.
+    /// A track whose resolved endpoint changed (another device chosen, or the Windows default
+    /// moved) closes the old feed and opens a new one.
+    pub fn endpoint_diff(&self, running: &[(String, TrackId)]) -> EndpointDiff {
+        let planned = |id: &str, t: TrackId| {
+            self.endpoint_feeds
+                .iter()
+                .any(|f| f.endpoint_id == id && f.track == t)
+        };
+        EndpointDiff {
+            open: self
+                .endpoint_feeds
+                .iter()
+                .filter(|f| {
+                    !running
+                        .iter()
+                        .any(|(id, t)| *id == f.endpoint_id && *t == f.track)
+                })
+                .cloned()
+                .collect(),
+            close: running
+                .iter()
+                .filter(|(id, t)| !planned(id, *t))
+                .cloned()
                 .collect(),
         }
     }
@@ -298,10 +395,12 @@ impl<'a> Ctx<'a> {
 
 /// Computes the routing plan. `session_pids` are the processes that hold an audio session on an
 /// active render endpoint (system-sounds and expired sessions and pid 0 already removed); a pid
-/// that is not in `table` is reported as unowned.
+/// that is not in `table` is reported as unowned. `outputs` are the active render endpoints and
+/// the default one, for the tracks in device mode.
 pub fn plan(
     table: &ProcessTable,
     session_pids: &[u32],
+    outputs: &RenderEndpoints,
     policy: &RoutingPolicy,
     reach: TreeReach,
 ) -> RoutingPlan {
@@ -326,13 +425,32 @@ pub fn plan(
         .collect();
 
     let mut feeds = Vec::new();
+    let mut endpoint_feeds = Vec::new();
     let mut skipped = Vec::new();
+    // Device mode: the description of each track that records an output ("Output not
+    // connected" when the output is not active).
+    let mut device_desc: [Option<String>; 2] = [None, None];
     for track in [TrackId::Game, TrackId::Comms] {
-        let enabled = match track {
-            TrackId::Game => policy.game_enabled,
-            _ => policy.comms_enabled,
+        let (enabled, device) = match track {
+            TrackId::Game => (policy.game_enabled, &policy.game_device),
+            _ => (policy.comms_enabled, &policy.comms_device),
         };
         if !enabled {
+            continue;
+        }
+        if let Some(device) = device {
+            let desc = match outputs.resolve(device) {
+                Some(ep) => {
+                    endpoint_feeds.push(PlannedEndpointFeed {
+                        track,
+                        endpoint_id: ep.id.clone(),
+                        name: ep.name.clone(),
+                    });
+                    ep.name.clone()
+                }
+                None => OUTPUT_NOT_CONNECTED.to_string(),
+            };
+            device_desc[track.index()] = Some(desc);
             continue;
         }
         let roots: Vec<u32> = match track {
@@ -394,8 +512,11 @@ pub fn plan(
             format!("; not recorded to avoid leaks: {}", names.join(", "))
         }
     };
+    let [game_device_desc, comms_device_desc] = device_desc;
     let game_description = if !policy.game_enabled {
         "Disabled".to_string()
+    } else if let Some(d) = game_device_desc {
+        d
     } else if cx.other_mode {
         let n = ownership
             .iter()
@@ -412,6 +533,8 @@ pub fn plan(
     };
     let comms_description = if !policy.comms_enabled {
         "Disabled".to_string()
+    } else if let Some(d) = comms_device_desc {
+        d
     } else {
         // Distinct root exe names, in the order of the policy's list.
         let mut names: Vec<String> = Vec::new();
@@ -434,6 +557,7 @@ pub fn plan(
     feeds.sort_by_key(|f| (f.track.index(), cx.depth(f.key.pid), f.key.pid));
     RoutingPlan {
         feeds,
+        endpoint_feeds,
         ownership,
         game_description,
         comms_description,
@@ -522,7 +646,7 @@ mod tests {
         let t = table(v);
         for reach in BOTH {
             // The session lives in a child.
-            let plan = plan(&t, &[203, 301], &policy(), reach);
+            let plan = plan(&t, &[203, 301], &no_outputs(), &policy(), reach);
             assert_eq!(feeds(&plan, TrackId::Comms), [200, 300], "{reach:?}");
             assert!(feeds(&plan, TrackId::Game).is_empty());
             assert_eq!(owner(&plan, 203), Some(TrackId::Comms));
@@ -533,7 +657,7 @@ mod tests {
             assert!(plan.skipped.is_empty());
 
             // A grandchild of the root holds the session.
-            let plan = super::plan(&t, &[210], &policy(), reach);
+            let plan = super::plan(&t, &[210], &no_outputs(), &policy(), reach);
             let want: &[u32] = match reach {
                 TreeReach::DirectChildren => &[200, 300, 210],
                 TreeReach::AllDescendants => &[200, 300],
@@ -541,7 +665,7 @@ mod tests {
             assert_eq!(feeds(&plan, TrackId::Comms), want, "{reach:?}");
         }
         // Roots get feeds before they hold any session.
-        let plan = plan(&t, &[], &policy(), TreeReach::DirectChildren);
+        let plan = plan(&t, &[], &no_outputs(), &policy(), TreeReach::DirectChildren);
         assert_eq!(feeds(&plan, TrackId::Comms), [200, 300]);
         assert_eq!(plan.feeds[0].key.created, 1200);
     }
@@ -561,7 +685,7 @@ mod tests {
             ..policy()
         };
         for reach in BOTH {
-            let plan = plan(&t, &[402, 450], &pol, reach);
+            let plan = plan(&t, &[402, 450], &no_outputs(), &pol, reach);
             assert_eq!(feeds(&plan, TrackId::Game), [401], "{reach:?}");
             assert_eq!(owner(&plan, 402), Some(TrackId::Game));
             assert_eq!(owner(&plan, 450), None); // game-only mode
@@ -570,7 +694,7 @@ mod tests {
             assert!(plan.feeds[0].root);
 
             // A grandchild holds a session.
-            let plan = super::plan(&t, &[404], &pol, reach);
+            let plan = super::plan(&t, &[404], &no_outputs(), &pol, reach);
             let want: &[u32] = match reach {
                 TreeReach::DirectChildren => &[401, 404],
                 TreeReach::AllDescendants => &[401],
@@ -583,7 +707,13 @@ mod tests {
             game_all_other: true,
             ..pol
         };
-        let plan = plan(&t, &[402, 450], &pol, TreeReach::DirectChildren);
+        let plan = plan(
+            &t,
+            &[402, 450],
+            &no_outputs(),
+            &pol,
+            TreeReach::DirectChildren,
+        );
         assert_eq!(feeds(&plan, TrackId::Game), [450, 401]);
         assert_eq!(owner(&plan, 450), Some(TrackId::Game));
         assert_eq!(plan.game_description, "All other apps (2)");
@@ -598,7 +728,7 @@ mod tests {
             p(510, 100, "spotify.exe"),
         ]);
         for reach in BOTH {
-            let plan = plan(&t, &[501, 510, 501], &policy(), reach);
+            let plan = plan(&t, &[501, 510, 501], &no_outputs(), &policy(), reach);
             // No game detected: everything else goes to Game; the browser's audio lives in a
             // utility child, which gets the feed (the browser root has no session).
             assert_eq!(feeds(&plan, TrackId::Game), [510, 501], "{reach:?}");
@@ -607,7 +737,13 @@ mod tests {
             assert!(plan.feeds.iter().all(|f| !f.root));
         }
         // The browser root itself also plays: one feed on it covers the child.
-        let plan = plan(&t, &[501, 500], &policy(), TreeReach::DirectChildren);
+        let plan = plan(
+            &t,
+            &[501, 500],
+            &no_outputs(),
+            &policy(),
+            TreeReach::DirectChildren,
+        );
         assert_eq!(feeds(&plan, TrackId::Game), [500]);
     }
 
@@ -625,7 +761,7 @@ mod tests {
             ..policy()
         };
         for reach in BOTH {
-            let plan = plan(&t, &[600, 601, 700, 701, 710], &pol, reach);
+            let plan = plan(&t, &[600, 601, 700, 701, 710], &no_outputs(), &pol, reach);
             assert_eq!(owner(&plan, 600), None);
             assert_eq!(owner(&plan, 601), None);
             assert_eq!(owner(&plan, 700), None);
@@ -639,7 +775,7 @@ mod tests {
             game_pid: Some(710),
             ..policy()
         };
-        let plan = plan(&t, &[710], &pol, TreeReach::DirectChildren);
+        let plan = plan(&t, &[710], &no_outputs(), &pol, TreeReach::DirectChildren);
         assert!(plan.feeds.is_empty());
         assert_eq!(owner(&plan, 710), None);
     }
@@ -652,7 +788,7 @@ mod tests {
         v.extend([p(600, 100, "sonar.exe"), p(610, 100, "spotify.exe")]);
         let t = table(v);
         for reach in BOTH {
-            let plan = plan(&t, &[100, 203, 600, 610], &policy(), reach);
+            let plan = plan(&t, &[100, 203, 600, 610], &no_outputs(), &policy(), reach);
             assert_eq!(feeds(&plan, TrackId::Game), [610], "{reach:?}");
             assert_eq!(feeds(&plan, TrackId::Comms), [200]);
             assert_eq!(owner(&plan, 100), Some(TrackId::Game));
@@ -679,7 +815,7 @@ mod tests {
             ..policy()
         };
         for reach in BOTH {
-            let plan = plan(&t, &[203], &pol, reach);
+            let plan = plan(&t, &[203], &no_outputs(), &pol, reach);
             assert!(plan.feeds.is_empty());
             assert_eq!(owner(&plan, 203), Some(TrackId::Comms));
             assert_eq!(plan.comms_description, "Disabled");
@@ -695,7 +831,13 @@ mod tests {
             game_pid: Some(401),
             ..policy()
         };
-        let plan = plan(&t, &[401, 450], &pol, TreeReach::DirectChildren);
+        let plan = plan(
+            &t,
+            &[401, 450],
+            &no_outputs(),
+            &pol,
+            TreeReach::DirectChildren,
+        );
         assert!(plan.feeds.is_empty());
         assert_eq!(owner(&plan, 401), Some(TrackId::Game));
         assert_eq!(owner(&plan, 450), None);
@@ -710,7 +852,7 @@ mod tests {
                 game_pid,
                 ..policy()
             };
-            let plan = plan(&t, &[450], &pol, TreeReach::DirectChildren);
+            let plan = plan(&t, &[450], &no_outputs(), &pol, TreeReach::DirectChildren);
             assert_eq!(feeds(&plan, TrackId::Game), [450]);
             assert_eq!(plan.game_description, "All other apps (1)");
         }
@@ -731,7 +873,7 @@ mod tests {
             ..policy()
         };
         for reach in BOTH {
-            let plan = plan(&t, &[800, 801, 803], &pol, reach);
+            let plan = plan(&t, &[800, 801, 803], &no_outputs(), &pol, reach);
             assert_eq!(owner(&plan, 800), Some(TrackId::Game));
             assert_eq!(owner(&plan, 801), Some(TrackId::Game));
             assert_eq!(owner(&plan, 803), Some(TrackId::Comms));
@@ -745,12 +887,24 @@ mod tests {
             );
         }
         // Same in "all other" mode with no game: the launcher is an "other" app.
-        let plan = plan(&t, &[800, 801, 803], &policy(), TreeReach::DirectChildren);
+        let plan = plan(
+            &t,
+            &[800, 801, 803],
+            &no_outputs(),
+            &policy(),
+            TreeReach::DirectChildren,
+        );
         assert_eq!(feeds(&plan, TrackId::Game), [801]);
         assert_eq!(plan.skipped[0].pid, 800);
         // Without Discord under it, the launcher's feed covers the game.
         let t2 = table(vec![p(800, 100, "launcher.exe"), p(801, 800, "game.exe")]);
-        let plan = super::plan(&t2, &[800, 801], &pol, TreeReach::DirectChildren);
+        let plan = super::plan(
+            &t2,
+            &[800, 801],
+            &no_outputs(),
+            &pol,
+            TreeReach::DirectChildren,
+        );
         assert_eq!(feeds(&plan, TrackId::Game), [800]);
     }
 
@@ -767,7 +921,13 @@ mod tests {
             game_pid: Some(902),
             ..policy()
         };
-        let plan_d = plan(&t, &[901, 903], &pol, TreeReach::DirectChildren);
+        let plan_d = plan(
+            &t,
+            &[901, 903],
+            &no_outputs(),
+            &pol,
+            TreeReach::DirectChildren,
+        );
         assert_eq!(owner(&plan_d, 901), Some(TrackId::Comms));
         assert_eq!(owner(&plan_d, 903), Some(TrackId::Game));
         // Direct children only: the root's feed reaches 901 but not the game.
@@ -775,7 +935,13 @@ mod tests {
         assert_eq!(feeds(&plan_d, TrackId::Game), [902]);
         assert!(plan_d.skipped.is_empty());
         // Whole subtree: neither 900 nor 901 can be captured without the game.
-        let plan_a = plan(&t, &[901, 903], &pol, TreeReach::AllDescendants);
+        let plan_a = plan(
+            &t,
+            &[901, 903],
+            &no_outputs(),
+            &pol,
+            TreeReach::AllDescendants,
+        );
         assert!(feeds(&plan_a, TrackId::Comms).is_empty());
         assert_eq!(feeds(&plan_a, TrackId::Game), [902]);
         let sk: Vec<u32> = plan_a.skipped.iter().map(|s| s.pid).collect();
@@ -822,7 +988,13 @@ mod tests {
             game_pid: Some(1100),
             ..policy()
         };
-        let plan = plan(&t, &[1000, 1201], &pol, TreeReach::DirectChildren);
+        let plan = plan(
+            &t,
+            &[1000, 1201],
+            &no_outputs(),
+            &pol,
+            TreeReach::DirectChildren,
+        );
         assert_eq!(owner(&plan, 1000), None); // not part of the game's family
         assert_eq!(feeds(&plan, TrackId::Game), [1100]);
         assert_eq!(feeds(&plan, TrackId::Comms), [1201, 1200]);
@@ -838,12 +1010,12 @@ mod tests {
         ]);
         let t = table(v);
         for reach in BOTH {
-            let a = plan(&t, &[510, 501, 203], &policy(), reach);
-            let b = plan(&t, &[510, 501, 203], &policy(), reach);
+            let a = plan(&t, &[510, 501, 203], &no_outputs(), &policy(), reach);
+            let b = plan(&t, &[510, 501, 203], &no_outputs(), &policy(), reach);
             assert_eq!(a, b);
             assert!(a.diff(&a.keys()).is_empty());
             // A process goes away and another appears.
-            let c = plan(&t, &[501, 203, 202], &policy(), reach);
+            let c = plan(&t, &[501, 203, 202], &no_outputs(), &policy(), reach);
             let d = c.diff(&a.keys());
             assert!(d.open.is_empty());
             assert_eq!(
@@ -867,8 +1039,357 @@ mod tests {
     #[test]
     fn unknown_session_pid_is_unowned() {
         let t = table(vec![]);
-        let plan = plan(&t, &[0, 4242], &policy(), TreeReach::DirectChildren);
+        let plan = plan(
+            &t,
+            &[0, 4242],
+            &no_outputs(),
+            &policy(),
+            TreeReach::DirectChildren,
+        );
         assert_eq!(plan.ownership, [(4242, None)]);
         assert!(plan.feeds.is_empty());
+    }
+
+    // --- Device mode (D-50) -------------------------------------------------------------------
+
+    const GAME_OUT: &str = "{0.0.0.00000000}.{game}";
+    const CHAT_OUT: &str = "{0.0.0.00000000}.{chat}";
+    const SYS_OUT: &str = "{0.0.0.00000000}.{system}";
+
+    fn no_outputs() -> RenderEndpoints {
+        RenderEndpoints::default()
+    }
+
+    /// Three active outputs as Wave Link has them; `default` is the default output's id.
+    fn outputs(default: Option<&str>) -> RenderEndpoints {
+        let e = |id: &str, name: &str| RenderEndpoint {
+            id: id.into(),
+            name: name.into(),
+        };
+        RenderEndpoints {
+            active: vec![
+                e(SYS_OUT, "System (Elgato Virtual Audio)"),
+                e(GAME_OUT, "Game (Elgato Virtual Audio)"),
+                e(CHAT_OUT, "Voice Chat (Elgato Virtual Audio)"),
+            ],
+            default_id: default.map(str::to_string),
+        }
+    }
+
+    fn id(s: &str) -> Option<OutputDevice> {
+        Some(OutputDevice::Id(s.into()))
+    }
+
+    fn endpoints(plan: &RoutingPlan) -> Vec<(TrackId, &str)> {
+        plan.endpoint_feeds
+            .iter()
+            .map(|f| (f.track, f.endpoint_id.as_str()))
+            .collect()
+    }
+
+    /// Discord (comms), a game started by a launcher, Spotify, and explorer, which plays itself
+    /// and started Discord.
+    fn mixed_table() -> ProcessTable {
+        let mut v = discord_tree();
+        v.extend([
+            p(400, 100, "launcher.exe"),
+            p(401, 400, "game.exe"),
+            p(450, 100, "spotify.exe"),
+        ]);
+        table(v)
+    }
+
+    const MIXED_SESSIONS: [u32; 4] = [100, 203, 401, 450];
+
+    #[test]
+    fn device_mode_for_game_only() {
+        let t = mixed_table();
+        let outs = outputs(Some(SYS_OUT));
+        for game_pid in [None, Some(401)] {
+            let apps = RoutingPolicy {
+                game_pid,
+                ..policy()
+            };
+            let dev = RoutingPolicy {
+                game_device: id(GAME_OUT),
+                ..apps.clone()
+            };
+            for reach in BOTH {
+                let a = plan(&t, &MIXED_SESSIONS, &outs, &apps, reach);
+                let d = plan(&t, &MIXED_SESSIONS, &outs, &dev, reach);
+                assert_eq!(endpoints(&d), [(TrackId::Game, GAME_OUT)]);
+                assert_eq!(d.endpoint_feeds[0].name, "Game (Elgato Virtual Audio)");
+                assert!(feeds(&d, TrackId::Game).is_empty(), "{reach:?}");
+                assert_eq!(d.game_description, "Game (Elgato Virtual Audio)");
+                // Comms routing and every process's owner are exactly as in app mode.
+                assert_eq!(feeds(&d, TrackId::Comms), [200]);
+                assert_eq!(feeds(&d, TrackId::Comms), feeds(&a, TrackId::Comms));
+                assert_eq!(d.ownership, a.ownership);
+                assert_eq!(d.comms_description, "discord.exe");
+                assert!(d.skipped.iter().all(|s| s.track == TrackId::Comms));
+                // App mode has no endpoint feed.
+                assert!(a.endpoint_feeds.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn device_mode_for_comms_only() {
+        let t = mixed_table();
+        let outs = outputs(Some(SYS_OUT));
+        let apps = policy();
+        let dev = RoutingPolicy {
+            comms_device: id(CHAT_OUT),
+            ..policy()
+        };
+        for reach in BOTH {
+            let a = plan(&t, &MIXED_SESSIONS, &outs, &apps, reach);
+            let d = plan(&t, &MIXED_SESSIONS, &outs, &dev, reach);
+            assert_eq!(endpoints(&d), [(TrackId::Comms, CHAT_OUT)]);
+            assert!(feeds(&d, TrackId::Comms).is_empty());
+            assert_eq!(d.comms_description, "Voice Chat (Elgato Virtual Audio)");
+            // Discord is still comms: it never goes to the app-mode Game track, and explorer
+            // (which started Discord) is still left out by the leak guard.
+            assert_eq!(owner(&d, 203), Some(TrackId::Comms));
+            assert_eq!(d.ownership, a.ownership);
+            assert_eq!(feeds(&d, TrackId::Game), feeds(&a, TrackId::Game));
+            assert!(!feeds(&d, TrackId::Game).contains(&200));
+            assert!(!feeds(&d, TrackId::Game).contains(&203));
+            assert!(d.skipped.iter().any(|s| s.pid == 100));
+            assert_eq!(d.game_description, a.game_description);
+        }
+    }
+
+    #[test]
+    fn device_mode_for_both_tracks() {
+        let t = mixed_table();
+        let pol = RoutingPolicy {
+            game_device: id(GAME_OUT),
+            comms_device: id(CHAT_OUT),
+            game_pid: Some(401),
+            ..policy()
+        };
+        let d = plan(
+            &t,
+            &MIXED_SESSIONS,
+            &outputs(Some(SYS_OUT)),
+            &pol,
+            TreeReach::DirectChildren,
+        );
+        assert_eq!(
+            endpoints(&d),
+            [(TrackId::Game, GAME_OUT), (TrackId::Comms, CHAT_OUT)]
+        );
+        assert!(d.feeds.is_empty());
+        assert!(d.skipped.is_empty());
+        assert_eq!(d.game_description, "Game (Elgato Virtual Audio)");
+        assert_eq!(d.comms_description, "Voice Chat (Elgato Virtual Audio)");
+        // Ownership is still reported for audio.sessions.
+        assert_eq!(owner(&d, 203), Some(TrackId::Comms));
+        assert_eq!(owner(&d, 401), Some(TrackId::Game));
+        // Stable: diffing against itself changes nothing.
+        let running: Vec<(String, TrackId)> = d
+            .endpoint_feeds
+            .iter()
+            .map(|f| (f.endpoint_id.clone(), f.track))
+            .collect();
+        assert_eq!(d.endpoint_diff(&running), EndpointDiff::default());
+        assert_eq!(d.endpoint_diff(&[]).open, d.endpoint_feeds);
+    }
+
+    #[test]
+    fn both_tracks_on_the_same_endpoint() {
+        let t = mixed_table();
+        // Once by id, once as the default output that has the same id.
+        let pol = RoutingPolicy {
+            game_device: id(SYS_OUT),
+            comms_device: Some(OutputDevice::Default),
+            ..policy()
+        };
+        let d = plan(
+            &t,
+            &MIXED_SESSIONS,
+            &outputs(Some(SYS_OUT)),
+            &pol,
+            TreeReach::DirectChildren,
+        );
+        assert_eq!(
+            endpoints(&d),
+            [(TrackId::Game, SYS_OUT), (TrackId::Comms, SYS_OUT)]
+        );
+        assert_eq!(d.game_description, d.comms_description);
+        // Two feeds of their own: one running on Game does not stand for the Comms one.
+        let diff = d.endpoint_diff(&[(SYS_OUT.to_string(), TrackId::Game)]);
+        assert_eq!(diff.open.len(), 1);
+        assert_eq!(diff.open[0].track, TrackId::Comms);
+        assert!(diff.close.is_empty());
+    }
+
+    #[test]
+    fn default_output_is_resolved_on_every_plan() {
+        let t = mixed_table();
+        let pol = RoutingPolicy {
+            game_device: Some(OutputDevice::Default),
+            ..policy()
+        };
+        let first = plan(
+            &t,
+            &MIXED_SESSIONS,
+            &outputs(Some(SYS_OUT)),
+            &pol,
+            TreeReach::DirectChildren,
+        );
+        assert_eq!(endpoints(&first), [(TrackId::Game, SYS_OUT)]);
+        assert_eq!(first.game_description, "System (Elgato Virtual Audio)");
+        // The Windows default output moves: the next plan moves the feed.
+        let second = plan(
+            &t,
+            &MIXED_SESSIONS,
+            &outputs(Some(GAME_OUT)),
+            &pol,
+            TreeReach::DirectChildren,
+        );
+        assert_eq!(endpoints(&second), [(TrackId::Game, GAME_OUT)]);
+        assert_eq!(second.game_description, "Game (Elgato Virtual Audio)");
+        let diff = second.endpoint_diff(&[(SYS_OUT.to_string(), TrackId::Game)]);
+        assert_eq!(diff.close, [(SYS_OUT.to_string(), TrackId::Game)]);
+        assert_eq!(diff.open, second.endpoint_feeds);
+        // A choice of the user moves it the same way.
+        let by_id = RoutingPolicy {
+            game_device: id(CHAT_OUT),
+            ..pol.clone()
+        };
+        let third = plan(
+            &t,
+            &MIXED_SESSIONS,
+            &outputs(Some(GAME_OUT)),
+            &by_id,
+            TreeReach::DirectChildren,
+        );
+        let diff = third.endpoint_diff(&[(GAME_OUT.to_string(), TrackId::Game)]);
+        assert_eq!(diff.close, [(GAME_OUT.to_string(), TrackId::Game)]);
+        assert_eq!(diff.open[0].endpoint_id, CHAT_OUT);
+        // Back to app mode: the endpoint feed closes, the process feeds return.
+        let apps = plan(
+            &t,
+            &MIXED_SESSIONS,
+            &outputs(Some(GAME_OUT)),
+            &policy(),
+            TreeReach::DirectChildren,
+        );
+        let diff = apps.endpoint_diff(&[(CHAT_OUT.to_string(), TrackId::Game)]);
+        assert_eq!(diff.close, [(CHAT_OUT.to_string(), TrackId::Game)]);
+        assert!(diff.open.is_empty());
+        assert!(!feeds(&apps, TrackId::Game).is_empty());
+    }
+
+    #[test]
+    fn output_not_connected() {
+        let t = mixed_table();
+        let gone = "{0.0.0.00000000}.{unplugged}";
+        let pol = RoutingPolicy {
+            game_device: id(gone),
+            comms_device: Some(OutputDevice::Default),
+            ..policy()
+        };
+        // An id that is not active, and no default output at all.
+        let d = plan(
+            &t,
+            &MIXED_SESSIONS,
+            &outputs(None),
+            &pol,
+            TreeReach::DirectChildren,
+        );
+        assert!(d.endpoint_feeds.is_empty());
+        assert!(d.feeds.is_empty(), "no process feeds instead");
+        assert_eq!(d.game_description, OUTPUT_NOT_CONNECTED);
+        assert_eq!(d.comms_description, "Output not connected");
+        // A default id that is not in the active list (it just went away) is not connected
+        // either.
+        let d = plan(
+            &t,
+            &MIXED_SESSIONS,
+            &outputs(Some(gone)),
+            &pol,
+            TreeReach::DirectChildren,
+        );
+        assert_eq!(endpoints(&d), []);
+        // Plugged in again: found on the next plan.
+        let mut outs = outputs(Some(SYS_OUT));
+        outs.active.push(RenderEndpoint {
+            id: gone.into(),
+            name: "Headphones (USB)".into(),
+        });
+        let d = plan(&t, &MIXED_SESSIONS, &outs, &pol, TreeReach::DirectChildren);
+        assert_eq!(
+            endpoints(&d),
+            [(TrackId::Game, gone), (TrackId::Comms, SYS_OUT)]
+        );
+        assert_eq!(d.game_description, "Headphones (USB)");
+    }
+
+    #[test]
+    fn disabled_track_in_device_mode() {
+        let t = mixed_table();
+        let pol = RoutingPolicy {
+            game_enabled: false,
+            game_device: id(GAME_OUT),
+            comms_enabled: false,
+            comms_device: id(CHAT_OUT),
+            ..policy()
+        };
+        let d = plan(
+            &t,
+            &MIXED_SESSIONS,
+            &outputs(Some(SYS_OUT)),
+            &pol,
+            TreeReach::DirectChildren,
+        );
+        assert!(d.endpoint_feeds.is_empty() && d.feeds.is_empty());
+        assert_eq!(d.game_description, "Disabled");
+        assert_eq!(d.comms_description, "Disabled");
+    }
+
+    #[test]
+    fn default_output_lookup_only_when_used() {
+        assert!(!policy().records_default_output());
+        let p = RoutingPolicy {
+            game_device: id(GAME_OUT),
+            comms_device: id(CHAT_OUT),
+            ..policy()
+        };
+        assert!(!p.records_default_output());
+        let p = RoutingPolicy {
+            comms_device: Some(OutputDevice::Default),
+            ..policy()
+        };
+        assert!(p.records_default_output());
+        // A disabled track records nothing.
+        let p = RoutingPolicy {
+            comms_enabled: false,
+            ..p
+        };
+        assert!(!p.records_default_output());
+        let p = RoutingPolicy {
+            game_device: Some(OutputDevice::Default),
+            ..p
+        };
+        assert!(p.records_default_output());
+    }
+
+    #[test]
+    fn resolve_rules() {
+        let outs = outputs(Some(CHAT_OUT));
+        assert_eq!(
+            outs.resolve(&OutputDevice::Default).map(|e| e.id.as_str()),
+            Some(CHAT_OUT)
+        );
+        assert_eq!(
+            outs.resolve(&OutputDevice::Id(GAME_OUT.into()))
+                .map(|e| e.name.as_str()),
+            Some("Game (Elgato Virtual Audio)")
+        );
+        assert_eq!(outs.resolve(&OutputDevice::Id("x".into())), None);
+        assert_eq!(no_outputs().resolve(&OutputDevice::Default), None);
     }
 }

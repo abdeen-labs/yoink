@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! The four listing methods: `audio.capture_devices`, `audio.sessions`, `displays.list` and
-//! `encoders.list`. They may take tens of milliseconds, so the daemon runs them on a short-lived
-//! thread, never on the main or the IPC thread.
+//! The listing methods: `audio.capture_devices`, `audio.render_devices`, `audio.sessions`,
+//! `displays.list` and `encoders.list`. They may take tens of milliseconds, so the daemon runs
+//! them on a short-lived thread, never on the main or the IPC thread.
 
 use std::path::Path;
 
@@ -23,7 +23,8 @@ use windows::core::{BOOL, HSTRING};
 use yoink_audio::sessions::SessionProcess;
 use yoink_media::TrackId;
 use yoink_proto::ipc::{
-    AudioSession, CaptureDevice, DisplayInfo, EncoderInfo, ErrorCode, IpcError, SessionTrack,
+    AudioSession, CaptureDevice, DisplayInfo, EncoderInfo, ErrorCode, IpcError, RenderDevice,
+    SessionTrack,
 };
 use yoink_win::GpuDevice;
 
@@ -37,6 +38,19 @@ pub fn capture_devices() -> Result<Vec<CaptureDevice>, IpcError> {
         .map_err(internal)?
         .into_iter()
         .map(|d| CaptureDevice {
+            id: d.id,
+            name: d.name,
+            is_default: d.is_default,
+        })
+        .collect())
+}
+
+/// `audio.render_devices`: the active outputs, for a track in device mode (D-50).
+pub fn render_devices() -> Result<Vec<RenderDevice>, IpcError> {
+    Ok(yoink_audio::devices::list_render_devices()
+        .map_err(internal)?
+        .into_iter()
+        .map(|d| RenderDevice {
             id: d.id,
             name: d.name,
             is_default: d.is_default,

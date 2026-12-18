@@ -26,6 +26,8 @@ const EXE: &str = env!("CARGO_BIN_EXE_yoinkd");
 /// The profile every child runs under.
 const PROFILE: &str = "t24";
 
+#[path = "hardware/device_mode.rs"]
+mod device_mode;
 #[path = "hardware/game.rs"]
 mod game;
 #[path = "hardware/ipc.rs"]

@@ -45,6 +45,8 @@ pub enum Call {
     RecorderRestart,
     /// `audio.capture_devices`.
     AudioDevices,
+    /// `audio.render_devices`.
+    AudioRenderDevices,
     /// `audio.sessions`.
     AudioSessions,
     /// `displays.list`.
@@ -120,6 +122,7 @@ pub fn parse_call(req: &Request) -> Result<Call, IpcError> {
         }
         method::RECORDER_RESTART => Call::RecorderRestart,
         method::AUDIO_CAPTURE_DEVICES => Call::AudioDevices,
+        method::AUDIO_RENDER_DEVICES => Call::AudioRenderDevices,
         method::AUDIO_SESSIONS => Call::AudioSessions,
         method::DISPLAYS_LIST => Call::Displays,
         method::ENCODERS_LIST => Call::Encoders,
@@ -299,6 +302,7 @@ mod tests {
             method::STATS_GET,
             method::SETTINGS_GET,
             method::AUDIO_CAPTURE_DEVICES,
+            method::AUDIO_RENDER_DEVICES,
             method::AUDIO_SESSIONS,
             method::DISPLAYS_LIST,
             method::ENCODERS_LIST,

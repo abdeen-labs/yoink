@@ -25,7 +25,7 @@ pub struct Changes {
     /// `capture.cursor`, live on the running capture.
     pub cursor: bool,
     /// Audio routing, live through `AudioEngine::set_policy` (`audio.*` except the bitrate:
-    /// tracks enabled, comms apps, game source and exclusions, mic device and gain).
+    /// tracks enabled, sources and output devices, comms apps, exclusions, mic device and gain).
     pub audio: bool,
     /// `capture.when`.
     pub capture_when: bool,
@@ -177,6 +177,21 @@ mod tests {
         assert!(one(|s| s.audio.mic.gain_db = -3.0).audio);
         assert!(one(|s| s.audio.comms.enabled = false).audio);
         assert!(one(|s| s.audio.game.exclude.clear()).audio);
+        // Device mode (D-50) is live: no restart of the buffer.
+        for c in [
+            one(|s| s.audio.game.source = yoink_proto::settings::GameAudioSource::Device),
+            one(|s| s.audio.game.device = Some("{g}".into())),
+            one(|s| s.audio.comms.source = yoink_proto::settings::CommsAudioSource::Device),
+            one(|s| s.audio.comms.device = Some("{c}".into())),
+        ] {
+            assert_eq!(
+                c,
+                Changes {
+                    audio: true,
+                    ..Default::default()
+                }
+            );
+        }
         assert!(one(|s| s.capture.when = CaptureWhen::GamesOnly).capture_when);
         assert!(one(|s| s.general.save_sound = true).notifications);
         assert!(one(|s| s.general.save_toast = false).notifications);

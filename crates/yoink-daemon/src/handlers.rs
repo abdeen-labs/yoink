@@ -94,6 +94,7 @@ impl App {
                 self.check_status();
             }
             Call::AudioDevices => self.list_off_thread(c, id, listing::capture_devices),
+            Call::AudioRenderDevices => self.list_off_thread(c, id, listing::render_devices),
             Call::AudioSessions => match self.sup.pipeline() {
                 Some(p) => {
                     let s = listing::sessions_from_routes(p.audio_routes());

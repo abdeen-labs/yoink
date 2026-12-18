@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! Audio for Yoink: WASAPI feeds (mic and process loopback), audio session scan, routing and
-//! the per-track timeline mixer.
+//! Audio for Yoink: WASAPI feeds (mic, process loopback and endpoint loopback on an output
+//! device), audio session scan, routing and the per-track timeline mixer.
 //!
 //! [`AudioEngine`] runs two threads:
 //!
@@ -28,6 +28,7 @@ mod hw_tests;
 
 pub use engine::{AudioEngine, ThreadTimes};
 pub use error::AudioError;
+pub use router::{OutputDevice, RenderEndpoint, RenderEndpoints};
 
 use yoink_media::{Hns, TrackId};
 
@@ -51,6 +52,12 @@ pub struct RoutingPolicy {
     pub exclude: Vec<String>,
     /// Pids never recorded (the daemon and the UI), together with their descendants.
     pub own_pids: Vec<u32>,
+    /// `Some`: the Game track records this output device (endpoint loopback, D-50) and gets no
+    /// process feeds. `None`: app mode (`game_pid` / `game_all_other`).
+    pub game_device: Option<OutputDevice>,
+    /// `Some`: the Comms track records this output device and gets no process feeds. `None`: app
+    /// mode (`comms_apps`). Comms apps are still classified as comms either way.
+    pub comms_device: Option<OutputDevice>,
     /// Whether the Mic track records.
     pub mic_enabled: bool,
     /// Capture endpoint id; `None` follows the default capture endpoint (`eCapture`, `eConsole`).
@@ -74,10 +81,22 @@ impl Default for RoutingPolicy {
                 .map(|s| s.to_string())
                 .collect(),
             own_pids: Vec::new(),
+            game_device: None,
+            comms_device: None,
             mic_enabled: true,
             mic_device: None,
             mic_gain_db: 0.0,
         }
+    }
+}
+
+impl RoutingPolicy {
+    /// Whether an enabled track records the Windows default output (so the supervisor has to
+    /// look the default up on every plan).
+    pub fn records_default_output(&self) -> bool {
+        let default = Some(OutputDevice::Default);
+        (self.game_enabled && self.game_device == default)
+            || (self.comms_enabled && self.comms_device == default)
     }
 }
 
@@ -98,7 +117,8 @@ pub struct TrackStats {
     /// Open capture clients feeding the track.
     pub feeds: u32,
     /// What the track records, for display: the game's exe name, `All other apps (N)`, the comms
-    /// apps, the microphone's name, `Not running`, `No microphone` or `Disabled`.
+    /// apps, the microphone's name, the output's name (device mode), `Not running`,
+    /// `No microphone`, `Output not connected` or `Disabled`.
     pub description: String,
     /// Packets that started more than 10 ms after where the previous one ended (silence filled).
     pub gaps: u64,

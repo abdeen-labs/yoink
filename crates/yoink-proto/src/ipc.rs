@@ -53,6 +53,8 @@ pub mod method {
     pub const RECORDER_RESTART: &str = "recorder.restart";
     /// `{}` -> `[CaptureDevice]`.
     pub const AUDIO_CAPTURE_DEVICES: &str = "audio.capture_devices";
+    /// `{}` -> `[RenderDevice]`: the active output devices (D-50).
+    pub const AUDIO_RENDER_DEVICES: &str = "audio.render_devices";
     /// `{}` -> `[AudioSession]`.
     pub const AUDIO_SESSIONS: &str = "audio.sessions";
     /// `{}` -> `[DisplayInfo]`.
@@ -65,7 +67,7 @@ pub mod method {
     pub const DAEMON_SHUTDOWN: &str = "daemon.shutdown";
 
     /// Every method name.
-    pub const ALL: [&str; 15] = [
+    pub const ALL: [&str; 16] = [
         HELLO,
         STATUS_GET,
         STATS_GET,
@@ -76,6 +78,7 @@ pub mod method {
         BUFFER_SET_PAUSED,
         RECORDER_RESTART,
         AUDIO_CAPTURE_DEVICES,
+        AUDIO_RENDER_DEVICES,
         AUDIO_SESSIONS,
         DISPLAYS_LIST,
         ENCODERS_LIST,
@@ -571,6 +574,19 @@ pub struct CaptureDevice {
     pub is_default: bool,
 }
 
+/// One entry of `audio.render_devices`: an active output device, for the *Output* choice of a
+/// track in device mode (D-50).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RenderDevice {
+    /// Render endpoint id (stored in `audio.game.device` / `audio.comms.device`).
+    pub id: String,
+    /// Friendly name as Windows shows it ("Voice Chat (Elgato Virtual Audio)").
+    pub name: String,
+    /// True for the Windows default output.
+    pub is_default: bool,
+}
+
 /// Track an audio session is routed to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1035,8 +1051,30 @@ mod tests {
         );
         let set: SettingsSetParams = serde_json::from_value(json!({"settings": {}})).unwrap();
         assert_eq!(set.settings, Settings::default());
-        assert_eq!(method::ALL.len(), 15);
+        assert_eq!(method::ALL.len(), 16);
         assert!(method::ALL.contains(&"recorder.restart"));
+    }
+
+    #[test]
+    fn render_devices_payload() {
+        assert_eq!(method::AUDIO_RENDER_DEVICES, "audio.render_devices");
+        assert!(method::ALL.contains(&method::AUDIO_RENDER_DEVICES));
+        let d = RenderDevice {
+            id: "{0.0.0.00000000}.{chat}".into(),
+            name: "Voice Chat (Elgato Virtual Audio)".into(),
+            is_default: false,
+        };
+        let v = serde_json::to_value(vec![d.clone()]).unwrap();
+        assert_eq!(
+            v,
+            json!([{"id": "{0.0.0.00000000}.{chat}",
+                    "name": "Voice Chat (Elgato Virtual Audio)", "is_default": false}])
+        );
+        let back: Vec<RenderDevice> = serde_json::from_value(v).unwrap();
+        assert_eq!(back, [d]);
+        // Same shape as audio.capture_devices; missing fields default.
+        let r: RenderDevice = serde_json::from_value(json!({"id": "x"})).unwrap();
+        assert_eq!((r.name.as_str(), r.is_default), ("", false));
     }
 
     #[test]

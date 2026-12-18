@@ -282,6 +282,8 @@ fn own_exe_name() -> String {
 // ---------------------------------------------------------------------------------------------
 
 const HELPER_ENV: &str = "YOINK_AUDIO_HELPER";
+/// Render endpoint id the helper plays on (the default output when unset).
+const HELPER_DEVICE_ENV: &str = "YOINK_HELPER_DEVICE";
 const HELPER_ARGS: [&str; 6] = [
     "--exact",
     "hw_tests::audio_helper",
@@ -334,6 +336,22 @@ impl Helpers {
         secs: f64,
         capture: bool,
     ) -> u32 {
+        self.spawn_on(None, exe, chain, freq, dbfs, secs, capture)
+    }
+
+    /// [`spawn`](Self::spawn), rendering on the output `device` (an endpoint id) instead of the
+    /// default output. The helper opens its own render client there; no system setting changes.
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_on(
+        &mut self,
+        device: Option<&str>,
+        exe: Option<&PathBuf>,
+        chain: &str,
+        freq: f64,
+        dbfs: f64,
+        secs: f64,
+        capture: bool,
+    ) -> u32 {
         assert!(dbfs <= -30.0, "test tones stay at or below -30 dBFS");
         let exe = exe
             .cloned()
@@ -344,7 +362,11 @@ impl Helpers {
             .env("YOINK_HELPER_FREQ", freq.to_string())
             .env("YOINK_HELPER_DBFS", dbfs.to_string())
             .env("YOINK_HELPER_SECS", secs.to_string())
+            .env_remove(HELPER_DEVICE_ENV)
             .stdin(Stdio::null());
+        if let Some(d) = device {
+            cmd.env(HELPER_DEVICE_ENV, d);
+        }
         if capture {
             cmd.stdout(Stdio::piped());
         } else {
@@ -448,14 +470,19 @@ fn audio_helper() {
     }
 }
 
-/// Renders a sine (or 20 ms bursts of one every 400 ms) on the default output for `secs`.
+/// Renders a sine (or 20 ms bursts of one every 400 ms) for `secs` on the output named by
+/// `YOINK_HELPER_DEVICE`, or on the default output.
 fn render(bursts: bool, freq: f64, dbfs: f64, secs: f64) -> windows::core::Result<()> {
     let _com = ComGuard::init_mta().expect("COM");
     let en = enumerator().expect("enumerator");
+    let device = std::env::var(HELPER_DEVICE_ENV).ok();
     // SAFETY: plain COM calls on live objects; `fmt` outlives Initialize; buffers returned by
     // GetBuffer are written within the requested frame count before ReleaseBuffer.
     unsafe {
-        let dev = en.GetDefaultAudioEndpoint(eRender, eConsole)?;
+        let dev = match &device {
+            Some(id) => en.GetDevice(&windows::core::HSTRING::from(id.as_str()))?,
+            None => en.GetDefaultAudioEndpoint(eRender, eConsole)?,
+        };
         let client: IAudioClient = dev.Activate(CLSCTX_ALL, None)?;
         let fmt = float_format();
         client.Initialize(
@@ -1039,4 +1066,332 @@ fn hw_lifecycle() {
     drop(h);
     assert!(found.is_some(), "new helper never recorded");
     assert!(latency.is_some_and(|l| l <= 4.0), "{latency:?}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Device mode: endpoint loopback on an output (D-50)
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+#[ignore = "hardware"]
+fn hw_endpoint_render_devices() {
+    let _g = hw_lock();
+    let devs = devices::list_render_devices().expect("list_render_devices");
+    for d in &devs {
+        println!(
+            "output: \"{}\"{}",
+            d.name,
+            if d.is_default { " (default)" } else { "" }
+        );
+    }
+    assert!(!devs.is_empty(), "no active output");
+    assert_eq!(
+        devs.iter().filter(|d| d.is_default).count(),
+        1,
+        "exactly one default output"
+    );
+    assert!(devs[0].is_default, "the default comes first");
+    let mut ids: Vec<&str> = devs.iter().map(|d| d.id.as_str()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), devs.len(), "ids are unique");
+    assert!(devs.iter().all(|d| !d.name.is_empty()));
+    // The supervisor's scan sees the same outputs and the same default.
+    let _com = ComGuard::init_mta().unwrap();
+    let mut sc = sessions::SessionScanner::new().unwrap();
+    sc.scan(true).unwrap();
+    let outs = sc.outputs();
+    let mut scanned: Vec<&str> = outs.active.iter().map(|e| e.id.as_str()).collect();
+    scanned.sort_unstable();
+    assert_eq!(scanned, ids);
+    assert_eq!(outs.default_id.as_deref(), Some(devs[0].id.as_str()));
+    for e in &outs.active {
+        let d = devs.iter().find(|d| d.id == e.id).unwrap();
+        assert_eq!(d.name, e.name);
+    }
+    println!(
+        "{} active outputs, one default; the scan agrees",
+        devs.len()
+    );
+}
+
+/// Whether every active output accepts endpoint loopback with the 48 kHz stereo float format
+/// and `AUTOCONVERTPCM` (the measurement that decides whether a mix-format fallback is needed).
+/// Opens and stops a client on each output; no audio is read.
+#[test]
+#[ignore = "hardware"]
+fn hw_endpoint_format() {
+    let _g = hw_lock();
+    let devs = devices::list_render_devices().expect("list_render_devices");
+    let _com = ComGuard::init_mta().unwrap();
+    let en = enumerator().unwrap();
+    let mut refused = Vec::new();
+    for d in &devs {
+        // SAFETY: plain COM calls on live objects; the mix format is freed once.
+        let mix = unsafe {
+            let dev = en
+                .GetDevice(&windows::core::HSTRING::from(d.id.as_str()))
+                .unwrap();
+            let c: IAudioClient = dev.Activate(CLSCTX_ALL, None).unwrap();
+            let p = c.GetMixFormat().unwrap();
+            let m = (*p).nChannels;
+            let r = (*p).nSamplesPerSec;
+            let b = (*p).wBitsPerSample;
+            windows::Win32::System::Com::CoTaskMemFree(Some(p as *const _));
+            (m, r, b)
+        };
+        // SAFETY: plain COM call on a live enumerator.
+        let dev = unsafe { en.GetDevice(&windows::core::HSTRING::from(d.id.as_str())) }.unwrap();
+        let r = Capture::open_endpoint_loopback(&dev);
+        println!(
+            "output \"{}\" (mix format {} ch, {} Hz, {} bit): endpoint loopback at 48 kHz stereo \
+             float with AUTOCONVERTPCM {}",
+            d.name,
+            mix.0,
+            mix.1,
+            mix.2,
+            match &r {
+                Ok(_) => "accepted".to_string(),
+                Err(e) => format!("REFUSED: {e}"),
+            }
+        );
+        match r {
+            Ok(c) => c.stop(),
+            Err(e) => refused.push(format!("{}: {e}", d.name)),
+        }
+    }
+    assert!(refused.is_empty(), "refused: {refused:?}");
+}
+
+/// The driver part of an output's name: the text in its last parentheses
+/// ("Voice chat (Elgato Virtual Audio)" -> "Elgato Virtual Audio").
+fn driver_of(name: &str) -> &str {
+    match (name.rfind('('), name.rfind(')')) {
+        (Some(a), Some(b)) if b > a => &name[a + 1..b],
+        _ => "",
+    }
+}
+
+/// The pair of outputs (A, B) for the isolation tests. Rule: A is the default output; B is
+/// another output of the same driver as A (the text in the last parentheses of the name),
+/// preferring one whose name contains "chat". Outputs of one virtual driver are separate
+/// endpoints that an audio router (Wave Link, Sonar) reads one by one, so a tone on one must not
+/// appear on another; a physical output, by contrast, may carry the router's monitor mix of the
+/// virtual outputs by design, so a (virtual, physical) pair is not independent. Without a
+/// same-driver sibling of the default, B is the first other output.
+fn isolation_pair(
+    devs: &[devices::RenderDevice],
+) -> Option<(&devices::RenderDevice, &devices::RenderDevice)> {
+    let a = devs.iter().find(|d| d.is_default)?;
+    let others: Vec<&devices::RenderDevice> = devs.iter().filter(|d| d.id != a.id).collect();
+    let drv = driver_of(&a.name);
+    let siblings: Vec<&devices::RenderDevice> = others
+        .iter()
+        .copied()
+        .filter(|d| !drv.is_empty() && driver_of(&d.name) == drv)
+        .collect();
+    let b = siblings
+        .iter()
+        .find(|d| d.name.to_lowercase().contains("chat"))
+        .or(siblings.first())
+        .or(others.first())?;
+    Some((a, *b))
+}
+
+/// Waits for the helper's `PLAYING <boot hns>` line and returns it on the engine's clock.
+fn playing_at(h: &Helpers, clock: &QpcClock) -> Hns {
+    let t = wait_until(Duration::from_secs(5), || !h.values("PLAYING ").is_empty());
+    assert!(t.is_some(), "the helper never started playing");
+    clock.boot_hns_to_hns(h.values("PLAYING ")[0])
+}
+
+/// Level of `freq` in `track` from `from` to `to` seconds after `t0`.
+fn level_after(col: &Collector, track: TrackId, t0: Hns, from: f64, to: f64, freq: f64) -> f64 {
+    let c = col.lock();
+    let s = |x: f64| t0 + (x * HNS_PER_SEC as f64) as Hns;
+    tone_db(c.window(track, s(from), s(to)), freq)
+}
+
+/// Time of the tone's onset in `track` relative to `t0`, in ms: the start of the first 10 ms
+/// step whose next 20 ms hold `freq` above -40 dBFS, searched from 300 ms before `t0`.
+fn onset_ms(col: &Collector, track: TrackId, t0: Hns, freq: f64) -> Option<f64> {
+    let c = col.lock();
+    let step = HNS_PER_SEC / 100;
+    (-30..100).find_map(|k| {
+        let from = t0 + k * step;
+        (tone_db(c.window(track, from, from + 2 * step), freq) > -40.0)
+            .then_some((from - t0) as f64 / 10_000.0)
+    })
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_endpoint_default_level() {
+    let _g = hw_lock();
+    const FREQ: f64 = 1187.0;
+    let devs = devices::list_render_devices().expect("list_render_devices");
+    let def = devs
+        .iter()
+        .find(|d| d.is_default)
+        .expect("a default output");
+    let policy = RoutingPolicy {
+        game_device: Some(crate::OutputDevice::Default),
+        comms_enabled: false,
+        mic_enabled: false,
+        ..RoutingPolicy::default()
+    };
+    let (clock, col, engine) = start(policy, 20);
+    let open = wait_until(Duration::from_secs(5), || engine.stats()[0].feeds == 1);
+    let desc = engine.stats()[0].description.clone();
+    println!(
+        "Game in device mode on the default output: feed open after {open:?}, description \
+         \"{desc}\""
+    );
+    assert!(open.is_some(), "the endpoint feed never opened");
+    assert_eq!(desc, def.name);
+    sleep_s(0.5);
+    let mut h = Helpers::new();
+    h.spawn_on(Some(&def.id), None, "tone", FREQ, -30.0, 2.0, true);
+    let t0 = playing_at(&h, &clock);
+    sleep_s(2.5);
+    let st = engine.stats();
+    print_stats(&engine);
+    engine.stop();
+    drop(h);
+    let during = level_after(&col, TrackId::Game, t0, 0.5, 1.5, FREQ);
+    let before = level_after(&col, TrackId::Game, t0, -1.0, -0.1, FREQ);
+    let onset = onset_ms(&col, TrackId::Game, t0, FREQ);
+    println!(
+        "tone played at -30.00 dBFS on \"{}\": captured {during:.2} dBFS (1 s window), \
+         {before:.1} dBFS at {FREQ} Hz in the second before; onset {onset:?} ms after the \
+         helper's start; untrusted stamps {}",
+        def.name, st[0].untrusted_stamps
+    );
+    assert!((during + 30.0).abs() <= 0.5, "level {during}");
+    assert!(
+        during - before >= 20.0,
+        "tone before it was played: {before}"
+    );
+    assert_eq!(st[0].untrusted_stamps, 0, "untrusted time stamps");
+    let onset = onset.expect("tone onset not found");
+    assert!(onset.abs() <= 100.0, "onset {onset} ms");
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_endpoint_isolation() {
+    let _g = hw_lock();
+    const FREQ: f64 = 1433.0;
+    let devs = devices::list_render_devices().expect("list_render_devices");
+    let names: Vec<&str> = devs.iter().map(|d| d.name.as_str()).collect();
+    println!("outputs: {names:?}");
+    if devs.len() < 2 {
+        println!("SKIPPED: only one active output; isolation needs two");
+        return;
+    }
+    let (a, b) = isolation_pair(&devs).expect("a default output");
+    println!(
+        "pair: A = \"{}\" (Game), B = \"{}\" (Comms)",
+        a.name, b.name
+    );
+    let policy = RoutingPolicy {
+        game_device: Some(crate::OutputDevice::Id(a.id.clone())),
+        comms_device: Some(crate::OutputDevice::Id(b.id.clone())),
+        mic_enabled: false,
+        ..RoutingPolicy::default()
+    };
+    let (clock, col, engine) = start(policy, 20);
+    let open = wait_until(Duration::from_secs(5), || {
+        let s = engine.stats();
+        s[0].feeds == 1 && s[1].feeds == 1
+    });
+    assert!(open.is_some(), "endpoint feeds never opened");
+    let st = engine.stats();
+    assert_eq!(st[0].description, a.name);
+    assert_eq!(st[1].description, b.name);
+    sleep_s(0.5);
+    let mut h = Helpers::new();
+    h.spawn_on(Some(&b.id), None, "tone", FREQ, -30.0, 2.0, true);
+    let t0 = playing_at(&h, &clock);
+    sleep_s(2.5);
+    print_stats(&engine);
+    engine.stop();
+    drop(h);
+    let on_b = level_after(&col, TrackId::Comms, t0, 0.5, 1.5, FREQ);
+    let on_a = level_after(&col, TrackId::Game, t0, 0.5, 1.5, FREQ);
+    println!(
+        "tone at -30 dBFS on B: {on_b:.2} dBFS in the feed on B, {on_a:.1} dBFS in the feed on A \
+         ({:.1} dB down)",
+        on_b - on_a
+    );
+    assert!((on_b + 30.0).abs() <= 0.5, "level on B {on_b}");
+    assert!(on_b - on_a >= 60.0, "isolation {on_b} vs {on_a}");
+}
+
+#[test]
+#[ignore = "hardware"]
+fn hw_endpoint_cost() {
+    let _g = hw_lock();
+    // The cost of resolving the default output, as the supervisor does on every plan.
+    {
+        let _com = ComGuard::init_mta().unwrap();
+        let mut sc = sessions::SessionScanner::new().unwrap();
+        sc.scan(true).unwrap();
+        let en = enumerator().unwrap();
+        let n = 200;
+        let t = Instant::now();
+        for _ in 0..n {
+            // SAFETY: plain COM calls on a live enumerator.
+            let d = unsafe { en.GetDefaultAudioEndpoint(eRender, eConsole) }.unwrap();
+            let _ = crate::com::device_id(&d).unwrap();
+        }
+        let resolve_us = t.elapsed().as_secs_f64() / n as f64 * 1e6;
+        let mut scan_ms = [0.0; 2];
+        for (i, with_default) in [false, true].into_iter().enumerate() {
+            let t = Instant::now();
+            for _ in 0..20 {
+                sc.scan(with_default).unwrap();
+            }
+            scan_ms[i] = t.elapsed().as_secs_f64() / 20.0 * 1e3;
+        }
+        println!(
+            "default output lookup: {resolve_us:.1} us; session and output scan (every 2 s on the \
+             supervisor thread): {:.2} ms without the default lookup, {:.2} ms with it",
+            scan_ms[0], scan_ms[1]
+        );
+    }
+    let policy = RoutingPolicy {
+        game_device: Some(crate::OutputDevice::Default),
+        comms_enabled: false,
+        mic_enabled: false,
+        ..RoutingPolicy::default()
+    };
+    let (_clock, _col, engine) = start(policy, 25);
+    let open = wait_until(Duration::from_secs(5), || engine.stats()[0].feeds == 1);
+    assert!(open.is_some(), "the endpoint feed never opened");
+    sleep_s(5.0);
+    let t1 = engine.thread_times();
+    let a1 = AUDIO_ALLOCS.load(Ordering::Relaxed);
+    let w1 = Instant::now();
+    sleep_s(10.0);
+    let t2 = engine.thread_times();
+    let a2 = AUDIO_ALLOCS.load(Ordering::Relaxed);
+    let wall = w1.elapsed().as_secs_f64();
+    print_stats(&engine);
+    engine.stop();
+    let hz = cycles_per_second();
+    let audio = (t2.audio_cycles - t1.audio_cycles) as f64 / hz / wall * 100.0;
+    let sup = (t2.supervisor_cycles - t1.supervisor_cycles) as f64 / hz / wall * 100.0;
+    println!(
+        "one endpoint feed on the default output, last 10 s ({:.2} GHz): audio thread {audio:.3} \
+         % of one core, supervisor {sup:.3} %; allocations on the audio thread: {}",
+        hz / 1e9,
+        a2 - a1
+    );
+    assert_eq!(
+        a2 - a1,
+        0,
+        "allocations on the audio thread in steady state"
+    );
+    assert!(audio < 2.0, "audio thread {audio} %");
 }
