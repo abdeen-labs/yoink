@@ -29,7 +29,8 @@ pub struct Changes {
     pub audio: bool,
     /// `capture.when`.
     pub capture_when: bool,
-    /// `general.save_toast` / `general.save_sound` (stored; used by the toast and sound).
+    /// `general.save_toast`, `general.save_sound` and `general.save_sound_kind` (stored; used
+    /// by the toast and sound).
     pub notifications: bool,
     /// `general.start_with_windows`.
     pub autostart: bool,
@@ -62,7 +63,8 @@ pub fn classify(old: &Settings, new: &Settings) -> Changes {
         audio: !restart && audio,
         capture_when: old.capture.when != new.capture.when,
         notifications: old.general.save_toast != new.general.save_toast
-            || old.general.save_sound != new.general.save_sound,
+            || old.general.save_sound != new.general.save_sound
+            || old.general.save_sound_kind != new.general.save_sound_kind,
         autostart: old.general.start_with_windows != new.general.start_with_windows,
         gpu_priority: !restart && old.performance.gpu_priority != new.performance.gpu_priority,
         games: old.games.always != new.games.always || old.games.never != new.games.never,
@@ -72,7 +74,7 @@ pub fn classify(old: &Settings, new: &Settings) -> Changes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use yoink_proto::settings::{CaptureWhen, GpuPriority, HotkeyMode, Resolution};
+    use yoink_proto::settings::{CaptureWhen, GpuPriority, HotkeyMode, Resolution, SaveSoundKind};
 
     fn d() -> Settings {
         Settings::default()
@@ -194,6 +196,7 @@ mod tests {
         }
         assert!(one(|s| s.capture.when = CaptureWhen::GamesOnly).capture_when);
         assert!(one(|s| s.general.save_sound = true).notifications);
+        assert!(one(|s| s.general.save_sound_kind = SaveSoundKind::Bloop).notifications);
         assert!(one(|s| s.general.save_toast = false).notifications);
         assert!(one(|s| s.general.start_with_windows = false).autostart);
         assert!(one(|s| s.performance.gpu_priority = GpuPriority::Normal).gpu_priority);
@@ -201,6 +204,7 @@ mod tests {
             one(|s| s.capture.cursor = false),
             one(|s| s.audio.mic.enabled = false),
             one(|s| s.general.save_sound = true),
+            one(|s| s.general.save_sound_kind = SaveSoundKind::Marimba),
         ] {
             assert!(!c.restart && !c.hotkey && !c.clips_dir, "{c:?}");
         }

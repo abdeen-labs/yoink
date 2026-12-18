@@ -403,6 +403,10 @@ export function createMockBackend(search: string): Backend {
         return settingsMock.displays();
       case 'encoders.list':
         return settingsMock.encoders();
+      case 'sound.preview':
+        // The recorder plays it; the mock has no sound.
+        console.info('mock: sound.preview', (params as ParamsOf<'sound.preview'>).kind);
+        return {};
       case 'daemon.shutdown':
         setTimeout(disconnect, 0);
         return {};

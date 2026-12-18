@@ -3,7 +3,7 @@
 
 // The settings page's choices and texts (ui-spec 8 and 8.1) as pure functions: replay-length
 // presets, the bitrate suggestion and slider steps, display, encoder, microphone and output options,
-// exe names for `Add app…`, the Performance table and the FFmpeg line. No runtime imports, so
+// exe names for `Add app…`, the Performance table, the save sound and the FFmpeg line. No runtime imports, so
 // `node src/lib/settings-format.test.ts` checks it as it is.
 
 import type {
@@ -12,8 +12,10 @@ import type {
   EncoderChoice,
   EncoderInfo,
   FfmpegStatus,
+  GeneralSettings,
   RenderDevice,
   Resolution,
+  SaveSoundKind,
   Stats,
 } from './api/types';
 
@@ -298,6 +300,36 @@ export function performanceRows(
 
 // ---------------------------------------------------------------------------------------------
 // General
+
+/** A choice of the Save sound row: no sound, or one of the sounds (D-54). */
+export type SaveSoundChoice = 'off' | SaveSoundKind;
+
+export const SAVE_SOUNDS: readonly { value: SaveSoundChoice; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'glint', label: 'Glint' },
+  { value: 'bloop', label: 'Bloop' },
+  { value: 'marimba', label: 'Marimba' },
+];
+
+type SaveSoundSettings = Pick<GeneralSettings, 'save_sound' | 'save_sound_kind'>;
+
+/** The choice the two settings stand for. */
+export function saveSoundChoice(g: SaveSoundSettings): SaveSoundChoice {
+  if (!g.save_sound) return 'off';
+  // A recorder from before there was a choice sends no kind; it would play the first sound.
+  return SAVE_SOUNDS.some((o) => o.value === g.save_sound_kind) ? g.save_sound_kind : 'glint';
+}
+
+/** Writes a choice into the two settings. Off keeps the sound that was chosen. */
+export function setSaveSoundChoice(g: SaveSoundSettings, choice: SaveSoundChoice): void {
+  g.save_sound = choice !== 'off';
+  if (choice !== 'off') g.save_sound_kind = choice;
+}
+
+/** The name of a choice as the row shows it. */
+export function saveSoundLabel(choice: SaveSoundChoice): string {
+  return SAVE_SOUNDS.find((o) => o.value === choice)?.label ?? '';
+}
 
 /** `9.1` from `9.1-full_build-www.gyan.dev`; the text itself when it has no leading number. */
 export function shortVersion(version: string): string {

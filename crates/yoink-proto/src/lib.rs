@@ -35,7 +35,7 @@ pub use settings::{
     AudioSettings, CaptureMode, CaptureSettings, CaptureWhen, CommsAudioSource, CommsSettings,
     EncoderChoice, EncoderPreset, ExportSettings, GameAudioSettings, GameAudioSource,
     GamesSettings, GeneralSettings, GpuPriority, HotkeyMode, MicSettings, PerformanceSettings,
-    RateControl, ReplaySettings, Resolution, Settings, VideoSettings,
+    RateControl, ReplaySettings, Resolution, SaveSoundKind, Settings, VideoSettings,
 };
 pub use status::{
     AudioStatus, BufferStatus, ClipSaved, GameInfo, HotkeyStatus, Meters, PausedReason,

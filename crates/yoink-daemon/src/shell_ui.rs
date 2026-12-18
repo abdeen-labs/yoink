@@ -285,7 +285,7 @@ impl App {
     /// Toast, sound or beep for `ev`, with the notification settings as they are now.
     pub(crate) fn save_feedback(&mut self, ev: &SaveEvent) {
         let g = &self.settings.general;
-        let f = feedback::decide(ev, g.save_toast, g.save_sound);
+        let f = feedback::decide(ev, g.save_toast, g.sound());
         let monitor = self.sup.pipeline().map_or(0, |p| p.captured_monitor());
         feedback::deliver(&f, monitor, &mut self.shell.feedback);
     }

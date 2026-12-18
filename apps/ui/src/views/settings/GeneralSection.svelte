@@ -2,22 +2,45 @@
      Copyright 2026 Abdeen Industries -->
 <!--
   Settings, General (ui-spec 8, 8.1). FFmpeg is the window's own (export), so its row works
-  without the recorder except for choosing a path, which is a setting.
+  without the recorder except for choosing a path, which is a setting. The save sound is played
+  by the recorder, also when it is only being tried out here.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { backend, BackendError } from '../../lib/api';
-  import type { FfmpegStatus } from '../../lib/api/types';
-  import { ffmpegLine } from '../../lib/settings-format';
+  import type { FfmpegStatus, SaveSoundKind } from '../../lib/api/types';
+  import {
+    ffmpegLine,
+    SAVE_SOUNDS,
+    saveSoundChoice,
+    saveSoundLabel,
+    setSaveSoundChoice,
+    type SaveSoundChoice,
+  } from '../../lib/settings-format';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import Button from '../../lib/ui/Button.svelte';
   import type { StatusMessage } from '../../lib/ui/InlineStatus.svelte';
   import PathText from '../../lib/ui/PathText.svelte';
+  import Segmented from '../../lib/ui/Segmented.svelte';
   import Toggle from '../../lib/ui/Toggle.svelte';
   import Row from './Row.svelte';
 
   const s = $derived(settingsStore.view);
   const off = $derived(!settingsStore.ready);
+
+  const sound = $derived(saveSoundChoice(s.general));
+
+  /** Plays a save sound once. The recorder plays it, so it is heard exactly as after a save. */
+  function hear(kind: SaveSoundKind) {
+    backend.request('sound.preview', { kind }).catch((e: unknown) => {
+      console.warn('sound.preview failed', e);
+    });
+  }
+
+  function chooseSound(choice: SaveSoundChoice) {
+    settingsStore.change((x) => setSaveSoundChoice(x.general, choice));
+    if (choice !== 'off') hear(choice);
+  }
 
   let ffmpeg: FfmpegStatus | null = $state(null);
   let checking = $state(false);
@@ -87,13 +110,15 @@
   {/snippet}
 </Row>
 
-<Row label="Save sound" paths={['general.save_sound']}>
-  {#snippet children(id)}
-    <Toggle
-      checked={s.general.save_sound}
-      aria-labelledby={id}
-      disabled={off}
-      onchange={(on) => settingsStore.change((x) => (x.general.save_sound = on))}
+<!-- One row for the switch and the choice (D-54): choosing a sound turns it on and plays it. -->
+<Row label="Save sound" paths={['general.save_sound', 'general.save_sound_kind']}>
+  {#snippet children()}
+    <Segmented options={SAVE_SOUNDS} value={sound} label="Save sound" disabled={off} onchange={chooseSound} />
+    <Button
+      icon="play"
+      label={sound === 'off' ? 'Play the save sound' : `Play ${saveSoundLabel(sound)}`}
+      disabled={off || sound === 'off'}
+      onclick={() => sound !== 'off' && hear(sound)}
     />
   {/snippet}
 </Row>

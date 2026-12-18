@@ -69,6 +69,28 @@ pub struct GeneralSettings {
     pub save_toast: bool,
     /// Play a sound after a save.
     pub save_sound: bool,
+    /// Which sound that is (D-54). Kept while `save_sound` is off.
+    pub save_sound_kind: SaveSoundKind,
+}
+
+impl GeneralSettings {
+    /// The sound to play after a save; `None` while the save sound is off.
+    pub fn sound(&self) -> Option<SaveSoundKind> {
+        self.save_sound.then_some(self.save_sound_kind)
+    }
+}
+
+/// A save sound (D-54).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SaveSoundKind {
+    /// A light click, then two small bell notes.
+    #[default]
+    Glint,
+    /// Two round, soft synth notes.
+    Bloop,
+    /// Three soft-mallet notes rolling up a chord.
+    Marimba,
 }
 
 /// `replay` section.
@@ -365,6 +387,7 @@ impl Default for GeneralSettings {
             clips_dir: None,
             save_toast: true,
             save_sound: false,
+            save_sound_kind: SaveSoundKind::Glint,
         }
     }
 }
@@ -496,7 +519,8 @@ lenient_struct!(GeneralSettings {
     start_with_windows,
     clips_dir,
     save_toast,
-    save_sound
+    save_sound,
+    save_sound_kind
 });
 lenient_struct!(ReplaySettings {
     seconds,
@@ -734,7 +758,8 @@ mod tests {
             "start_with_windows": true,
             "clips_dir": null,
             "save_toast": true,
-            "save_sound": false
+            "save_sound": false,
+            "save_sound_kind": "glint"
           },
           "replay": { "seconds": 30, "hotkey": "Alt+S", "hotkey_mode": "register" },
           "capture": { "when": "always", "display": "auto", "cursor": true, "mode": "display" },
@@ -776,6 +801,7 @@ mod tests {
                 clips_dir: Some(r"D:\Clips".into()),
                 save_toast: false,
                 save_sound: true,
+                save_sound_kind: SaveSoundKind::Marimba,
             },
             replay: ReplaySettings {
                 seconds: 120,
@@ -882,6 +908,29 @@ mod tests {
         // null for a non-optional field keeps the default.
         let s = parse(json!({ "general": { "save_toast": null } }));
         assert!(s.general.save_toast);
+    }
+
+    #[test]
+    fn save_sound_kind() {
+        // A file from before there was a choice: the sound stays on, with the default sound.
+        let s = parse(json!({ "general": { "save_sound": true } }));
+        assert_eq!(s.general.sound(), Some(SaveSoundKind::Glint));
+        // A sound this version does not know keeps the default; the switch is kept.
+        let s = parse(json!({ "general": { "save_sound": true, "save_sound_kind": "gong" } }));
+        assert_eq!(s.general.sound(), Some(SaveSoundKind::Glint));
+        // The choice is kept while the sound is off.
+        let s = parse(json!({ "general": { "save_sound_kind": "bloop" } }));
+        assert_eq!(s.general.save_sound_kind, SaveSoundKind::Bloop);
+        assert_eq!(s.general.sound(), None);
+        for (kind, name) in [
+            (SaveSoundKind::Glint, "glint"),
+            (SaveSoundKind::Bloop, "bloop"),
+            (SaveSoundKind::Marimba, "marimba"),
+        ] {
+            assert_eq!(serde_json::to_value(kind).unwrap(), json!(name));
+            let s = parse(json!({ "general": { "save_sound": true, "save_sound_kind": name } }));
+            assert_eq!(s.general.sound(), Some(kind));
+        }
     }
 
     #[test]

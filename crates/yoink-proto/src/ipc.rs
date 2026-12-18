@@ -23,7 +23,7 @@ use serde::de::{DeserializeOwned, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-use crate::settings::Settings;
+use crate::settings::{SaveSoundKind, Settings};
 
 /// IPC protocol version.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -61,13 +61,15 @@ pub mod method {
     pub const DISPLAYS_LIST: &str = "displays.list";
     /// `{}` -> `[EncoderInfo]`.
     pub const ENCODERS_LIST: &str = "encoders.list";
+    /// [`SoundPreviewParams`](super::SoundPreviewParams) -> `{}`: plays a save sound once.
+    pub const SOUND_PREVIEW: &str = "sound.preview";
     /// [`SubscribeParams`](super::SubscribeParams) -> `{}`.
     pub const EVENTS_SUBSCRIBE: &str = "events.subscribe";
     /// `{}` -> `{}`.
     pub const DAEMON_SHUTDOWN: &str = "daemon.shutdown";
 
     /// Every method name.
-    pub const ALL: [&str; 16] = [
+    pub const ALL: [&str; 17] = [
         HELLO,
         STATUS_GET,
         STATS_GET,
@@ -82,6 +84,7 @@ pub mod method {
         AUDIO_SESSIONS,
         DISPLAYS_LIST,
         ENCODERS_LIST,
+        SOUND_PREVIEW,
         EVENTS_SUBSCRIBE,
         DAEMON_SHUTDOWN,
     ];
@@ -552,6 +555,13 @@ pub struct ClipSaveParams {
 pub struct BufferSetPausedParams {
     /// True to pause buffering.
     pub paused: bool,
+}
+
+/// Params of `sound.preview`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoundPreviewParams {
+    /// The save sound to play.
+    pub kind: SaveSoundKind,
 }
 
 /// Params of `events.subscribe`.
@@ -1051,7 +1061,11 @@ mod tests {
         );
         let set: SettingsSetParams = serde_json::from_value(json!({"settings": {}})).unwrap();
         assert_eq!(set.settings, Settings::default());
-        assert_eq!(method::ALL.len(), 16);
+        assert_eq!(method::ALL.len(), 17);
+        assert!(method::ALL.contains(&method::SOUND_PREVIEW));
+        let p: SoundPreviewParams = serde_json::from_value(json!({"kind": "bloop"})).unwrap();
+        assert_eq!(p.kind, SaveSoundKind::Bloop);
+        assert_eq!(serde_json::to_value(p).unwrap(), json!({"kind": "bloop"}));
         assert!(method::ALL.contains(&"recorder.restart"));
     }
 

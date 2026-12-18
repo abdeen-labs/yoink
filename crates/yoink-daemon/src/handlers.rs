@@ -18,7 +18,7 @@ use yoink_proto::status::RecorderState;
 
 use crate::app::App;
 use crate::changes::{Changes, classify};
-use crate::feedback::{Origin, SaveEvent};
+use crate::feedback::{self, Origin, SaveEvent};
 use crate::ipc::ClientId;
 use crate::ipc::dispatch::{Call, Routed};
 use crate::listing;
@@ -106,6 +106,10 @@ impl App {
             Call::Encoders => {
                 let gpu = self.sup.pipeline().map(|p| p.gpu().clone());
                 self.list_off_thread(c, id, move || listing::encoders(gpu));
+            }
+            Call::SoundPreview(kind) => {
+                feedback::play(kind);
+                self.reply_ok(c, id, &serde_json::json!({}));
             }
             Call::Subscribe(topics) => {
                 let had_status = self.subs.has(c, Topic::Status);
@@ -271,9 +275,10 @@ impl App {
         }
         if ch.notifications {
             log::info!(
-                "save toast {}, save sound {} (stored)",
+                "save toast {}, save sound {} ({:?}) (stored)",
                 s.general.save_toast,
-                s.general.save_sound
+                s.general.save_sound,
+                s.general.save_sound_kind
             );
         }
         if let Some(p) = self.sup.pipeline() {

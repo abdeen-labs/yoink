@@ -13,14 +13,15 @@
 // Run A: the recorder runs before the window starts (every launch after the first): the
 // frameless window and its top bar (no native title bar, the window controls, the drag regions,
 // Maximize and Restore), status, typeface, settings (with the Game track recording an output
-// device for a few seconds, then put back; the help lines of the game lists), subscriptions, and
+// device for a few seconds, then put back; the help lines of the game lists; the Save sound row,
+// read without playing anything), subscriptions, and
 // a synthetic clip through the library, the editor (scrubbing in the timeline) and an export;
 // closed with WM_CLOSE. Run B: the window starts the recorder itself (the first launch), comes
 // back at the size and place run A left, and is closed with the page's own Close button.
 //
 // The script takes no screenshot, sends no keyboard or mouse input to the system (events are
-// dispatched inside the page), never uses the clipboard, never opens a system dialog, and only
-// stops processes it started itself, by id.
+// dispatched inside the page), plays no save sound, never uses the clipboard, never opens a
+// system dialog, and only stops processes it started itself, by id.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -589,6 +590,35 @@ class Run {
   }
 
   /**
+   * Settings, General: the Save sound row (D-54). Nothing is clicked and no sound is played: the
+   * row is read, and the recorder is asked for a sound that does not exist.
+   */
+  async saveSound() {
+    await this.step('General: Save sound offers Off, Glint, Bloop and Marimba; Off is chosen and the play button is off', async () => {
+      const row = await this.page.js(`(() => {
+        const g = document.querySelector('#settings-general [role="radiogroup"][aria-label="Save sound"]');
+        if (!g) return null;
+        const play = g.closest('.line')?.querySelector('button.btn');
+        return {
+          segments: [...g.querySelectorAll('[role="radio"]')].map((b) => b.innerText.trim()),
+          chosen: [...g.querySelectorAll('[role="radio"][aria-checked="true"]')].map((b) => b.innerText.trim()),
+          play: play ? { label: play.getAttribute('aria-label'), disabled: play.disabled } : null,
+        };
+      })()`);
+      const want = { segments: ['Off', 'Glint', 'Bloop', 'Marimba'], chosen: ['Off'], play: { label: 'Play the save sound', disabled: true } };
+      if (JSON.stringify(row) !== JSON.stringify(want)) throw new Error(`the row is ${JSON.stringify(row)}, expected ${JSON.stringify(want)}`);
+      return row.segments.join(', ');
+    });
+    await this.step('the recorder has sound.preview: a sound it does not know is refused as bad_request', async () => {
+      const r = await this.page.js(
+        `window.__TAURI_INTERNALS__.invoke('daemon_request', { method: 'sound.preview', params: { kind: 'gong' } }).then(() => ({ played: true }), (e) => ({ code: e?.code ?? null, message: String(e?.message ?? e) }))`,
+      );
+      if (r?.code !== 'bad_request') throw new Error(`expected bad_request, got ${JSON.stringify(r)}`);
+      return r.code;
+    });
+  }
+
+  /**
    * Editor, timeline (ui-spec 6.2): a main-button press anywhere in the time area moves the
    * playhead to the time under the pointer and a drag follows the pointer; a press on a lane
    * header does not. The events are dispatched in the page. `fps` is the clip's frame rate: the
@@ -948,6 +978,7 @@ async function runA() {
   await run.settingsScroll();
   await run.hotkeyMatches();
   await run.gameListHelp();
+  await run.saveSound();
   await run.audioOutput();
   await run.subscriptions();
   await run.tab('Clips');

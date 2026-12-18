@@ -177,12 +177,16 @@ export type GameAudioSource = 'game_only' | 'all_other' | 'device';
 /** `apps`: the chosen apps; `device`: everything that plays on one output device. */
 export type CommsAudioSource = 'apps' | 'device';
 export type GpuPriority = 'low' | 'normal';
+/** The save sounds (D-54). */
+export type SaveSoundKind = 'glint' | 'bloop' | 'marimba';
 
 export interface GeneralSettings {
   start_with_windows: boolean;
   clips_dir: string | null;
   save_toast: boolean;
   save_sound: boolean;
+  /** The sound that plays after a save; kept while `save_sound` is off. */
+  save_sound_kind: SaveSoundKind;
 }
 
 export interface ReplaySettings {
@@ -350,6 +354,8 @@ export interface Methods {
   'audio.sessions': { params: Empty; result: AudioSession[] };
   'displays.list': { params: Empty; result: DisplayInfo[] };
   'encoders.list': { params: Empty; result: EncoderInfo[] };
+  /** Plays a save sound once, as a save does. */
+  'sound.preview': { params: { kind: SaveSoundKind }; result: Empty };
   'daemon.shutdown': { params: Empty; result: Empty };
 }
 

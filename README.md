@@ -36,7 +36,7 @@ under the Apache License 2.0.
 - **Export to a size.** Full quality, or 10 MB, 20 MB, 50 MB, 100 MB, 1 GB or a custom size. Yoink
   picks the resolution, frame rate and bitrate that fit, and checks the result.
 - **Quiet feedback.** A tray icon, a small "Yoinked!" notification that stays out of your clips,
-  and an optional save sound.
+  and an optional save sound, with three to choose from.
 - **HDR desktops** are tone-mapped to SDR, so clips play everywhere.
 
 ## Requirements
@@ -105,7 +105,8 @@ A clip is an ordinary MP4: H.264 video with three AAC stereo tracks named Game, 
 Most players play only the first track, Game.
 
 Over a game in exclusive fullscreen the notification is not shown, because a window on top would
-minimize the game. Turn on **Settings, General, Save sound** for a confirmation there.
+minimize the game. Choose a sound under **Settings, General, Save sound** for a confirmation
+there: Glint, Bloop or Marimba. Choosing one plays it, and so does the play button beside them.
 
 The tray icon is yellow while buffering, gray while paused, starting or waiting for a game, and
 gray with a red dot on an error. Click it to open the window; right-click it to save, pause

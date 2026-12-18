@@ -27,6 +27,8 @@ Desktop.ini
 *.mp4
 *.mkv
 *.wav
+# The save sounds built into the recorder (made by scripts/save-sounds.mjs) are source
+!crates/yoink-shell/sounds/*.wav
 
 # PresentMon / CapFrameX captures
 perf/**/*.csv

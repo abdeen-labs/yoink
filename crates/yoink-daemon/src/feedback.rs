@@ -6,7 +6,8 @@
 //! [`FeedbackOutput`], whose real implementation ([`ShellFeedback`]) owns the toast window.
 
 use yoink_proto::ipc::ErrorCode;
-use yoink_shell::{Toast, ToastContent, ToastOutcome};
+use yoink_proto::settings::SaveSoundKind;
+use yoink_shell::{SaveSound, Toast, ToastContent, ToastOutcome};
 
 use crate::saver::SaveError;
 
@@ -63,14 +64,15 @@ pub enum SaveEvent {
 pub struct Feedback {
     /// Show this toast.
     pub toast: Option<ToastContent>,
-    /// Play the save sound.
-    pub sound: bool,
+    /// Play this save sound.
+    pub sound: Option<SaveSoundKind>,
     /// One `MessageBeep(MB_OK)`.
     pub beep: bool,
 }
 
-/// The feedback for `ev` with the live settings `save_toast` and `save_sound`. Pure.
-pub fn decide(ev: &SaveEvent, save_toast: bool, save_sound: bool) -> Feedback {
+/// The feedback for `ev` with the live settings: `save_toast`, and the chosen save sound
+/// (`None` while the save sound is off). Pure.
+pub fn decide(ev: &SaveEvent, save_toast: bool, save_sound: Option<SaveSoundKind>) -> Feedback {
     match ev {
         SaveEvent::Saved { name, duration_s } => Feedback {
             toast: save_toast.then(|| ToastContent::saved(name, *duration_s)),
@@ -91,7 +93,7 @@ pub fn decide(ev: &SaveEvent, save_toast: bool, save_sound: bool) -> Feedback {
             ..Feedback::default()
         },
         SaveEvent::Busy => Feedback {
-            beep: save_sound,
+            beep: save_sound.is_some(),
             ..Feedback::default()
         },
     }
@@ -110,8 +112,8 @@ pub fn failure_reason(e: &SaveError) -> String {
 pub trait FeedbackOutput {
     /// Shows the toast on `monitor` (0 = primary); `None` when there is no toast window.
     fn toast(&mut self, monitor: isize, content: &ToastContent) -> Option<ToastOutcome>;
-    /// Plays the save sound.
-    fn save_sound(&mut self);
+    /// Plays a save sound.
+    fn save_sound(&mut self, kind: SaveSoundKind);
     /// `MessageBeep(MB_OK)`.
     fn beep(&mut self);
 }
@@ -131,12 +133,22 @@ pub fn deliver(f: &Feedback, monitor: isize, out: &mut impl FeedbackOutput) {
             None => log::warn!("toast: not shown (no toast window)"),
         }
     }
-    if f.sound {
-        out.save_sound();
+    if let Some(kind) = f.sound {
+        out.save_sound(kind);
     }
     if f.beep {
         out.beep();
     }
+}
+
+/// Plays the save sound `kind` once, asynchronously: after a save, and when the window asks to
+/// hear one (`sound.preview`).
+pub fn play(kind: SaveSoundKind) {
+    yoink_shell::play_save_sound(match kind {
+        SaveSoundKind::Glint => SaveSound::Glint,
+        SaveSoundKind::Bloop => SaveSound::Bloop,
+        SaveSoundKind::Marimba => SaveSound::Marimba,
+    });
 }
 
 /// The real outputs: the toast window (created once, hidden until shown), `PlaySoundW` and
@@ -165,8 +177,8 @@ impl FeedbackOutput for ShellFeedback {
         self.toast.as_mut().map(|t| t.show(monitor, content))
     }
 
-    fn save_sound(&mut self) {
-        yoink_shell::play_save_sound();
+    fn save_sound(&mut self, kind: SaveSoundKind) {
+        play(kind);
     }
 
     fn beep(&mut self) {
@@ -190,17 +202,20 @@ mod tests {
         }
     }
 
+    const BLOOP: Option<SaveSoundKind> = Some(SaveSoundKind::Bloop);
+
     #[test]
     fn success() {
-        let f = decide(&saved(), true, false);
+        let f = decide(&saved(), true, None);
         assert_eq!(f.toast, Some(ToastContent::saved("Desktop", 30.2)));
         assert_eq!(f.toast.as_ref().unwrap().line2, "Desktop · 0:30");
-        assert!(!f.sound && !f.beep);
-        let f = decide(&saved(), false, true);
-        assert_eq!((f.toast, f.sound, f.beep), (None, true, false));
-        let f = decide(&saved(), true, true);
-        assert!(f.toast.is_some() && f.sound);
-        assert_eq!(decide(&saved(), false, false), Feedback::default());
+        assert!(f.sound.is_none() && !f.beep);
+        let f = decide(&saved(), false, BLOOP);
+        assert_eq!((f.toast, f.sound, f.beep), (None, BLOOP, false));
+        let f = decide(&saved(), true, Some(SaveSoundKind::Marimba));
+        assert!(f.toast.is_some());
+        assert_eq!(f.sound, Some(SaveSoundKind::Marimba), "the chosen sound");
+        assert_eq!(decide(&saved(), false, None), Feedback::default());
     }
 
     #[test]
@@ -208,12 +223,12 @@ mod tests {
         let ev = SaveEvent::Failed {
             reason: "The clip file could not be written".into(),
         };
-        for sound in [false, true] {
+        for sound in [None, BLOOP] {
             let f = decide(&ev, true, sound);
             let t = f.toast.unwrap();
             assert!(!t.ok);
             assert_eq!(t.line2, "The clip file could not be written");
-            assert!(!f.sound && !f.beep, "no sound for a failure");
+            assert!(f.sound.is_none() && !f.beep, "no sound for a failure");
             assert_eq!(decide(&ev, false, sound), Feedback::default());
         }
         let e = SaveError {
@@ -235,32 +250,32 @@ mod tests {
                 origin,
                 reason: "The recorder is paused".into(),
             };
-            let f = decide(&ev, true, true);
+            let f = decide(&ev, true, BLOOP);
             assert_eq!(
                 f.toast,
                 Some(ToastContent::failed("The recorder is paused"))
             );
-            assert!(!f.sound && !f.beep);
-            assert_eq!(decide(&ev, false, true), Feedback::default());
+            assert!(f.sound.is_none() && !f.beep);
+            assert_eq!(decide(&ev, false, BLOOP), Feedback::default());
         }
         let ev = SaveEvent::NotBuffering {
             origin: Origin::Ipc,
             reason: "The recorder is paused".into(),
         };
-        assert_eq!(decide(&ev, true, true), Feedback::default());
+        assert_eq!(decide(&ev, true, BLOOP), Feedback::default());
     }
 
     #[test]
     fn busy() {
-        assert_eq!(decide(&SaveEvent::Busy, true, false), Feedback::default());
-        let f = decide(&SaveEvent::Busy, true, true);
-        assert_eq!((f.toast, f.sound, f.beep), (None, false, true));
+        assert_eq!(decide(&SaveEvent::Busy, true, None), Feedback::default());
+        let f = decide(&SaveEvent::Busy, true, BLOOP);
+        assert_eq!((f.toast, f.sound, f.beep), (None, None, true));
     }
 
     #[derive(Default)]
     struct Fake {
         toasts: Vec<(isize, ToastContent)>,
-        sounds: u32,
+        sounds: Vec<SaveSoundKind>,
         beeps: u32,
     }
 
@@ -269,8 +284,8 @@ mod tests {
             self.toasts.push((monitor, content.clone()));
             Some(ToastOutcome::SkippedFullscreen)
         }
-        fn save_sound(&mut self) {
-            self.sounds += 1;
+        fn save_sound(&mut self, kind: SaveSoundKind) {
+            self.sounds.push(kind);
         }
         fn beep(&mut self) {
             self.beeps += 1;
@@ -279,20 +294,23 @@ mod tests {
 
     #[test]
     fn the_flags_decide_the_calls() {
-        for (toast, sound) in [(false, false), (true, false), (false, true), (true, true)] {
+        let glint = Some(SaveSoundKind::Glint);
+        for (toast, sound) in [(false, None), (true, None), (false, glint), (true, BLOOP)] {
             let mut out = Fake::default();
             deliver(&decide(&saved(), toast, sound), 0x1234, &mut out);
             assert_eq!(out.toasts.len(), toast as usize);
             if toast {
                 assert_eq!(out.toasts[0].0, 0x1234);
             }
-            assert_eq!((out.sounds, out.beeps), (sound as u32, 0));
+            // The chosen sound, once.
+            assert_eq!(out.sounds, Vec::from_iter(sound));
+            assert_eq!(out.beeps, 0);
 
             let mut out = Fake::default();
             deliver(&decide(&SaveEvent::Busy, toast, sound), 0, &mut out);
             assert_eq!(
-                (out.toasts.len(), out.sounds, out.beeps),
-                (0, 0, sound as u32)
+                (out.toasts.len(), out.sounds.len(), out.beeps),
+                (0, 0, sound.is_some() as u32)
             );
         }
         assert_eq!(Origin::Menu.reason(), "tray menu");

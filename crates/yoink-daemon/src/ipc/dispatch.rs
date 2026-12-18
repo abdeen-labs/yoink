@@ -9,9 +9,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use yoink_proto::ipc::{
     BufferSetPausedParams, ClipSaveParams, ErrorCode, HelloParams, HotkeySuspendParams, IpcError,
-    PROTOCOL_VERSION, Request, SettingsSetParams, Topic, method,
+    PROTOCOL_VERSION, Request, SettingsSetParams, SoundPreviewParams, Topic, method,
 };
-use yoink_proto::settings::Settings;
+use yoink_proto::settings::{SaveSoundKind, Settings};
 
 use super::subs::Topics;
 
@@ -53,6 +53,8 @@ pub enum Call {
     Displays,
     /// `encoders.list`.
     Encoders,
+    /// `sound.preview`.
+    SoundPreview(SaveSoundKind),
     /// `events.subscribe`.
     Subscribe(Topics),
     /// `daemon.shutdown`.
@@ -126,6 +128,7 @@ pub fn parse_call(req: &Request) -> Result<Call, IpcError> {
         method::AUDIO_SESSIONS => Call::AudioSessions,
         method::DISPLAYS_LIST => Call::Displays,
         method::ENCODERS_LIST => Call::Encoders,
+        method::SOUND_PREVIEW => Call::SoundPreview(req.params_as::<SoundPreviewParams>()?.kind),
         method::EVENTS_SUBSCRIBE => Call::Subscribe(parse_topics(&req.params)?),
         method::DAEMON_SHUTDOWN => Call::Shutdown,
         other => {
@@ -242,6 +245,8 @@ mod tests {
             (method::HOTKEY_SUSPEND, json!({"suspended": "yes"})),
             (method::BUFFER_SET_PAUSED, json!({"paused": 1})),
             (method::CLIP_SAVE, json!({"seconds": -3})),
+            (method::SOUND_PREVIEW, json!({})),
+            (method::SOUND_PREVIEW, json!({"kind": "gong"})),
             (method::SETTINGS_SET, json!({})),
             (method::EVENTS_SUBSCRIBE, json!({"topics": "status"})),
         ] {
@@ -279,6 +284,10 @@ mod tests {
         assert_eq!(
             call(method::RECORDER_RESTART, json!({})),
             Call::RecorderRestart
+        );
+        assert_eq!(
+            call(method::SOUND_PREVIEW, json!({"kind": "marimba"})),
+            Call::SoundPreview(SaveSoundKind::Marimba)
         );
         assert_eq!(call(method::DAEMON_SHUTDOWN, Value::Null), Call::Shutdown);
         let Call::SettingsSet(st) = call(method::SETTINGS_SET, json!({"settings": {}})) else {

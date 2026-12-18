@@ -19,6 +19,10 @@ import {
   performanceRows,
   replayPreset,
   sameOutput,
+  SAVE_SOUNDS,
+  saveSoundChoice,
+  saveSoundLabel,
+  setSaveSoundChoice,
   sessionChoices,
   shortVersion,
   suggestedBitrateMbps,
@@ -199,6 +203,23 @@ eq(
   'performance rows',
 );
 eq(performanceRows(null, null).every((r) => r.value === NO_VALUE), true, 'dashes before the first sample');
+
+// Save sound: one row for the switch and the choice.
+eq(SAVE_SOUNDS.map((o) => o.label), ['Off', 'Glint', 'Bloop', 'Marimba'], 'save sound segments');
+eq(saveSoundChoice({ save_sound: false, save_sound_kind: 'bloop' }), 'off', 'off whatever the kind');
+eq(saveSoundChoice({ save_sound: true, save_sound_kind: 'bloop' }), 'bloop', 'on: the kind');
+// A recorder from before there was a choice sends no kind.
+eq(saveSoundChoice({ save_sound: true } as Parameters<typeof saveSoundChoice>[0]), 'glint', 'no kind: the first sound');
+{
+  const g: Parameters<typeof setSaveSoundChoice>[0] = { save_sound: false, save_sound_kind: 'glint' };
+  setSaveSoundChoice(g, 'marimba');
+  eq(g, { save_sound: true, save_sound_kind: 'marimba' }, 'choosing a sound turns it on');
+  setSaveSoundChoice(g, 'off');
+  eq(g, { save_sound: false, save_sound_kind: 'marimba' }, 'off keeps the sound');
+  setSaveSoundChoice(g, 'bloop');
+  eq(g, { save_sound: true, save_sound_kind: 'bloop' }, 'another sound');
+}
+eq([saveSoundLabel('glint'), saveSoundLabel('off')], ['Glint', 'Off'], 'save sound names');
 
 // FFmpeg line.
 eq(shortVersion('9.1-full_build-www.gyan.dev'), '9.1', 'short version');

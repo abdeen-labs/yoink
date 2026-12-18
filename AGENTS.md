@@ -35,7 +35,7 @@ refuses connections from other computers. Neither program makes a network connec
 | `crates/yoink-daemon` | `yoinkd.exe`: the recorder, IPC server, self-tests and bench |
 | `apps/ui` | `yoink.exe`: Svelte 5 and TypeScript in `src/` (design tokens in `src/styles/`), the Rust side in `src-tauri/` |
 | `apps/ui/src-tauri/installer`, `tauri.installer.conf.json` | The installer's hooks and the bundle settings used only for the installer build |
-| `scripts` | The gate, the license-header check, packaging, the license bundle, the FFmpeg fetch, the smoke test of the real window |
+| `scripts` | The gate, the license-header check, packaging, the license bundle, the FFmpeg fetch, the smoke test of the real window, the generator of the save sounds |
 
 ### Design documents
 
@@ -130,8 +130,8 @@ They use the desktop of the machine they run on:
 - They run recorders under a test profile with a temporary data folder, and each shows a tray
   icon while it runs.
 - They put a small topmost window in a corner of the primary display, show a save notification,
-  send two F24 key presses, play short tones and clicks through the audio devices, and some show
-  color patches on the screen.
+  send two F24 key presses, play short tones and clicks through the audio devices (and each
+  save sound once, on the default output), and some show color patches on the screen.
 - Do not run them while someone plays a game on the machine.
 - They need a quiet machine: the tests that assert zero dropped frames, the bench figures and the
   frame rate of saved clips fail when other work keeps every core busy.
@@ -180,8 +180,9 @@ debugging port. It needs Node 22 or later.
   closed with its own Close button.
 - The clip is made up by FFmpeg (next to the programs or on `PATH`; without it, the clip steps
   are skipped), so nothing of the screen is written.
-- It shows a window for about a minute, takes no screenshot, sends no input to the system, never
-  touches an installed copy, and refuses to start while a program from that folder is running.
+- It shows a window for about a minute, takes no screenshot, sends no input to the system, plays
+  no save sound, never touches an installed copy, and refuses to start while a program from that
+  folder is running.
 - It ends with `SMOKE PASSED` (exit code 0) or `SMOKE FAILED` (1), and fails when the window
   exits, on a page error, or on a panic or error line in either log.
 
@@ -289,6 +290,24 @@ recorder runs at a time).
 The recorder only measures CPU and GPU load while Settings, Performance or the recorder status in
 the window is on screen.
 
+## Save sounds
+
+The three save sounds are WAV files in `crates\yoink-shell\sounds` (48 kHz, stereo, 16-bit) that
+are built into `yoinkd.exe`. They are synthesized from nothing by `scripts\save-sounds.mjs`, so
+there is no third-party sound to license.
+
+```powershell
+node scripts/save-sounds.mjs --check
+```
+
+renders the sounds and compares them with the files; without `--check` it writes the files. It is
+not part of the gate: the files were made with Node 26, and another version may differ in a last
+bit. Unit tests in `crates\yoink-shell\src\sound.rs` hold each file's format, length, level,
+silent start and end, and its notes.
+
+Do not change a sound by its numbers alone. Render a few candidates, have a person pick one by
+ear, and only then replace the file.
+
 ## Reference measurements
 
 Measured on one machine with an NVIDIA H.264 encoder, at 20 Mbps VBR with a 30 s replay, as
@@ -345,7 +364,11 @@ not break without saying so.
   presses less than 0.8 s apart count as one.
 - The save notification sits at the bottom right of the recorded display, is kept out of clips,
   never takes focus, and is not shown over a game in exclusive fullscreen.
-- The save sound is off by default: a rising two-note chime of about half a second.
+- The save sound is off by default. There are three, Glint (the default choice), Bloop and
+  Marimba, each about a second long and equally loud. Turning the sound off keeps the choice.
+- Choosing a sound in Settings, or pressing the play button beside them, plays it once. The
+  recorder plays it, with the same call as after a save, so what is heard there is what a save
+  sounds like.
 
 **Game detection**
 

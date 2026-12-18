@@ -29,7 +29,7 @@ function eq(actual: unknown, expected: unknown, what: string): void {
 function base(): Settings {
   return {
     version: 1,
-    general: { start_with_windows: true, clips_dir: null, save_toast: true, save_sound: false },
+    general: { start_with_windows: true, clips_dir: null, save_toast: true, save_sound: false, save_sound_kind: 'glint' },
     replay: { seconds: 30, hotkey: 'Alt+S', hotkey_mode: 'register' },
     capture: { when: 'always', display: 'auto', cursor: true, mode: 'display' },
     video: {

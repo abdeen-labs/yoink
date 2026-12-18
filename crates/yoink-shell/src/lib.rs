@@ -29,7 +29,7 @@ pub use menu::{
     MenuCommand, MenuItem, MenuModel, dark_menus_applied, enable_dark_menus, menu_items, show_menu,
 };
 pub use paint::paint_toast;
-pub use sound::{play_save_sound, save_sound_wav};
+pub use sound::{SaveSound, play_save_sound};
 pub use toast::{Toast, ToastContent, ToastOutcome, toast_rect};
 pub use tray::{TrayEvent, TrayIcon, taskbar_created_message, tooltip_text};
 
