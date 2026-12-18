@@ -42,10 +42,22 @@ Version 0.1. Early.
   elevated games, HDR displays, two monitors, sleep and lock, unplugging devices, and uploads to
   Discord. Where this README describes such a case, it says so.
 - The window (library, editor, export and settings) has been checked by automated tests and in a
-  browser against simulated data, but has not yet been used by a person in the real window. That
-  includes its current look.
-- The installer has been built, but installing, updating and uninstalling with it have not yet
-  been tried on a real machine.
+  browser against simulated data. A person has started the real window from an installed build
+  and briefly used it (the Settings page, changing the hotkey). That first use found a crash that
+  closed the window when it was opened while the recorder was already running; it is fixed, and
+  an automated smoke test now starts the real window against the real recorder and drives it. It
+  checks that the window has no Windows title bar, that its own Minimise, Maximise and Close
+  buttons are there, that Maximise, Restore and Close work, and that the controls do not drag the
+  window. Not yet done by a person: saving a clip with the hotkey, the library, the editor and
+  export with real clips, dragging the window, resizing it from the edges, the look of its
+  border, shadow and corners, and the manual tests in general.
+- The installer has been built. Installing with it, and updating over an installed copy while
+  the recorder was running (the installer asked the recorder to quit and started the new one),
+  have each been done once on the development machine. Uninstalling has not been tried yet, and
+  neither has installing on a clean machine.
+- A track that records an output device (for audio routers such as Elgato Wave Link) has been
+  measured with test tones on the development machine, but not yet used by a person in a real
+  call through a router.
 - The list of checks still waiting for a person is `docs/manual-tests.md` in the source
   repository.
 
@@ -80,9 +92,11 @@ Please report what does not work, with the log files (see [Logs](#logs)).
 
 **Three audio tracks** (details in [How the audio tracks work](#how-the-audio-tracks-work))
 
-- **Game**: the sound of the detected game, or of all apps except chat.
+- **Game**: the sound of the detected game, of all apps except chat, or of one output device.
 - **Comms**: the sound of the voice-chat apps in a list (Discord, Discord PTB, Discord Canary,
-  TeamSpeak and Mumble by default).
+  TeamSpeak and Mumble by default), or of one output device.
+- Recording an output device is the way to use Yoink with an audio router (Elgato Wave Link,
+  SteelSeries Sonar, Voicemeeter) that plays the game and the voice chat on separate outputs.
 - **Mic**: your microphone (the Windows default or a device you choose), with a gain of -20 to
   +20 dB.
 - Each track can be turned off; it is then written as silence, so every clip has the same three
@@ -171,8 +185,9 @@ Yoink 0.1 comes in two forms with the same two programs in them: an installer,
 `Yoink-<version>-win-x64`. There is no download page yet; you can make both yourself as
 described in [Make a package](#make-a-package).
 
-The installer has been built, but installing, updating and uninstalling with it have not yet
-been tried on a real machine.
+Installing with the installer, and updating over an installed copy, have each been done once on
+the development machine. Uninstalling has not been tried yet, and neither has installing on a
+clean machine.
 
 ### With the installer
 
@@ -387,6 +402,16 @@ Click or double-click the icon to open the window. Right-click for the menu:
 | Settings… | Opens the window on Settings |
 | Quit Yoink | Stops the recorder |
 
+### The window
+
+The window has no Windows title bar: its own top bar, with the logo, the **Clips** and
+**Settings** tabs and the recorder status, is the title bar. Drag the window by any empty part
+of it (the logo and name included), and double-click there to maximise or restore it. The three
+round buttons at its right end are Minimise, Maximise (Restore while maximised) and Close.
+Closing the window leaves the recorder running in the tray. Windows still draws the shadow and
+the rounded corners, the edges resize the window, and Win+Z, the Win+arrow keys and dragging the
+window to a screen edge work as usual.
+
 ### The library
 
 Open the window (`yoink.exe`, or the tray icon). **Clips** shows every clip in the clips folder.
@@ -472,17 +497,21 @@ Compatibility mode has not yet been tested in practice in a game.
 
 Windows can capture the sound of one program at a time ("process loopback"). Yoink uses that to
 split the sound into three tracks. It never records "everything except Discord": on PCs with an
-audio router, that would record the router's mix, voices included.
+audio router, that would record the router's mix, voices included. Game and Comms can also record
+one output device instead (see [Recording an output device](#recording-an-output-device)).
 
-- **Comms** records every program whose file name is on the Comms list in **Settings, Audio**:
-  `discord.exe`, `discordptb.exe`, `discordcanary.exe`, `ts3client_win64.exe`, `teamspeak.exe`
-  and `mumble.exe` by default. `Add app…` lists the programs playing sound right now, or takes a
-  typed `.exe` name.
-- **Game** has two sources:
+- **Comms** has two sources, chosen under *Source* in **Settings, Audio**:
+  - **Chosen apps** (the default) records every program whose file name is on the Comms list
+    (*Apps*): `discord.exe`, `discordptb.exe`, `discordcanary.exe`, `ts3client_win64.exe`,
+    `teamspeak.exe` and `mumble.exe` by default. `Add app…` lists the programs playing sound
+    right now, or takes a typed `.exe` name.
+  - **An output** records one output device.
+- **Game** has three sources:
   - **Detected game** (the default) records only the detected game and the programs it started.
     While no game is detected, it records all other apps instead, so desktop clips are not silent.
   - **All apps except chat** always records every program that plays sound, except the Comms apps,
     the programs on the **Never record** list, and Yoink itself.
+  - **An output** records one output device.
 - **Mic** records one microphone: the Windows default input (it follows changes of the default),
   or a device you choose, with the gain you set.
 
@@ -490,7 +519,7 @@ Programs that started each other are kept together: a game started from Discord 
 game, and its sound goes to Game, not Comms. Each program's own sound is recorded, so the level in
 a clip matches the level that program plays at.
 
-Limits you should know:
+Limits you should know (for the app sources; an output has its own, below):
 
 - **System sounds** (Windows notification and error sounds) belong to no program and are not
   recorded.
@@ -500,11 +529,11 @@ Limits you should know:
   starts playing sound is added within 2 seconds of its first sound (1.2 s measured); that first
   moment is missing from the track.
 - **Audio routers** such as SteelSeries Sonar, Voicemeeter and Elgato Wave Link play other
-  programs' sound again from their own process. Yoink never records them, whatever the Never
-  record list says, because that would put a second, delayed copy of the voices into the Game
-  track. Each program's sound is recorded from the program itself, so what you get is the
-  program's own output, not the router's processed mix. Testing with a router in a real call is
-  still to be done.
+  programs' sound again from their own process. With the app sources Yoink never records them,
+  whatever the Never record list says, because that would put a second, delayed copy of the
+  voices into the Game track. Each program's sound is recorded from the program itself, so what
+  you get is the program's own output, not the router's processed mix. If you use a router, set
+  Game and Comms to **An output** instead (next section).
 - **Only listed programs go to Comms.** A voice chat in a browser tab is the browser's sound: it
   goes to Game in "All apps except chat" (and while no game is detected), and to no track while a
   game is detected in "Detected game" mode. Adding the browser to the Comms list moves all of the
@@ -514,6 +543,43 @@ Limits you should know:
 
 The separation of the three tracks has been measured with test tones (a program is at least 94 dB
 down in a track it does not belong to), but not yet tested in practice in a live call.
+
+### Recording an output device
+
+With *Source* set to **An output**, a track records everything that plays on one Windows output
+device, whichever program it comes from. Choose the device in the *Output* list: **Default**
+(shown with the current device's name) follows the Windows default output, and below it every
+output device is listed by its Windows name. While a track records an output, its app lists
+(*Never record* for Game, *Apps* for Comms) are hidden; they come back unchanged when you switch
+back. Mic is unchanged, and the two kinds of source can be mixed, for example Game from an
+output and Comms from chosen apps.
+
+This is the setting for audio routers (Elgato Wave Link, SteelSeries Sonar, Voicemeeter), where
+the game and the voice chat already play on separate virtual outputs: set Game to the output
+your game plays on and Comms to the chat output. In Wave Link, for example, that is typically the
+output named System for the game and the one named Voice chat for Comms.
+
+Limits you should know:
+
+- **Everything on the output is in the track**: Yoink's own save sound and the editor's playback
+  if they play there, and Windows' system sounds too.
+- **The Windows volume mixer applies.** The level is the one after each program's volume in the
+  mixer, so a program muted there is silent in the track.
+- **The same output twice.** If Game and Comms are set to the same output, both tracks hold the
+  same sound. Settings warns when that is the case.
+- **A physical output that carries a router's monitor mix** (your headphones or speakers, when
+  the router plays all its outputs there) has everything in it, voices included.
+- **An output that is unplugged or disabled** shows "Output not connected" and its track is
+  silent; clips still have three tracks. It is picked up again within a few seconds of coming
+  back.
+- **Default** follows a change of the Windows default output within about 2 seconds. This is
+  covered by unit tests but has not yet been observed on a real machine.
+
+Measured on the development machine, which has seven outputs, among them Wave Link's virtual
+ones: every output accepted the recorder's 48 kHz stereo format; a test tone played at -30 dBFS
+on an output was recorded at -30.00 dBFS; a tone on a second virtual output was absent (digital
+silence) from the track recording the first; and one output feed costs 0.13 % of one core. A
+real call through a router has not yet been tested by a person.
 
 ## Performance
 
@@ -621,7 +687,14 @@ previous section. A game on the Never a game list is never detected.
 - **Game**: with **Detected game**, only the game and the programs it started are recorded. If a
   game plays its sound from a separate program, switch the source to **All apps except chat**.
   Check that the game is not on the **Never record** list.
-- **Comms**: the chat program must be on the Comms list. Use `Add app…` while it plays sound.
+- **Comms**: with **Chosen apps**, the chat program must be on the Comms list. Use `Add app…`
+  while it plays sound.
+- **A track set to An output**:
+  - The status reads "Output not connected": the output is unplugged or disabled. Plug it in or
+    enable it in Windows; the track picks it up again within a few seconds.
+  - The program plays on a different output than the one chosen. Windows shows which output
+    each program uses in Windows Settings, System, Sound, Volume mixer.
+  - Nothing plays on the chosen output. Choose the output your game or chat actually uses.
 - **Mic**: check the device in Settings, Audio, Mic. A device that is unplugged is shown as "(not
   connected)". Also check the Windows setting in Windows Settings, Privacy & security,
   Microphone: "Let desktop apps access your microphone" must be on.
@@ -696,6 +769,8 @@ Desktop again, and "Only in games" stops buffering and drops the buffer ("Waitin
   the game's name and `.exe` name (if any), and the video settings.
 - The buffer exists only in memory. Nothing is written until you save a clip.
 - What is on the recorded display is recorded, including notifications and other windows on it.
+- A track set to **An output** records whatever plays on that output, from any program: calls,
+  videos, notification sounds and anything else you hear on it, not only the game or the chat.
 
 ## Known limitations
 
@@ -712,10 +787,21 @@ Desktop again, and "Only in games" stops buffering and drops the buffer ("Waitin
   waveforms in the editor, and no export.
 - **Clips are SDR.** HDR is tone-mapped to SDR; the HDR path has not been tested on an HDR
   display.
-- **Audio**: system sounds are not recorded; a program muted in the Windows volume mixer is silent
-  in its track; a new program's first moment of sound (up to 2 s) is missing in "All apps except
-  chat"; voice chat in a browser cannot be separated from the browser's other sound; sound lands
-  0 to 15 ms after the picture (measured on one machine, not corrected).
+- **Audio from the app sources**: system sounds are not recorded; a program muted in the Windows
+  volume mixer is silent in its track; a new program's first moment of sound (up to 2 s) is
+  missing in "All apps except chat"; voice chat in a browser cannot be separated from the
+  browser's other sound; sound lands 0 to 15 ms after the picture (measured on one machine, not
+  corrected).
+- **A track that records an output** holds everything on it, Yoink's own save sound, the
+  editor's playback and Windows' system sounds included if they play there; the level is the one
+  after the Windows volume mixer; Game and Comms on the same output hold the same sound; and a
+  physical output that carries a router's monitor mix has everything in it.
+- **An output that is not connected** gives a silent track until it comes back. Following a
+  change of the Windows default output (with **Default**) has not yet been observed on a real
+  machine.
+- **No snap-layout popup.** The window draws its own Maximise button, so the snap layouts that
+  Windows 11 shows when the pointer rests on a native maximise button do not appear. Win+Z, the
+  Win+arrow keys and dragging to a screen edge work.
 - **Elevated games**: the hotkey may not work while a game running as administrator is in front,
   unless the recorder also runs as administrator.
 - **The default hotkey is taken everywhere**: while the recorder runs in the Standard hotkey mode,
@@ -737,10 +823,11 @@ Desktop again, and "Only in games" stops buffering and drops the buffer ("Waitin
   run it.
 - **No updater.** Yoink makes no network connections, so it never looks for a new version. To
   update, run a newer installer over the installed one.
-- **Not yet tested in practice**: real games and launchers, a live voice call, audio routers,
-  exclusive fullscreen, elevated games, two monitors, HDR, sleep and lock, unplugged devices,
-  long sessions, the effect on a game's frame rate, uploads to Discord, and installing, updating
-  and uninstalling with the installer. See
+- **Not yet tested in practice**: real games and launchers, a live voice call, audio routers
+  (with the app sources and with **An output**), exclusive fullscreen, elevated games, two
+  monitors, HDR, sleep and lock, unplugged devices, long sessions, the effect on a game's frame
+  rate, uploads to Discord, dragging and resizing the window and the look of its border, shadow
+  and corners, uninstalling, and installing on a clean machine. See
   `docs/manual-tests.md` in the source repository.
 
 ## Building from source
@@ -834,6 +921,35 @@ a game. They also need a quiet machine: the tests that assert zero dropped frame
 figures and the frame rate of saved clips fail when other work keeps every core busy. A dialog
 that dims the desktop (such as a Windows Security prompt) makes the colour tests fail.
 
+The tests of output recording (`hw_endpoint_*` in the audio crate, and
+`device_mode::hw_device_mode_tracks` in the recorder's suite) play a quiet test tone (-30 dBFS,
+up to 2 seconds) on your default output; `hw_endpoint_isolation` plays one on a second output
+instead, when you have one. The recorder's test records the default output for a few seconds
+into a clip in its temporary data folder, which is deleted at the end. Only levels are printed;
+no system setting is changed.
+
+### Smoke test of the real window
+
+```powershell
+node scripts/smoke-window.mjs --dir <folder that holds yoink.exe and yoinkd.exe>
+```
+
+runs the real window against the real recorder and drives its page through the WebView2
+debugging port. It needs Node 22 or later. It uses the test profile `smoke` and a new data
+folder in the temporary directory, which is deleted at the end (`--keep` keeps it); `--port`
+chooses the debugging port (default 9339). It runs twice: once with the recorder already
+running before the window starts (the frameless window and its top bar, the window controls,
+status, typeface, settings, and a clip through the library, the editor and an export), and once
+with the window starting the recorder itself and closed with its own Close button. The clip is
+made up by FFmpeg (next to the programs or on `PATH`; without it, the clip steps are skipped), so
+nothing of your screen is written. It shows a window for about a minute, takes no screenshot,
+sends no input to the system, never touches an installed copy, and ends with `SMOKE PASSED` (exit
+code 0) or `SMOKE FAILED` (1). It refuses to start while a program from that folder is running.
+
+The window opens the debugging port only when the environment variable
+`YOINK_TEST_WEBVIEW_PORT` is set **and** the profile is not the default one, so Yoink as you
+normally run it never opens it.
+
 ### Make a package
 
 ```powershell
@@ -878,7 +994,7 @@ a machine that has never built a Tauri installer; the script itself downloads no
 | `crates/yoink-win` | Windows glue: clock, timer, COM and Media Foundation guards, D3D11 device, process table, performance helpers |
 | `crates/yoink-capture` | Windows Graphics Capture source, HDR tone-mapping, conversion to NV12 |
 | `crates/yoink-encode` | Hardware H.264 encoder through Media Foundation, AAC encoder |
-| `crates/yoink-audio` | Process-loopback and microphone capture, routing to the three tracks, mixing |
+| `crates/yoink-audio` | Process-loopback, output-device (endpoint-loopback) and microphone capture, routing to the three tracks, mixing |
 | `crates/yoink-export` | Runs FFmpeg: detection, export planning and running, thumbnails, waveforms |
 | `crates/yoink-game` | Foreground window probe, game classifier, current-game tracker |
 | `crates/yoink-shell` | Tray icon and menu, save notification and sound, keyboard-hook hotkey |
@@ -886,7 +1002,7 @@ a machine that has never built a Tauri installer; the script itself downloads no
 | `apps/ui` | `yoink.exe`: the Tauri 2 window, Svelte 5 and TypeScript in `src/` (design tokens in `src/styles/`), the Rust side in `src-tauri/` |
 | `apps/ui/src-tauri/installer`, `tauri.installer.conf.json` | The installer's hooks and the bundle settings used only for the installer build |
 | `docs` | Architecture, decisions, UI specification, research notes, manual tests, build plan, and in `docs/design` the drawings of the mark, the buddy and the app icon |
-| `scripts` | The gate, the licence-header check, packaging, the licence bundle, the FFmpeg fetch |
+| `scripts` | The gate, the licence-header check, packaging, the licence bundle, the FFmpeg fetch, the smoke test of the real window |
 
 The design is described in [docs/architecture.md](docs/architecture.md), the reasons behind it in
 [docs/decisions.md](docs/decisions.md), and the window in [docs/ui-spec.md](docs/ui-spec.md).
