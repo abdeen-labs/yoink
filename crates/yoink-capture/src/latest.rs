@@ -6,7 +6,7 @@
 //! Measured on the dev machine: WGC stamps a frame with the time its composition is presented
 //! (`SystemRelativeTime` is up to 3.5 ms *after* the frame arrives). So the newest frame at a tick
 //! often belongs to the next slot, and a single "newest wins" slot would have closed the frame
-//! that belonged to this slot, causing a repeat (4 to 12 per second at 60 fps on the 240 Hz
+//! that belonged to this slot, causing a repeat (4 to 12 per second at 60 fps on a high-refresh
 //! display). The slot therefore keeps two frames: `ready`, the newest frame usable at the
 //! upcoming tick, and `next`, the newest frame that belongs to a later slot. Within each, newest
 //! wins. The WGC pool has one buffer more than this slot can hold.

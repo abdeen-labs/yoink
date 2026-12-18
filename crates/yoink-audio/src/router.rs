@@ -32,7 +32,7 @@ pub enum TreeReach {
     AllDescendants,
 }
 
-/// The reach of include-mode process loopback, measured on the dev machine (Windows 11 Pro N
+/// The reach of include-mode process loopback, measured on the dev machine (Windows 11
 /// build 26300) by the hardware test `hw_tree_reach`: with helper P (silent) -> C -> G, a feed on
 /// P captured a -30 dBFS tone played by its child C at -30.0 dBFS, and nothing at all of the same
 /// tone played by its grandchild G (while a feed on G itself heard it at -30.0 dBFS). That matches

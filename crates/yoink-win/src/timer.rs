@@ -16,8 +16,8 @@ use crate::error::{Result, ResultExt};
 
 /// Remaining time below which `sleep_until` spins instead of arming the timer again.
 ///
-/// Measured on the dev machine (Windows 11 26300, RTX 4070 Ti box, `hw_sixty_hz_schedule`, 4 runs
-/// of 200 ticks): the high-resolution timer alone wakes on average 0.26 to 0.28 ms late, p99
+/// Measured on the dev machine (Windows 11 26300, `hw_sixty_hz_schedule`, 4 runs of 200 ticks):
+/// the high-resolution timer alone wakes on average 0.26 to 0.28 ms late, p99
 /// 0.52 to 0.75 ms, max 0.60 to 0.97 ms, and never early (one wait per tick, zero re-arms). So no
 /// pre-emptive spin is used. This threshold only covers a wait that returns with a sliver of time
 /// left, where re-arming the timer would cost more than spinning at most 50 us.

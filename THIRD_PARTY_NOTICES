@@ -161,5 +161,5 @@ Reference projects
 During design, the source code of several open-source game clippers was
 studied (zeo/clip, kyle-barth/backtrack, Nikibudd/discord-clip,
 FaulMit/captail, BioBuch/Rewind, Tomski889/LeanClip, maxwhackem/vidyaclips,
-EinFabo/clippiboy and iBowie/ReplayCapture; details in docs/research-notes.md).
+EinFabo/clippiboy and iBowie/ReplayCapture).
 They contributed ideas only. No code from any of them is included in Yoink.

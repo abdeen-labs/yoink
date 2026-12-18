@@ -32,7 +32,7 @@ pub struct GpuDevice {
     pub context: ID3D11DeviceContext,
     /// Adapter LUID: `(HighPart as i64) << 32 | LowPart as i64`.
     pub adapter_luid: i64,
-    /// Adapter description, e.g. "NVIDIA GeForce RTX 4070 Ti".
+    /// Adapter description, e.g. "NVIDIA GeForce RTX 4060".
     pub adapter_name: String,
     /// PCI vendor id: 0x10DE NVIDIA, 0x1002 AMD, 0x8086 Intel.
     pub vendor_id: u32,
