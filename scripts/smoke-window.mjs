@@ -1,0 +1,858 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Abdeen Industries
+
+// End-to-end smoke test of the real window (yoink.exe) with the real recorder (yoinkd.exe).
+//
+//   node scripts/smoke-window.mjs --dir <folder with yoink.exe and yoinkd.exe> [--port 9339] [--keep]
+//
+// Runs under the profile `smoke` with a new data folder in the temp directory (deleted at the
+// end unless --keep). The page is driven through the WebView2 debugging port, which the window
+// opens only in a non-default profile when YOINK_TEST_WEBVIEW_PORT is set. Node 22 or later,
+// built-in modules only.
+//
+// Run A: the recorder runs before the window starts (every launch after the first): status,
+// typeface, settings, subscriptions, and a synthetic clip through the library, the editor and
+// an export. Run B: the window starts the recorder itself (the first launch).
+//
+// The script takes no screenshot, sends no keyboard or mouse input to the system (events are
+// dispatched inside the page), never uses the clipboard, never opens a system dialog, and only
+// stops processes it started itself, by id.
+
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// ---------------------------------------------------------------------------------------------
+// Arguments
+
+function usage(msg) {
+  if (msg) console.error(`smoke: ${msg}`);
+  console.error('usage: node scripts/smoke-window.mjs --dir <folder with yoink.exe and yoinkd.exe> [--port 9339] [--keep]');
+  process.exit(2);
+}
+
+const opts = { dir: null, port: 9339, keep: false };
+{
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--dir') opts.dir = argv[++i];
+    else if (a === '--port') opts.port = Number(argv[++i]);
+    else if (a === '--keep') opts.keep = true;
+    else usage(`unknown argument ${a}`);
+  }
+}
+if (!opts.dir) usage('--dir is required');
+if (!Number.isInteger(opts.port) || opts.port < 1 || opts.port > 65535) usage('--port must be 1-65535');
+if (Number(process.versions.node.split('.')[0]) < 22) usage('Node 22 or later is needed (built-in WebSocket)');
+
+const DIR = path.resolve(opts.dir);
+const UI_EXE = path.join(DIR, 'yoink.exe');
+const DAEMON_EXE = path.join(DIR, 'yoinkd.exe');
+for (const f of [UI_EXE, DAEMON_EXE]) if (!existsSync(f)) usage(`${f} does not exist`);
+
+const PROFILE = 'smoke';
+/** A hotkey no keyboard has, so the test recorder never competes with an installed copy. */
+const SMOKE_HOTKEY = 'Ctrl+Alt+Shift+F24';
+const CLIP_NAME = 'Desktop 2026-12-18 10-00-00.mp4';
+const EXPORT_LIMIT = 10_000_000;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const t0 = Date.now();
+
+// ---------------------------------------------------------------------------------------------
+// Reporting
+
+const results = [];
+function report(status, name, detail) {
+  results.push({ status, name, detail });
+  const tag = { ok: 'ok  ', fail: 'FAIL', skip: 'skip' }[status];
+  let d = '';
+  if (detail !== undefined && detail !== null && detail !== '') {
+    d = typeof detail === 'string' ? detail : JSON.stringify(detail);
+    if (d.length > 300) d = d.slice(0, 297) + '...';
+    d = ': ' + d;
+  }
+  console.log(`${tag} ${name}${d}`);
+}
+const header = (text) => console.log(`\n== ${text}`);
+
+// ---------------------------------------------------------------------------------------------
+// Processes
+
+/** `{ pid, exe }` of every yoink.exe and yoinkd.exe on the machine (by name, then path). */
+function listYoinkProcesses() {
+  const ps = spawnSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      "Get-CimInstance Win32_Process -Filter \"Name='yoink.exe' OR Name='yoinkd.exe'\" | ForEach-Object { '{0}|{1}' -f $_.ProcessId, $_.ExecutablePath }",
+    ],
+    { encoding: 'utf8', windowsHide: true },
+  );
+  if (ps.status !== 0) throw new Error(`could not list processes: ${ps.stderr}`);
+  return ps.stdout
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((l) => {
+      const [pid, exe] = l.split('|');
+      return { pid: Number(pid), exe: exe || '' };
+    });
+}
+const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+/** Processes started from `--dir`. */
+const ours = () => listYoinkProcesses().filter((p) => p.exe && (samePath(p.exe, UI_EXE) || samePath(p.exe, DAEMON_EXE)));
+
+/** Children this script started: pid -> { name, child, exit }. */
+const started = new Map();
+function start(exe, extraEnv, name) {
+  const child = spawn(exe, [], { env: { ...baseEnv, ...extraEnv }, stdio: 'ignore', windowsHide: false });
+  const rec = { name, child, exit: null };
+  child.on('exit', (code, signal) => (rec.exit = { code, signal }));
+  child.on('error', (e) => (rec.exit = { error: String(e.message || e) }));
+  started.set(child.pid, rec);
+  return rec;
+}
+const alive = (rec) => rec && rec.exit === null;
+
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function waitExit(pid, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (!isRunning(pid)) return true;
+    await sleep(200);
+  }
+  return !isRunning(pid);
+}
+
+/** Ends a process by id: TerminateProcess (Node's kill on Windows). */
+function terminate(pid) {
+  try {
+    process.kill(pid);
+  } catch {
+    // already gone
+  }
+}
+
+/** `yoinkd.exe quit --wait 15` for the test profile; resolves to its exit code. */
+function quitRecorder() {
+  return new Promise((resolve) => {
+    const q = spawn(DAEMON_EXE, ['quit', '--wait', '15'], { env: baseEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    q.stdout.on('data', (d) => (out += d));
+    q.stderr.on('data', (d) => (out += d));
+    const timer = setTimeout(() => terminate(q.pid), 25_000);
+    q.on('exit', (code) => {
+      clearTimeout(timer);
+      resolve({ code, out: out.trim() });
+    });
+    q.on('error', (e) => {
+      clearTimeout(timer);
+      resolve({ code: null, out: String(e.message || e) });
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// FFmpeg (the same places the app looks first: next to the programs, then PATH)
+
+function findFfmpeg() {
+  const candidates = [path.join(DIR, 'ffmpeg.exe')];
+  for (const p of (process.env.PATH || '').split(';')) {
+    const d = p.replace(/"/g, '').trim();
+    if (d && path.isAbsolute(d)) candidates.push(path.join(d, 'ffmpeg.exe'));
+  }
+  return candidates.find((c) => existsSync(c)) ?? null;
+}
+
+/**
+ * A 6 s clip the library accepts: testsrc2 video with noise at 24 Mbit/s (about 18 MB, so the
+ * 10 MB export has to re-encode it) and three AAC tracks of quiet tones (-30 dBFS). Nothing of
+ * the screen is ever written.
+ */
+function makeClip(ffmpeg, out) {
+  mkdirSync(path.dirname(out), { recursive: true });
+  const tone = (f) => `sine=frequency=${f}:sample_rate=48000,volume=-30dB`;
+  const args = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30,noise=alls=20:allf=t'];
+  for (const f of [220, 440, 660]) args.push('-f', 'lavfi', '-i', tone(f));
+  args.push('-map', '0:v', '-map', '1:a', '-map', '2:a', '-map', '3:a');
+  args.push('-t', '6', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '24M', '-maxrate', '24M', '-bufsize', '24M');
+  args.push('-g', '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-ac', '2');
+  args.push(out);
+  const r = spawnSync(ffmpeg, args, { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+  if (r.status !== 0) throw new Error(`ffmpeg failed: ${(r.stderr || r.error?.message || '').trim().slice(0, 200)}`);
+  return statSync(out).size;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The page, through the WebView2 debugging protocol
+
+class Page {
+  constructor(ws) {
+    this.ws = ws;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.exceptions = [];
+    this.consoleErrors = [];
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.id !== undefined) {
+        const p = this.pending.get(msg.id);
+        if (!p) return;
+        this.pending.delete(msg.id);
+        if (msg.error) p.rej(new Error(msg.error.message));
+        else p.res(msg.result);
+      } else if (msg.method === 'Runtime.exceptionThrown') {
+        const d = msg.params.exceptionDetails;
+        this.exceptions.push(d.exception?.description || d.text);
+      } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+        this.consoleErrors.push(msg.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
+      }
+    };
+    ws.onclose = () => {
+      for (const p of this.pending.values()) p.rej(new Error('the debugging connection closed'));
+      this.pending.clear();
+      this.closed = true;
+    };
+  }
+
+  static async connect(port, windowRec, ms = 30_000) {
+    const end = Date.now() + ms;
+    let last = '';
+    while (Date.now() < end && alive(windowRec)) {
+      try {
+        const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+        const target = list.find((t) => t.type === 'page' && /^https?:\/\/tauri\.localhost/.test(t.url));
+        if (target) {
+          const ws = new WebSocket(target.webSocketDebuggerUrl);
+          await new Promise((res, rej) => {
+            ws.onopen = res;
+            ws.onerror = (e) => rej(new Error(`websocket: ${e.message || 'refused'}`));
+          });
+          const page = new Page(ws);
+          await page.send('Runtime.enable');
+          return { page, url: target.url };
+        }
+        last = `no page target yet (${list.length} targets)`;
+      } catch (e) {
+        last = String(e.message || e);
+      }
+      await sleep(250);
+    }
+    throw new Error(alive(windowRec) ? `debugging port not reached: ${last}` : `the window exited: ${JSON.stringify(windowRec.exit)}`);
+  }
+
+  send(method, params = {}) {
+    if (this.closed) return Promise.reject(new Error('the debugging connection is closed'));
+    const id = this.nextId++;
+    return new Promise((res, rej) => {
+      this.pending.set(id, { res, rej });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  /** Evaluates `expression` in the page (promises awaited) and returns its value. */
+  async js(expression, timeoutMs = 20_000) {
+    let timer;
+    const timeout = new Promise((_, rej) => (timer = setTimeout(() => rej(new Error('evaluation timed out')), timeoutMs)));
+    try {
+      const r = await Promise.race([
+        this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }),
+        timeout,
+      ]);
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+      return r.result.value;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Calls a Tauri command of the window. */
+  invoke(cmd, args = {}) {
+    return this.js(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
+  }
+
+  /** Evaluates `expression` until it returns a truthy value; returns it, or throws `what`. */
+  async until(expression, ms, what, windowRec) {
+    const end = Date.now() + ms;
+    let last;
+    while (Date.now() < end) {
+      if (windowRec && !alive(windowRec)) throw new Error(`the window exited: ${JSON.stringify(windowRec.exit)}`);
+      last = await this.js(expression);
+      if (last) return last;
+      await sleep(250);
+    }
+    throw new Error(`${what} (timed out after ${Math.round(ms / 1000)} s)`);
+  }
+
+  close() {
+    try {
+      this.ws.close();
+    } catch {
+      // gone
+    }
+  }
+}
+
+// Helpers evaluated in the page.
+const PAGE_HELPERS = `
+  window.__smoke = {
+    text: (el) => (el?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
+    button: (root, re) => [...(root ?? document).querySelectorAll('button')].find((b) => re.test(b.innerText.replace(/\\s+/g, ' ').trim()) || re.test(b.getAttribute('aria-label') ?? '')),
+    wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+  };
+  true;
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Steps
+
+/** A test run against one window process; every step checks the window is still alive after it. */
+class Run {
+  constructor(windowRec) {
+    this.win = windowRec;
+    this.page = null;
+    this.broken = false;
+  }
+
+  /** Runs `fn`; reports ok with its value, `skip` when it returns `{ skip }`, or FAIL. */
+  async step(name, fn, { settle = 400, critical = false } = {}) {
+    if (this.broken) return report('fail', name, 'not run: an earlier step left nothing to test') && undefined;
+    if (!alive(this.win)) {
+      this.broken = true;
+      return report('fail', name, `not run: the window exited ${JSON.stringify(this.win.exit)}`);
+    }
+    let value;
+    try {
+      value = await fn();
+    } catch (e) {
+      await sleep(500);
+      const msg = alive(this.win) ? String(e.message || e) : `the window exited ${JSON.stringify(this.win.exit)} (${e.message || e})`;
+      report('fail', name, msg);
+      if (critical || !alive(this.win)) this.broken = true;
+      return undefined;
+    }
+    await sleep(settle);
+    if (!alive(this.win)) {
+      this.broken = true;
+      report('fail', name, `the window exited after this step: ${JSON.stringify(this.win.exit)}`);
+      return undefined;
+    }
+    if (value && typeof value === 'object' && 'skip' in value) report('skip', name, value.skip);
+    else report('ok', name, value);
+    return value ?? true;
+  }
+
+  async open(port) {
+    await this.step(
+      'window started and debugging port reached',
+      async () => {
+        const { page, url } = await Page.connect(port, this.win);
+        this.page = page;
+        return url;
+      },
+      { critical: true },
+    );
+    await this.step(
+      'page loaded',
+      async () => {
+        await this.page.until(`document.readyState === 'complete' && !!document.querySelector('header.topbar')`, 20_000, 'the app did not mount', this.win);
+        await this.page.js(PAGE_HELPERS);
+        return 'header.topbar present';
+      },
+      { critical: true },
+    );
+  }
+
+  async connected() {
+    return this.step('window connected to the recorder (daemon_connection)', async () => {
+      const c = await this.page.until(
+        `window.__TAURI_INTERNALS__.invoke('daemon_connection').then((c) => (c.connected ? c : null))`,
+        30_000,
+        'not connected',
+        this.win,
+      );
+      if (c.profile !== PROFILE) throw new Error(`connected to profile ${c.profile}, expected ${PROFILE}`);
+      return c;
+    });
+  }
+
+  async appInfo() {
+    return this.step('app_info says profile smoke', async () => {
+      const info = await this.page.invoke('app_info');
+      if (info.profile !== PROFILE) throw new Error(`profile ${info.profile}`);
+      return info;
+    });
+  }
+
+  async font() {
+    return this.step('typeface Allo loaded in the real window', async () => {
+      const r = await this.page.js(`(async () => {
+        await document.fonts.ready;
+        const faces = [...document.fonts].filter((f) => f.family.replace(/["']/g, '') === 'Allo');
+        return { check: document.fonts.check('16px Allo'), faces: faces.map((f) => f.weight + ':' + f.status) };
+      })()`);
+      if (!r.check) throw new Error(`document.fonts.check('16px Allo') is false: ${JSON.stringify(r)}`);
+      if (!r.faces.some((f) => f.endsWith(':loaded'))) throw new Error(`no Allo face is loaded: ${JSON.stringify(r.faces)}`);
+      return r;
+    });
+  }
+
+  async statusPopover() {
+    await this.step('recorder status shows a state', () =>
+      this.page.until(
+        `(() => { const b = document.querySelector('header .status button.pill'); const w = b?.querySelector('.word')?.innerText.trim(); return w ? { state: w, details: b.querySelector('.details')?.innerText.trim() ?? null } : null; })()`,
+        15_000,
+        'no state word in the status pill',
+        this.win,
+      ),
+    );
+    await this.step('status popover opens (stats and meters for 1.5 s)', async () => {
+      await this.page.js(`document.querySelector('header .status button.pill').click()`);
+      const text = await this.page.until(
+        `(() => { const p = document.querySelector('header .status [role="dialog"]') ?? document.querySelector('.popover[role="dialog"]'); return p && p.matches(':popover-open') ? __smoke.text(p).slice(0, 120) : null; })()`,
+        5_000,
+        'the popover did not open',
+        this.win,
+      );
+      await sleep(1500);
+      return text;
+    });
+    await this.step('status popover closes', async () => {
+      await this.page.js(`document.querySelector('header .status button.pill').click()`);
+      await this.page.until(
+        `document.querySelector('header .status button.pill').getAttribute('aria-expanded') === 'false' && ![...document.querySelectorAll('.popover[role="dialog"]')].some((p) => p.matches(':popover-open'))`,
+        5_000,
+        'the popover is still open',
+        this.win,
+      );
+      return 'closed';
+    });
+  }
+
+  async tab(label) {
+    return this.step(`go to ${label} with the tab button`, async () => {
+      const ok = await this.page.js(`(() => { const b = [...document.querySelectorAll('nav.tabs button')].find((x) => x.innerText.trim() === ${JSON.stringify(label)}); if (!b) return false; b.click(); return true; })()`);
+      if (!ok) throw new Error(`no tab button ${label}`);
+      return this.page.until(
+        `(() => { const b = [...document.querySelectorAll('nav.tabs button')].find((x) => x.innerText.trim() === ${JSON.stringify(label)}); return b?.getAttribute('aria-current') === 'page' ? 'current' : null; })()`,
+        5_000,
+        'the tab did not become current',
+        this.win,
+      );
+    });
+  }
+
+  async settingsScroll() {
+    return this.step('scroll every Settings section into view (about 1 s each)', async () => {
+      const ids = await this.page.until(
+        `(() => { const h = [...document.querySelectorAll('section.settings h2[id^="settings-"]')]; return h.length ? h.map((x) => x.id) : null; })()`,
+        5_000,
+        'no section headings',
+        this.win,
+      );
+      const seen = [];
+      for (const id of ids) {
+        if (!alive(this.win)) throw new Error(`the window exited at ${id}`);
+        const t = await this.page.js(`(() => { const h = document.getElementById(${JSON.stringify(id)}); h.scrollIntoView({ block: 'start' }); return h.innerText.trim(); })()`);
+        await sleep(1000);
+        seen.push(t);
+      }
+      return seen;
+    });
+  }
+
+  async hotkeyMatches() {
+    return this.step('hotkey shown equals the recorder settings.get value', async () => {
+      const s = await this.page.invoke('daemon_request', { method: 'settings.get', params: {} });
+      const settings = s?.settings ?? s;
+      const want = settings?.replay?.hotkey;
+      if (!want) throw new Error(`settings.get has no replay.hotkey: ${JSON.stringify(s).slice(0, 200)}`);
+      const shown = await this.page.js(`[...document.querySelectorAll('section.settings kbd.keys')].map((k) => k.getAttribute('aria-label'))`);
+      if (!shown.includes(want)) throw new Error(`recorder says ${want}, page shows ${JSON.stringify(shown)}`);
+      return { recorder: want, shown: want };
+    });
+  }
+
+  async subscriptions() {
+    return this.step('change the subscriptions through daemon_subscribe', async () => {
+      const sets = [['status', 'clips', 'stats'], ['status', 'clips', 'stats', 'meters'], [], ['status', 'clips'], ['status', 'clips', 'meters']];
+      for (const topics of sets) {
+        await this.page.invoke('daemon_subscribe', { topics });
+        await sleep(400);
+        if (!alive(this.win)) throw new Error(`the window exited after ${JSON.stringify(topics)}`);
+      }
+      const c = await this.page.invoke('daemon_connection');
+      if (!c.connected) throw new Error('not connected after the changes');
+      return `${sets.length} changes, still connected`;
+    });
+  }
+
+  async pageErrors() {
+    const ex = this.page?.exceptions ?? [];
+    const ce = this.page?.consoleErrors ?? [];
+    if (ex.length || ce.length) report('fail', 'no uncaught exception or console error in the page', { exceptions: ex.slice(0, 5), console: ce.slice(0, 5) });
+    else if (this.page) report('ok', 'no uncaught exception or console error in the page');
+  }
+
+  /** Closes the window: WM_CLOSE (taskkill without /F) first, then ends the process. */
+  async close() {
+    this.page?.close();
+    const rec = this.win;
+    if (!alive(rec)) return report('fail', 'close the window', `it had already exited ${JSON.stringify(rec.exit)}`);
+    const pid = rec.child.pid;
+    spawnSync('taskkill.exe', ['/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
+    const end = Date.now() + 15_000;
+    while (Date.now() < end && alive(rec)) await sleep(200);
+    if (!alive(rec)) return report('ok', 'close the window (WM_CLOSE)', `exit code ${rec.exit.code}`);
+    terminate(pid);
+    await waitExit(pid, 5_000);
+    report('fail', 'close the window (WM_CLOSE)', 'it did not exit within 15 s; ended by process id');
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Main
+
+let dataDir = null;
+let baseEnv = null;
+let ffmpeg = null;
+
+async function runA() {
+  header('Run A: the recorder is running when the window starts');
+  // The clip is in place before anything starts.
+  const clipPath = path.join(dataDir, 'clips', 'Desktop', CLIP_NAME);
+  let haveClip = false;
+  if (!ffmpeg) {
+    report('skip', 'synthetic clip made with FFmpeg', 'FFmpeg not found next to the programs or on PATH');
+  } else {
+    try {
+      const size = makeClip(ffmpeg, clipPath);
+      haveClip = true;
+      report('ok', 'synthetic clip made with FFmpeg', `${CLIP_NAME}, ${size} bytes`);
+    } catch (e) {
+      report('fail', 'synthetic clip made with FFmpeg', String(e.message || e));
+    }
+  }
+
+  const daemon = start(DAEMON_EXE, {}, 'yoinkd.exe (run A)');
+  const daemonLog = path.join(dataDir, 'local', 'logs', 'yoinkd.log');
+  {
+    const end = Date.now() + 30_000;
+    let ok = false;
+    while (Date.now() < end && alive(daemon)) {
+      if (existsSync(daemonLog) && readFileSync(daemonLog, 'utf8').includes('state: Buffering')) {
+        ok = true;
+        break;
+      }
+      await sleep(250);
+    }
+    if (!ok) {
+      report('fail', 'recorder started and buffering', alive(daemon) ? 'no "state: Buffering" in yoinkd.log within 30 s' : `yoinkd.exe exited ${JSON.stringify(daemon.exit)}`);
+      return;
+    }
+    report('ok', 'recorder started and buffering', `pid ${daemon.child.pid}`);
+  }
+
+  const win = start(UI_EXE, { YOINK_TEST_WEBVIEW_PORT: String(opts.port) }, 'yoink.exe (run A)');
+  const run = new Run(win);
+  await run.open(opts.port);
+  await run.connected();
+  await run.appInfo();
+  await run.font();
+  await run.statusPopover();
+  await run.tab('Settings');
+  await run.settingsScroll();
+  await run.hotkeyMatches();
+  await run.subscriptions();
+  await run.tab('Clips');
+
+  // A clip through the whole pipeline.
+  const page = () => run.page;
+  // null: unknown (the status step did not run); the dependent steps then run and report
+  // "not run" instead of a misleading skip.
+  let ffmpegOk = null;
+  if (haveClip) {
+    await run.step("the window's FFmpeg status", async () => {
+      const s = await page().invoke('ffmpeg_status');
+      ffmpegOk = s?.found === true;
+      return { found: s?.found, source: s?.source, encoders: s?.encoders, error: s?.error ?? undefined };
+    });
+    const sel = `[role="option"][data-path$=${JSON.stringify('\\' + CLIP_NAME)}]`;
+    await run.step('the library lists the clip', () =>
+      page().until(`(() => { const c = document.querySelector(${JSON.stringify(sel)}); return c ? __smoke.text(c) : null; })()`, 20_000, 'the clip is not listed', win),
+    );
+    if (ffmpegOk !== false) {
+      await run.step('the clip has a thumbnail', () =>
+        page().until(
+          `(() => { const i = document.querySelector(${JSON.stringify(sel + ' .thumb img')}); return i && i.complete && i.naturalWidth > 0 ? i.naturalWidth + 'x' + i.naturalHeight : null; })()`,
+          30_000,
+          'no thumbnail image',
+          win,
+        ),
+      );
+    } else {
+      report('skip', 'the clip has a thumbnail', 'the window reports FFmpeg as not usable');
+    }
+    await run.step('open the clip in the editor (double-click in the page)', async () => {
+      await page().js(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }))`);
+      return page().until(`document.querySelector('section.editor') ? 'editor shown' : null`, 10_000, 'the editor did not open', win);
+    });
+    await run.step('the editor is ready (video loaded, three lanes)', () =>
+      page().until(
+        `(() => {
+          const notice = document.querySelector('section.editor .main [role="alert"], section.editor .main .notice');
+          if (notice && /could not/.test(notice.innerText)) throw new Error('editor notice: ' + __smoke.text(notice));
+          const v = document.querySelector('section.editor video');
+          const mutes = [...document.querySelectorAll('section.editor button.mute')];
+          if (!v || v.readyState < 2 || mutes.length < 3 || mutes.some((m) => m.disabled)) return null;
+          return { duration: Math.round(v.duration * 10) / 10, size: v.videoWidth + 'x' + v.videoHeight, lanes: mutes.map((m) => m.getAttribute('aria-label')) };
+        })()`,
+        30_000,
+        'the editor did not become ready',
+        win,
+      ),
+    );
+    await run.step('mute one track and un-mute it', async () => {
+      const q = `document.querySelector('section.editor button.mute')`;
+      await page().js(`${q}.click()`);
+      await page().until(`${q}.getAttribute('aria-pressed') === 'true'`, 3_000, 'not muted', win);
+      await sleep(500);
+      await page().js(`${q}.click()`);
+      await page().until(`${q}.getAttribute('aria-pressed') === 'false'`, 3_000, 'not un-muted', win);
+      return page().js(`${q}.getAttribute('aria-label')`);
+    });
+    if (ffmpegOk === false) {
+      for (const n of ['open the export panel', 'choose 10 MB and export', 'exported file exists and is at most 10 MB', 'close the export panel'])
+        report('skip', n, 'the window reports FFmpeg as not usable');
+    } else {
+      await run.step('open the export panel', async () => {
+        await page().js(`document.getElementById('editor-export-button').click()`);
+        return page().until(`document.getElementById('export-panel') ? 'open' : null`, 5_000, 'no export panel', win);
+      });
+      let output = null;
+      await run.step('choose 10 MB and export', async () => {
+        const tile = await page().until(
+          `(() => { const t = [...document.querySelectorAll('#export-panel [role="radio"]')].find((x) => /^10 MB\\b/.test(__smoke.text(x))); if (!t) return null; t.click(); return t.getAttribute('aria-checked') === 'true' ? __smoke.text(t) : (t.click(), null); })()`,
+          10_000,
+          'the 10 MB tile could not be chosen',
+          win,
+        );
+        // Never the clipboard: the seeded settings turn the copy off; make sure the box agrees.
+        const copy = await page().js(`(() => { const c = [...document.querySelectorAll('#export-panel input[type="checkbox"]')].find((i) => /clipboard/i.test(i.closest('label')?.innerText ?? '')); if (c?.checked) c.click(); return c ? c.checked : 'no checkbox'; })()`);
+        if (copy !== false) throw new Error(`the clipboard box is ${copy}; not exporting`);
+        await page().until(
+          `(() => { const b = __smoke.button(document.querySelector('#export-panel .export-actions'), /^Export$/); if (!b || b.disabled) return null; b.click(); return true; })()`,
+          15_000,
+          'the Export button is missing or disabled',
+          win,
+        );
+        const end = await page().until(
+          `(() => {
+            const a = document.querySelector('#export-panel .export-actions');
+            const done = a?.querySelector('.result[role="status"] .file');
+            if (done) return { output: done.getAttribute('title') };
+            const failed = a?.querySelector('.failed');
+            if (failed) return { failed: __smoke.text(failed) };
+            return null;
+          })()`,
+          180_000,
+          'the export did not finish',
+          win,
+        );
+        if (end.failed) throw new Error(`export failed: ${end.failed}`);
+        output = end.output;
+        return { preset: tile, output: path.basename(output) };
+      });
+      await run.step('exported file exists and is at most 10 MB', async () => {
+        if (!output) throw new Error('no output path');
+        const rel = path.relative(dataDir, output);
+        if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`the export went outside the data folder: ${output}`);
+        const st = statSync(output);
+        if (st.size > EXPORT_LIMIT) throw new Error(`${st.size} bytes, more than ${EXPORT_LIMIT}`);
+        if (st.size < 1000) throw new Error(`${st.size} bytes, suspiciously small`);
+        return `${rel}, ${st.size} bytes (source ${statSync(clipPath).size})`;
+      });
+      await run.step('close the export panel', async () => {
+        await page().js(`(() => { const d = __smoke.button(document.querySelector('#export-panel .export-actions'), /^Done$/); d?.click(); })()`);
+        await sleep(300);
+        await page().js(`(() => { const c = document.querySelector('#export-panel .head button'); c?.click(); })()`);
+        return page().until(`document.getElementById('export-panel') ? null : 'closed'`, 5_000, 'the panel is still open', win);
+      });
+    }
+    await run.step('back to the library (the editor header Clips button)', async () => {
+      await page().js(`__smoke.button(document.querySelector('header .header'), /^Clips/).click()`);
+      return page().until(
+        `(() => document.querySelector('nav.tabs') && document.querySelector(${JSON.stringify(sel)}) ? 'library shown, clip listed' : null)()`,
+        10_000,
+        'the library did not come back',
+        win,
+      );
+    });
+  } else {
+    for (const n of ['the library lists the clip', 'the clip has a thumbnail', 'open the clip in the editor', 'export'])
+      report('skip', n, 'no synthetic clip (FFmpeg missing or failed)');
+  }
+
+  await run.step('still alive 2 s later', async () => {
+    await sleep(2000);
+    return 'yes';
+  });
+  await run.pageErrors();
+  await run.close();
+  await sleep(1000);
+  if (alive(daemon)) report('ok', 'the recorder still runs after the window closed', `pid ${daemon.child.pid}`);
+  else report('fail', 'the recorder still runs after the window closed', `yoinkd.exe exited ${JSON.stringify(daemon.exit)}`);
+}
+
+async function runB() {
+  header('Run B: the window starts the recorder (first launch)');
+  const q = await quitRecorder();
+  if (q.code === 0) report('ok', 'recorder quit (quit --wait 15)', q.out || 'exit 0');
+  else {
+    report('fail', 'recorder quit (quit --wait 15)', `exit ${q.code} ${q.out}`);
+    return;
+  }
+  if (ours().some((p) => samePath(p.exe, DAEMON_EXE))) {
+    report('fail', 'no recorder running before run B', 'a yoinkd.exe from --dir is still running');
+    return;
+  }
+
+  const win = start(UI_EXE, { YOINK_TEST_WEBVIEW_PORT: String(opts.port) }, 'yoink.exe (run B)');
+  const run = new Run(win);
+  await run.open(opts.port);
+  await run.connected();
+  await run.step('the window started yoinkd.exe from its folder', async () => {
+    const d = ours().filter((p) => samePath(p.exe, DAEMON_EXE));
+    if (!d.length) throw new Error('no yoinkd.exe from --dir is running');
+    return `pid ${d.map((p) => p.pid).join(', ')}`;
+  });
+  await run.appInfo();
+  await run.statusPopover();
+  await run.tab('Settings');
+  await run.settingsScroll();
+  await run.hotkeyMatches();
+  await run.tab('Clips');
+  await run.step('still alive 2 s later', async () => {
+    await sleep(2000);
+    return 'yes';
+  });
+  await run.pageErrors();
+  await run.close();
+}
+
+async function cleanup() {
+  header('Clean-up');
+  const q = await quitRecorder();
+  report(q.code === 0 ? 'ok' : 'fail', 'test recorder asked to quit', `exit ${q.code}${q.out ? ' ' + q.out : ''}`);
+  // Anything this script started (or that a window it started started) and that is still there.
+  for (const [pid, rec] of started) {
+    if (isRunning(pid) && rec.exit === null) {
+      terminate(pid);
+      await waitExit(pid, 5000);
+      report('fail', `${rec.name} was still running`, `ended by process id ${pid}`);
+    }
+  }
+  let left = ours();
+  for (const p of left) {
+    // The script refused to start while any program from --dir ran, so these are its own.
+    terminate(p.pid);
+    await waitExit(p.pid, 5000);
+  }
+  if (left.length) report('fail', 'no program from --dir is left running', `ended ${left.map((p) => `${path.basename(p.exe)} ${p.pid}`).join(', ')}`);
+  left = ours();
+  if (left.length) report('fail', 'no program from --dir is left running', `still running: ${left.map((p) => p.pid).join(', ')}`);
+  else report('ok', 'no program from --dir is left running');
+
+  // Logs.
+  const logs = path.join(dataDir, 'local', 'logs');
+  const checks = [
+    ['yoink-ui.log', /panicked|\bERROR\b/],
+    ['yoinkd.log', /\bERROR\b|panic/i],
+  ];
+  for (const [file, re] of checks) {
+    const f = path.join(logs, file);
+    if (!existsSync(f)) {
+      report('fail', `${file} has no panic or ERROR line`, 'the log does not exist');
+      continue;
+    }
+    const lines = readFileSync(f, 'utf8').split(/\r?\n/);
+    const bad = [];
+    lines.forEach((l, i) => {
+      if (re.test(l)) bad.push(l, ...(/panicked/.test(l) && lines[i + 1] ? [lines[i + 1]] : []));
+    });
+    if (bad.length) {
+      report('fail', `${file} has no panic or ERROR line`, `${bad.length} line(s):`);
+      for (const l of bad.slice(0, 12)) console.log('       ' + l.slice(0, 240));
+    } else report('ok', `${file} has no panic or ERROR line`, `${lines.length} lines`);
+  }
+}
+
+async function main() {
+  // Refuse to start next to a running copy from --dir.
+  const running = ours();
+  if (running.length) {
+    console.error(`smoke: a program from ${DIR} is already running (pid ${running.map((p) => p.pid).join(', ')}); stop it first`);
+    process.exit(2);
+  }
+  // Refuse a port something already answers on (it could be another browser).
+  try {
+    await fetch(`http://127.0.0.1:${opts.port}/json/version`, { signal: AbortSignal.timeout(1000) });
+    console.error(`smoke: port ${opts.port} is already in use; choose another with --port`);
+    process.exit(2);
+  } catch {
+    // free
+  }
+
+  dataDir = mkdtempSync(path.join(os.tmpdir(), 'yoink-smoke-'));
+  baseEnv = { ...process.env, YOINK_PROFILE: PROFILE, YOINK_DATA_DIR: dataDir };
+  delete baseEnv.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;
+  delete baseEnv.YOINK_TEST_WEBVIEW_PORT;
+  // Settings: a hotkey no keyboard has, and never the clipboard after an export.
+  mkdirSync(path.join(dataDir, 'config'), { recursive: true });
+  writeFileSync(
+    path.join(dataDir, 'config', 'settings.json'),
+    JSON.stringify({ version: 1, replay: { hotkey: SMOKE_HOTKEY }, export: { copy_to_clipboard: false } }, null, 2),
+  );
+  ffmpeg = findFfmpeg();
+  console.log(`smoke: programs ${DIR}`);
+  console.log(`smoke: profile ${PROFILE}, data ${dataDir}, port ${opts.port}, FFmpeg ${ffmpeg ?? 'not found'}`);
+
+  try {
+    await runA();
+    await runB();
+  } catch (e) {
+    report('fail', 'smoke script', String(e.stack || e));
+  } finally {
+    await cleanup();
+  }
+
+  if (opts.keep) console.log(`\nsmoke: data folder kept: ${dataDir}`);
+  else {
+    try {
+      rmSync(dataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    } catch (e) {
+      report('fail', 'data folder deleted', String(e.message || e));
+    }
+    if (existsSync(dataDir)) report('fail', 'data folder deleted', dataDir);
+  }
+
+  const n = (s) => results.filter((r) => r.status === s).length;
+  const secs = Math.round((Date.now() - t0) / 1000);
+  console.log(`\nsmoke: ${n('ok')} ok, ${n('fail')} failed, ${n('skip')} skipped in ${secs} s`);
+  console.log(n('fail') ? 'SMOKE FAILED' : 'SMOKE PASSED');
+  process.exit(n('fail') ? 1 : 0);
+}
+
+await main();

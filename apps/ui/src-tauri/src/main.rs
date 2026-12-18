@@ -14,6 +14,7 @@ mod launch;
 mod library;
 mod logger;
 mod settings;
+mod test_port;
 mod window_state;
 
 use std::sync::{Arc, OnceLock};
@@ -186,7 +187,12 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             let state = WindowState::load(&paths.local_dir);
             let monitors = app.available_monitors().unwrap_or_default();
             let geometry = state.initial(&monitors);
-            let window = WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::default())
+            let mut builder = WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::default());
+            // Test hook (non-default profiles only): the WebView2 debugging port.
+            if let Some(args) = test_port::from_env(&paths.profile) {
+                builder = builder.additional_browser_args(&args);
+            }
+            let window = builder
                 .title("Yoink")
                 .inner_size(geometry.width, geometry.height)
                 .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
