@@ -150,7 +150,7 @@ mod tests {
             tracks: None,
             settings: s,
             hotkey: HotkeyStatus {
-                combo: "Alt+F8".into(),
+                combo: "Alt+S".into(),
                 registered: true,
                 mode: HotkeyMode::Register,
             },

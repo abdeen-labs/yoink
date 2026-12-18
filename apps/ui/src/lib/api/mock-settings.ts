@@ -205,7 +205,7 @@ export function createMockSettings(switches: Set<SettingsSwitch>, hooks: MockSet
 
   /** `st` as the recorder would report it with the current settings. */
   function follow(st: RecorderStatus): RecorderStatus {
-    const registered = !suspended && !(mock.hotkeyTaken && s.replay.hotkey !== 'Alt+F8');
+    const registered = !suspended && !(mock.hotkeyTaken && s.replay.hotkey !== 'Alt+S');
     const warnings = st.warnings.filter((w) => w !== 'hotkey_unregistered');
     if (!registered && !suspended) warnings.push('hotkey_unregistered');
     const display = captureDisplay(DISPLAYS, s.capture.display);

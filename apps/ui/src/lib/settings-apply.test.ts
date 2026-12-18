@@ -30,7 +30,7 @@ function base(): Settings {
   return {
     version: 1,
     general: { start_with_windows: true, clips_dir: null, save_toast: true, save_sound: false },
-    replay: { seconds: 30, hotkey: 'Alt+F8', hotkey_mode: 'register' },
+    replay: { seconds: 30, hotkey: 'Alt+S', hotkey_mode: 'register' },
     capture: { when: 'always', display: 'auto', cursor: true, mode: 'display' },
     video: {
       resolution: '1080p',

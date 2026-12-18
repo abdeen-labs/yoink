@@ -15,7 +15,7 @@
   import Segmented from '../../lib/ui/Segmented.svelte';
   import Row from './Row.svelte';
 
-  const DEFAULT_HOTKEY = 'Alt+F8';
+  const DEFAULT_HOTKEY = 'Alt+S';
 
   const s = $derived(settingsStore.view);
   const off = $derived(!settingsStore.ready);

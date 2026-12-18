@@ -123,6 +123,25 @@ fn hotkey_check_accepts() {
 }
 
 #[test]
+fn hotkey_check_accepts_the_default() {
+    // The combination the Settings page puts back on Backspace.
+    let want = HotkeyChecked {
+        canonical: "Alt+S".into(),
+        parts: vec!["Alt".into(), "S".into()],
+    };
+    assert_eq!(yoink_proto::settings::DEFAULT_HOTKEY, "Alt+S");
+    assert_eq!(
+        check_hotkey(yoink_proto::settings::DEFAULT_HOTKEY),
+        Ok(want.clone())
+    );
+    assert_eq!(check_hotkey("Alt+KeyS"), Ok(want));
+    assert_eq!(
+        check_hotkey(&Settings::default().replay.hotkey).map(|c| c.canonical),
+        Ok("Alt+S".to_owned())
+    );
+}
+
+#[test]
 fn hotkey_check_refuses_with_a_sentence() {
     let refused = |t: &str| {
         let e = check_hotkey(t).expect_err(t);

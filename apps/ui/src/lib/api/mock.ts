@@ -80,7 +80,7 @@ export function statusFixture(scenario: MockScenario): RecorderStatus | null {
       comms: { enabled: true, feeds: 1, description: 'Discord' },
       mic: { enabled: true, feeds: 1, description: 'Microphone (USB Audio)' },
     },
-    hotkey: { combo: 'Alt+F8', registered: true, mode: 'register' },
+    hotkey: { combo: 'Alt+S', registered: true, mode: 'register' },
     clips_dir: CLIPS_DIR,
   };
   switch (scenario) {

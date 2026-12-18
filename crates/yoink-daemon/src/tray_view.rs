@@ -160,7 +160,7 @@ mod tests {
             ..Default::default()
         };
         s.buffer.seconds = 30;
-        s.hotkey.combo = "Alt+F8".into();
+        s.hotkey.combo = "Alt+S".into();
         s
     }
 
@@ -218,7 +218,7 @@ mod tests {
         s.warnings = vec![warning::HOTKEY_UNREGISTERED.into()];
         assert_eq!(
             tray_view(&s).1,
-            "Yoink: buffering 30 s · 1080p60\nAlt+F8 is in use by another program"
+            "Yoink: buffering 30 s · 1080p60\nAlt+S is in use by another program"
         );
         s.warnings = vec![warning::GAME_ELEVATED.into()];
         assert_eq!(
@@ -229,7 +229,7 @@ mod tests {
         s.warnings.push(warning::HOTKEY_UNREGISTERED.into());
         let t = tray_view(&s).1;
         assert_eq!(t.lines().count(), 3);
-        assert!(t.lines().nth(1).unwrap().starts_with("Alt+F8 is in use"));
+        assert!(t.lines().nth(1).unwrap().starts_with("Alt+S is in use"));
 
         let mut e = with_state(RecorderState::Error);
         let long = "x".repeat(300);
@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(
             m,
             MenuModel {
-                hotkey_label: "Alt+F8".into(),
+                hotkey_label: "Alt+S".into(),
                 can_save: true,
                 buffering: true,
                 status_line: "Desktop · 1080p60 · 30 s".into(),

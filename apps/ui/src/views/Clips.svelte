@@ -99,7 +99,7 @@
     return 'grid';
   });
 
-  const hotkey = $derived(recorder.status?.hotkey.combo || 'Alt+F8');
+  const hotkey = $derived(recorder.status?.hotkey.combo || 'Alt+S');
   const seconds = $derived(recorder.status?.buffer.seconds ?? 30);
   const lengthText = $derived(seconds % 60 === 0 ? `${seconds / 60} minute${seconds === 60 ? '' : 's'}` : `${seconds} seconds`);
 

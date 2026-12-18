@@ -16,7 +16,7 @@ use crate::hotkey::Hotkey;
 use crate::lenient::lenient_struct;
 
 /// The default replay hotkey.
-pub const DEFAULT_HOTKEY: &str = "Alt+F8";
+pub const DEFAULT_HOTKEY: &str = "Alt+S";
 /// The default export preset.
 pub const DEFAULT_EXPORT_PRESET: &str = "20mb";
 /// Accepted AAC bitrates in kbps; `audio.bitrate_kbps` snaps to the nearest.
@@ -555,7 +555,7 @@ impl Settings {
     /// - `audio.bitrate_kbps` snapped to the nearest of 96, 128, 160, 192 (ties go down);
     /// - `audio.mic.gain_db` clamped to -20..=20, NaN and infinities become 0;
     /// - executable-name lists trimmed, lower-cased, de-duplicated (order kept), empties removed;
-    /// - `replay.hotkey` rewritten in canonical form, or reset to `Alt+F8` if it does not parse;
+    /// - `replay.hotkey` rewritten in canonical form, or reset to `Alt+S` if it does not parse;
     /// - optional strings that are empty or whitespace become `None`, others are trimmed;
     /// - `capture.display` trimmed, empty becomes `"auto"`; `export.last_preset` trimmed, empty
     ///   becomes `"20mb"`.
@@ -685,7 +685,7 @@ mod tests {
             "save_toast": true,
             "save_sound": false
           },
-          "replay": { "seconds": 30, "hotkey": "Alt+F8", "hotkey_mode": "register" },
+          "replay": { "seconds": 30, "hotkey": "Alt+S", "hotkey_mode": "register" },
           "capture": { "when": "always", "display": "auto", "cursor": true, "mode": "display" },
           "video": {
             "resolution": "1080p", "fps": 60, "bitrate_kbps": 20000, "rate_control": "vbr",
@@ -946,9 +946,31 @@ mod tests {
         s.replay.hotkey = "shift + ctrl + f9".into();
         assert_eq!(s.clone().sanitized().replay.hotkey, "Ctrl+Shift+F9");
         s.replay.hotkey = "Banana".into();
-        assert_eq!(s.clone().sanitized().replay.hotkey, "Alt+F8");
+        assert_eq!(s.clone().sanitized().replay.hotkey, "Alt+S");
         s.replay.hotkey = "A".into();
-        assert_eq!(s.clone().sanitized().replay.hotkey, "Alt+F8");
+        assert_eq!(s.clone().sanitized().replay.hotkey, "Alt+S");
+        assert_eq!(s.hotkey().to_string(), "Alt+S");
+    }
+
+    #[test]
+    fn default_hotkey_is_canonical_and_valid() {
+        let hk = Hotkey::parse(DEFAULT_HOTKEY).expect("the default hotkey parses");
+        assert_eq!(hk.to_string(), "Alt+S");
+        assert_eq!(hk.to_string(), DEFAULT_HOTKEY);
+        assert_eq!(hk.validate(), Ok(()));
+        let s = Settings::default();
+        assert_eq!(s.replay.hotkey, "Alt+S");
+        assert_eq!(s.clone().sanitized().replay.hotkey, "Alt+S");
+        assert_eq!(s.hotkey(), hk);
+    }
+
+    #[test]
+    fn stored_hotkey_survives_a_new_default() {
+        // A settings file written under the old default keeps its value.
+        let mut v = default_json();
+        v["replay"]["hotkey"] = json!("Alt+F8");
+        let s = parse(v).sanitized();
+        assert_eq!(s.replay.hotkey, "Alt+F8");
         assert_eq!(s.hotkey().to_string(), "Alt+F8");
     }
 

@@ -160,7 +160,7 @@
     { label: 'Dropped frames', value: '0 of 1834' },
     { label: 'Buffer in memory', value: '214 MB' },
   ] as const;
-  let hotkey = $state('Alt+F8');
+  let hotkey = $state('Alt+S');
   let hotkeyMessage: string | null = $state(null);
   // Takes any combination with a modifier, or a function key alone.
   async function checkHotkey(text: string): Promise<HotkeyCheck> {
@@ -182,7 +182,7 @@
     ['micro', '11 / 14 · 700 · round', 'Discord  M  S'],
     ['caption', '12 / 16 · 700 · --fg-2', 'Section label'],
     ['small', '12 / 16 · 500', 'Secondary lines and help text'],
-    ['body', '14 / 20 · 500', 'Press Alt F8 to save the last 30 seconds. C:\\Clips -> D:\\Exports'],
+    ['body', '14 / 20 · 500', 'Press Alt S to save the last 30 seconds. C:\\Clips -> D:\\Exports'],
     ['label', '14 / 20 · 700 · round', 'Control labels, buttons, lane names'],
     ['title-s', '18 / 24 · 800 · round', 'Today'],
     ['title', '24 / 32 · 800 · round', 'Settings'],
@@ -470,8 +470,8 @@
       <Button variant="primary" icon="sparkle" pressed={true}>Export…</Button>
       <Button variant="danger" icon="trash">Delete</Button>
       <Button variant="ghost" icon="plus">Add app…</Button>
-      <Button>Save replay <Keys combo="Alt+F8" /></Button>
-      <Button disabled>Save replay <Keys combo="Alt+F8" /></Button>
+      <Button>Save replay <Keys combo="Alt+S" /></Button>
+      <Button disabled>Save replay <Keys combo="Alt+S" /></Button>
     </div>
   </section>
 
@@ -703,9 +703,9 @@
     <div class="row">
       <span class="small muted row-label">keycaps</span>
       <Keycap key="F2" />
-      <Keys combo="Alt+F8" />
+      <Keys combo="Alt+S" />
       <Keys combo="Ctrl+Shift+Z" />
-      <span class="body muted">Press <Keys combo="Alt+F8" /> to save the last 30 seconds.</span>
+      <span class="body muted">Press <Keys combo="Alt+S" /> to save the last 30 seconds.</span>
     </div>
   </section>
 
@@ -903,7 +903,7 @@
         {#snippet children(id)}
           <HotkeyField
             value={hotkey}
-            defaultValue="Alt+F8"
+            defaultValue="Alt+S"
             check={checkHotkey}
             onchange={(c) => (hotkey = c)}
             onmessage={(m) => (hotkeyMessage = m)}
@@ -913,7 +913,7 @@
       </SettingRow>
       <SettingRow label="Hotkey, disabled">
         {#snippet children(id)}
-          <HotkeyField value="Ctrl+Shift+F9" defaultValue="Alt+F8" check={checkHotkey} onchange={() => {}} disabled aria-labelledby={id} />
+          <HotkeyField value="Ctrl+Shift+F9" defaultValue="Alt+S" check={checkHotkey} onchange={() => {}} disabled aria-labelledby={id} />
         {/snippet}
       </SettingRow>
       <SettingRow label="Always a game" help="Buffer while one of these runs.">

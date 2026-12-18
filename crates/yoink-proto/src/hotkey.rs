@@ -371,6 +371,20 @@ mod tests {
     }
 
     #[test]
+    fn alt_s_round_trips() {
+        for s in ["Alt+S", "alt+s", " ALT + s ", "Alt+KeyS"] {
+            let hk = p(s);
+            assert_eq!(hk.to_string(), "Alt+S", "{s}");
+            assert_eq!(hk.to_string().parse::<Hotkey>().unwrap(), hk);
+        }
+        let hk = p("Alt+S");
+        assert_eq!(hk.vk, 0x53);
+        assert_eq!(hk.register_modifiers(), MOD_ALT);
+        assert_eq!(hk.parts(), vec!["Alt", "S"]);
+        assert_eq!(hk.validate(), Ok(()));
+    }
+
+    #[test]
     fn modifier_aliases() {
         let ctrl = Modifiers {
             ctrl: true,

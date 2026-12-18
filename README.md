@@ -57,7 +57,7 @@ Please report what does not work, with the log files (see [Logs](#logs)).
 
 - Always keeps the last 30 seconds in memory (adjustable from 5 to 600 seconds). Only the encoded
   video and audio are kept, in RAM; nothing is written to disk until you save.
-- A global hotkey saves a clip: `Alt+F8` by default, and you can change it. A clip is at least
+- A global hotkey saves a clip: `Alt+S` by default, and you can change it. A clip is at least
   the length you set and up to one second longer.
 - Two hotkey modes: **Standard** (a registered Windows hotkey) and **Compatibility** (a keyboard
   hook, for games that swallow registered hotkeys).
@@ -240,7 +240,7 @@ installation and no administrator rights are needed. Then start `yoink.exe` and 
    you sign in. It updates that entry every time it starts, so if you move the portable folder,
    start `yoinkd.exe` once from the new place. Turn it off in **Settings, General, Start with
    Windows**.
-3. Press `Alt+F8`. A "Yoinked!" notification appears and the clip is in
+3. Press `Alt+S`. A "Yoinked!" notification appears and the clip is in
    `%USERPROFILE%\Videos\Yoink\Desktop\` (or in a folder named after the game).
 4. For thumbnails, the editor's audio and export, install FFmpeg (next section).
 5. Close the window when you are done. Closing it ends the window program completely; the
@@ -338,7 +338,7 @@ otherwise it says the origin is not recorded.
 
 ### Saving a clip
 
-Press the hotkey (`Alt+F8` by default), choose **Save replay** in the tray menu, or click
+Press the hotkey (`Alt+S` by default), choose **Save replay** in the tray menu, or click
 `Save replay` in the recorder status at the top right of the window. Yoink writes the last 30
 seconds (or your replay length) to an MP4 file, usually in well under a second, and shows
 "Yoinked!" with the game's name and the clip's length on a second line
@@ -443,12 +443,17 @@ Exports never overwrite a file: an existing name gets ` (2)`, ` (3)`.
 ### Changing the hotkey
 
 In **Settings, Hotkey**, click the **Save replay** field and press the new combination. Escape
-cancels; Backspace puts back the default `Alt+F8`. Most keys need Ctrl, Alt or Win with them;
+cancels; Backspace puts back the default `Alt+S`. Most keys need Ctrl, Alt or Win with them;
 Yoink tells you when a combination cannot be used. The line next to the field says "Registered",
 or "In use by another app" when another program already holds that combination (the setting is
 kept, but the hotkey will not work until the other program lets it go, or you choose another).
 
-`Alt+F8` is the default because `Alt+F9` and `Alt+F10` belong to NVIDIA's overlay.
+`Alt+S` is the default. The hotkey works everywhere, not only in games, so while the recorder runs
+in the **Standard** mode (the default), `Alt+S` does not reach other programs (some use it as a
+menu shortcut); in the **Compatibility** mode the key still reaches the program in front. Choose
+another combination here if that gets in the way, but avoid `Alt+F9` and `Alt+F10`, which belong
+to NVIDIA's overlay. If another program has already taken `Alt+S` (SteelSeries GG Moments does
+while it runs), the tray icon's tooltip says it is in use by another program.
 
 ### Compatibility hotkey mode
 
@@ -713,6 +718,9 @@ Desktop again, and "Only in games" stops buffering and drops the buffer ("Waitin
   0 to 15 ms after the picture (measured on one machine, not corrected).
 - **Elevated games**: the hotkey may not work while a game running as administrator is in front,
   unless the recorder also runs as administrator.
+- **The default hotkey is taken everywhere**: while the recorder runs in the Standard hotkey mode,
+  `Alt+S` saves a clip in every program and no longer reaches the program in front; choose another
+  in Settings, Hotkey.
 - **No notification over exclusive-fullscreen games** (use the save sound).
 - **Clip length**: a clip is up to one second longer than the replay length.
 - **Locking and sleep.** While the PC is locked the recorder pauses buffering, and after sleep it
