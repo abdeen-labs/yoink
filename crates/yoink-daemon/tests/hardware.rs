@@ -5,7 +5,7 @@
 //! devices. Run with
 //! `cargo test -p yoink-daemon --release -- --ignored --nocapture --test-threads=1`.
 //!
-//! Every child runs with `YOINK_PROFILE=t19` and `YOINK_DATA_DIR` pointing at a fresh folder
+//! Every child runs with `YOINK_PROFILE=t21` and `YOINK_DATA_DIR` pointing at a fresh folder
 //! under `%TEMP%`, which is deleted at the end of each test (clips included). Clips are only
 //! inspected for container structure; no picture or sound is decoded or kept.
 
@@ -20,7 +20,12 @@ use yoink_proto::clip::ClipMetadata;
 
 const EXE: &str = env!("CARGO_BIN_EXE_yoinkd");
 /// The profile every child runs under.
-const PROFILE: &str = "t19";
+const PROFILE: &str = "t21";
+
+#[path = "hardware/ipc.rs"]
+mod ipc;
+#[path = "hardware/pipe_client.rs"]
+mod pipe_client;
 
 /// A test data folder, deleted on drop.
 struct DataDir(PathBuf);
@@ -68,6 +73,7 @@ impl Daemon {
             .env("YOINK_DATA_DIR", &dir.0)
             .env_remove("YOINK_TEST_FAIL_VIDEO_AFTER_S")
             .env_remove("YOINK_TEST_SAVE_AFTER_S")
+            .env_remove("YOINK_TEST_BACKOFF_S")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());

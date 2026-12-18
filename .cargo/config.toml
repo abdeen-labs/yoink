@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Abdeen Industries
+
+# Link the C runtime statically into every binary of the workspace (yoinkd.exe, yoink.exe, tests,
+# benchmarks), so they start on a Windows 11 without the Visual C++ redistributable
+# (VCRUNTIME140.dll). Applies to every build so the binaries tested are the binaries shipped.
+# tauri-build would re-link the UCRT dynamically ("hybrid" runtime); apps/ui/src-tauri/tauri.conf.json
+# turns that off (build.windows.staticVCRuntime = false) so yoink.exe is fully static as well.
+# Do not set the RUSTFLAGS environment variable: it replaces these flags instead of adding to them.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -79,7 +79,8 @@ pub struct Saver {
     /// Internal, for `selftest sync`; not part of the IPC result.
     last_start_pts: AtomicI64,
     source: Mutex<Option<SaveSource>>,
-    clips_dir: PathBuf,
+    /// Where the next save writes (changed live by `general.clips_dir`).
+    clips_dir: Mutex<PathBuf>,
     done: SaveDone,
 }
 
@@ -94,9 +95,14 @@ impl Saver {
             busy: AtomicBool::new(false),
             last_start_pts: AtomicI64::new(i64::MIN),
             source: Mutex::new(None),
-            clips_dir,
+            clips_dir: Mutex::new(clips_dir),
             done,
         })
+    }
+
+    /// Changes the clips folder; the next save writes there.
+    pub fn set_clips_dir(&self, dir: PathBuf) {
+        *lock(&self.clips_dir) = dir;
     }
 
     /// Sets (or clears) what saves read from.
@@ -116,11 +122,22 @@ impl Saver {
         self: &Arc<Self>,
         reason: &str,
     ) -> Result<JoinHandle<Result<ClipSaved, SaveError>>, SaveRejected> {
-        let Some(src) = lock(&self.source).clone() else {
+        self.save_seconds(reason, None)
+    }
+
+    /// [`save`](Self::save) of the last `seconds` seconds: `None`, or more than the configured
+    /// replay length, saves the configured length.
+    pub fn save_seconds(
+        self: &Arc<Self>,
+        reason: &str,
+        seconds: Option<u32>,
+    ) -> Result<JoinHandle<Result<ClipSaved, SaveError>>, SaveRejected> {
+        let Some(mut src) = lock(&self.source).clone() else {
             log::warn!("save ({reason}) ignored: not buffering");
             return Err(SaveRejected::NotBuffering);
         };
         let t_hot = src.clock.now();
+        src.seconds = clip_seconds(src.seconds, seconds);
         if self.busy.swap(true, Ordering::AcqRel) {
             log::info!("save ({reason}) ignored: a save is already running");
             return Err(SaveRejected::Busy);
@@ -165,7 +182,8 @@ impl Saver {
         let clip_id = new_clip_id();
         let meta = build_metadata(&clip_id, &utc.dt, src.seconds, &src.video);
         let json = serde_json::to_string(&meta).map_err(|e| failed(format!("metadata: {e}")))?;
-        let path = free_clip_path(&self.clips_dir, &local.dt, |p| p.exists())
+        let dir = lock(&self.clips_dir).clone();
+        let path = free_clip_path(&dir, &local.dt, |p| p.exists())
             .ok_or_else(|| failed("no free file name".into()))?;
         let t_write = Instant::now();
         let report = write_atomically(&path, |f| {
@@ -199,9 +217,15 @@ impl Saver {
     }
 }
 
-/// Where the save toast, the sound and the `clip.saved` IPC event will be triggered
-/// (tasks T2.1 and T2.2). Nothing to do yet.
+/// Saver-thread hook after a successful write. The `clip.saved` event, and later the toast and
+/// the sound, are driven from the main thread instead (`App::on_saved`, through the `done`
+/// callback). Nothing to do here.
 fn notify_saved(_saved: &ClipSaved) {}
+
+/// Seconds to save: the request, capped at the configured length (at least 1).
+pub fn clip_seconds(configured: u32, requested: Option<u32>) -> u32 {
+    requested.map_or(configured, |r| r.clamp(1, configured.max(1)))
+}
 
 fn failed(message: String) -> SaveError {
     SaveError {
@@ -492,6 +516,15 @@ mod tests {
         assert_eq!(back, m);
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert!(v["game"].is_null());
+    }
+
+    #[test]
+    fn requested_seconds() {
+        assert_eq!(clip_seconds(30, None), 30);
+        assert_eq!(clip_seconds(30, Some(3)), 3);
+        assert_eq!(clip_seconds(30, Some(30)), 30);
+        assert_eq!(clip_seconds(30, Some(31)), 30);
+        assert_eq!(clip_seconds(30, Some(0)), 1);
     }
 
     #[test]

@@ -40,3 +40,6 @@ clip-refs/
 
 # UI generated files (Tauri schemas)
 apps/ui/src-tauri/gen/
+
+# Packaging: downloaded FFmpeg (scripts/fetch-ffmpeg.ps1); dist/ (scripts/package.ps1) is ignored above
+vendor/

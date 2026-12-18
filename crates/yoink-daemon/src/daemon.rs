@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! The daemon proper: start-up, the hidden main window and its message loop, the hotkey, the
-//! 250 ms supervision tick (stats every fourth tick) and shutdown.
+//! The daemon process: start-up (single instance, settings, process tuning, autostart), the
+//! hidden main window and its message loop, and shutdown. What the main thread does in between
+//! lives in [`crate::app`].
+//!
+//! Window messages of the main window:
+//! - `WM_TIMER` [`TIMER_ID`]: the 250 ms supervision tick (stats and status every fourth);
+//! - `WM_TIMER` [`METER_TIMER_ID`]: the 100 ms meter tick, only while meters are subscribed;
+//! - `WM_HOTKEY` [`crate::hotkey::HOTKEY_ID`]: the save hotkey;
+//! - [`WM_APP_IPC`]: requests or disconnects arrived from the IPC thread;
+//! - [`WM_APP_SAVED`]: a save finished (posted from the saver thread);
+//! - [`WM_APP_KICK`]: run supervision now (start a pipeline without waiting for the tick);
+//! - `WM_CLOSE` (also from Ctrl+C in `--console` and `daemon.shutdown`), `WM_QUERYENDSESSION`,
+//!   `WM_ENDSESSION`.
 
 use std::cell::RefCell;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
@@ -13,35 +23,33 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
-};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer, MSG,
-    PostQuitMessage, RegisterClassExW, SetTimer, TranslateMessage, WM_CLOSE, WM_ENDSESSION,
-    WM_HOTKEY, WM_QUERYENDSESSION, WM_TIMER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_OVERLAPPED,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, MSG,
+    PostMessageW, PostQuitMessage, RegisterClassExW, TranslateMessage, WM_APP, WM_CLOSE,
+    WM_ENDSESSION, WM_HOTKEY, WM_QUERYENDSESSION, WM_TIMER, WNDCLASSEXW, WS_EX_TOOLWINDOW,
+    WS_OVERLAPPED,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 use yoink_proto::paths::{Paths, daemon_mutex_name};
+use yoink_proto::settings::Settings;
 use yoink_proto::settings::store::{self, LoadOutcome};
-use yoink_proto::settings::{HotkeyMode, Settings};
-use yoink_proto::status::{ClipSaved, HotkeyStatus, RecorderState};
 use yoink_win::perf;
 
-use crate::saver::{SaveError, Saver};
-use crate::stats::{SharedStatus, StatsPublisher, format_readout};
-use crate::supervisor::Supervisor;
+use crate::app::App;
 use crate::{config, console, logger};
 
 /// The supervision timer id and period.
-const TIMER_ID: usize = 1;
-const TICK_MS: u32 = 250;
-/// Stats every this many ticks (1 Hz).
-const STATS_EVERY: u32 = 4;
-/// The hotkey id.
-const HOTKEY_ID: i32 = 1;
-/// Test hook: request one save this many seconds after start (no synthetic input needed).
-const ENV_TEST_SAVE_AFTER: &str = "YOINK_TEST_SAVE_AFTER_S";
+pub const TIMER_ID: usize = 1;
+/// Supervision period.
+pub const TICK_MS: u32 = 250;
+/// The meter timer id (100 ms, only while meters are subscribed).
+pub const METER_TIMER_ID: usize = 2;
+/// Requests or disconnects are waiting in the IPC inbox.
+pub const WM_APP_IPC: u32 = WM_APP + 1;
+/// A save finished; its result is waiting.
+pub const WM_APP_SAVED: u32 = WM_APP + 2;
+/// Run supervision now.
+pub const WM_APP_KICK: u32 = WM_APP + 3;
 
 /// Options of a daemon run.
 pub struct RunOptions {
@@ -49,22 +57,6 @@ pub struct RunOptions {
     pub console: bool,
     /// `--exit-after`.
     pub exit_after: Option<Duration>,
-}
-
-struct App {
-    hwnd: HWND,
-    console: bool,
-    settings: Settings,
-    saver: Arc<Saver>,
-    shared: Arc<SharedStatus>,
-    sup: Supervisor,
-    stats: StatsPublisher,
-    hotkey_registered: bool,
-    exit_at: Option<Instant>,
-    /// Test hook `YOINK_TEST_SAVE_AFTER_S`: one save this long after start.
-    test_save_at: Option<Instant>,
-    tick: u32,
-    last_state: Option<RecorderState>,
 }
 
 thread_local! {
@@ -122,9 +114,10 @@ pub fn run(opts: RunOptions) -> i32 {
 
     let settings = load_settings(&paths);
     tune_process(&settings);
+    crate::autostart::sync(&paths.profile, settings.general.start_with_windows);
 
     let console = opts.console;
-    let code = match run_loop(opts, &paths, settings) {
+    let code = match run_loop(opts, paths, settings) {
         Ok(()) => 0,
         Err(e) => {
             log::error!("{e}");
@@ -168,6 +161,7 @@ fn load_settings(paths: &Paths) -> Settings {
                 log::warn!("could not write {}: {e}", file.display());
             }
         }
+        // Nothing writes the file until the user changes a setting (`settings.set`).
         LoadOutcome::ReadFailed { error } => log::warn!(
             "settings file could not be read ({error}); running on defaults without writing it"
         ),
@@ -186,6 +180,11 @@ pub(crate) fn tune_process(settings: &Settings) {
         Ok(()) => log::info!("power throttling: off"),
         Err(e) => log::warn!("disable_power_throttling failed: {e}"),
     }
+    set_working_set(settings);
+}
+
+/// The minimum working set for the ring of `settings` plus 64 MiB (architecture 9).
+pub(crate) fn set_working_set(settings: &Settings) {
     let min = config::ring_max_bytes(settings) + 64 * 1024 * 1024;
     match perf::set_min_working_set(min) {
         Ok(l) => log::info!(
@@ -198,72 +197,15 @@ pub(crate) fn tune_process(settings: &Settings) {
     }
 }
 
-fn run_loop(opts: RunOptions, paths: &Paths, settings: Settings) -> Result<(), String> {
+fn run_loop(opts: RunOptions, paths: Paths, settings: Settings) -> Result<(), String> {
     let hwnd = create_window()?;
     if opts.console {
         console::install_ctrl_handler(hwnd);
     }
-    let shared = Arc::new(SharedStatus::default());
-    crate::saver::remove_stale_parts(&paths.clips_dir(&settings), Duration::from_secs(120));
-    let saver = {
-        let shared = shared.clone();
-        let console = opts.console;
-        Saver::new(
-            paths.clips_dir(&settings),
-            Box::new(move |r: &Result<ClipSaved, SaveError>| {
-                let mut s = shared.lock();
-                match r {
-                    Ok(c) => {
-                        if console {
-                            println!(
-                                "saved {} ({:.2} s, {:.1} MB, {} ms)",
-                                c.path,
-                                c.duration_s,
-                                c.bytes as f64 / 1e6,
-                                c.save_ms
-                            );
-                        }
-                        s.last_clip = Some(c.clone());
-                    }
-                    Err(e) => {
-                        if console {
-                            println!("save failed: {e}");
-                        }
-                        s.last_save_error = Some(e.clone());
-                    }
-                }
-            }),
-        )
-    };
-
-    let hotkey_registered = register_hotkey(hwnd, &settings, opts.console);
-    shared.lock().hotkey = HotkeyStatus {
-        combo: settings.hotkey().to_string(),
-        registered: hotkey_registered,
-        mode: settings.replay.hotkey_mode,
-    };
-
-    let app = App {
-        hwnd,
-        console: opts.console,
-        sup: Supervisor::new(saver.clone()),
-        saver,
-        shared,
-        stats: StatsPublisher::new(),
-        hotkey_registered,
-        exit_at: opts.exit_after.map(|d| Instant::now() + d),
-        test_save_at: env_seconds(ENV_TEST_SAVE_AFTER).map(|d| Instant::now() + d),
-        tick: 0,
-        last_state: None,
-        settings,
-    };
+    let app = App::new(hwnd, &opts, paths, settings);
     APP.with(|a| *a.borrow_mut() = Some(app));
     // The first tick starts the pipeline right away.
     with_app(|app| app.on_tick());
-    // SAFETY: `hwnd` is our window; no callback (WM_TIMER is posted to the window).
-    if unsafe { SetTimer(Some(hwnd), TIMER_ID, TICK_MS, None) } == 0 {
-        log::error!("SetTimer failed; supervision and stats will not run");
-    }
 
     let mut msg = MSG::default();
     // SAFETY: standard message loop on the thread that owns `hwnd`.
@@ -283,103 +225,24 @@ fn run_loop(opts: RunOptions, paths: &Paths, settings: Settings) -> Result<(), S
     Ok(())
 }
 
-fn with_app(f: impl FnOnce(&mut App)) {
+/// Runs `f` on the app. Returns false when the app is not available (not created yet, gone, or
+/// already borrowed by an outer call on this thread).
+fn with_app(f: impl FnOnce(&mut App)) -> bool {
     APP.with(|a| {
         if let Ok(mut g) = a.try_borrow_mut()
             && let Some(app) = g.as_mut()
         {
             f(app);
+            return true;
         }
-    });
+        false
+    })
 }
 
-impl App {
-    fn on_tick(&mut self) {
-        if self.exit_at.is_some_and(|t| Instant::now() >= t) {
-            log::info!("--exit-after reached");
-            self.exit_at = None;
-            // SAFETY: plain call on the UI thread.
-            unsafe { PostQuitMessage(0) };
-            return;
-        }
-        // Where a current game would come from (task T2.3).
-        let game_pid = None;
-        self.sup.tick(&self.settings, game_pid);
-        if self.test_save_at.is_some_and(|t| Instant::now() >= t) {
-            self.test_save_at = None;
-            let _ = self.saver.save("test hook");
-        }
-        let state = self.sup.state();
-        {
-            let mut s = self.shared.lock();
-            s.state = state;
-            s.error = self.sup.last_error().cloned();
-        }
-        if self.last_state != Some(state) {
-            log::info!("state: {state:?}");
-            self.last_state = Some(state);
-        }
-        self.tick = self.tick.wrapping_add(1);
-        if self.tick.is_multiple_of(STATS_EVERY) {
-            let r = self.stats.tick(state, self.sup.pipeline(), &self.shared);
-            if self.console {
-                println!("{}", format_readout(&r));
-            }
-            log::logger().flush();
-        }
-    }
-
-    fn on_hotkey(&mut self) {
-        // The save beep for an ignored request is task T2.2.
-        if let Err(why) = self.saver.save("hotkey")
-            && self.console
-        {
-            println!("save ignored: {why:?}");
-        }
-    }
-
-    fn shutdown(mut self) {
-        let t = Instant::now();
-        log::info!("shutting down");
-        // SAFETY: our window and timer.
-        let _ = unsafe { KillTimer(Some(self.hwnd), TIMER_ID) };
-        if self.hotkey_registered {
-            // SAFETY: the hotkey registered on our window.
-            let _ = unsafe { UnregisterHotKey(Some(self.hwnd), HOTKEY_ID) };
-        }
-        self.sup.stop();
-        let ms = t.elapsed().as_millis();
-        log::info!("shutdown took {ms} ms");
-        if self.console {
-            println!("stopped (shutdown {ms} ms)");
-        }
-        log::logger().flush();
-    }
-}
-
-fn register_hotkey(hwnd: HWND, settings: &Settings, console: bool) -> bool {
-    let hk = settings.hotkey();
-    if settings.replay.hotkey_mode == HotkeyMode::Hook {
-        log::info!("hotkey_mode \"hook\" is not implemented yet (task T2.2); using RegisterHotKey");
-    }
-    let mods = HOT_KEY_MODIFIERS(hk.register_modifiers()) | MOD_NOREPEAT;
-    // SAFETY: `hwnd` is our window; WM_HOTKEY is posted to it.
-    match unsafe { RegisterHotKey(Some(hwnd), HOTKEY_ID, mods, hk.vk) } {
-        Ok(()) => {
-            log::info!("hotkey {hk} registered");
-            if console {
-                println!("hotkey {hk} registered");
-            }
-            true
-        }
-        Err(e) => {
-            log::warn!("hotkey {hk} could not be registered ({e}); another program may own it");
-            if console {
-                println!("hotkey {hk} NOT registered: {e}");
-            }
-            false
-        }
-    }
+/// Posts `msg` to `hwnd` (given as an integer so other threads can hold it).
+pub fn post(hwnd: isize, msg: u32) {
+    // SAFETY: posting to a window handle is safe even if the window is gone (it fails).
+    let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), msg, WPARAM(0), LPARAM(0)) };
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -388,8 +251,25 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             with_app(|a| a.on_tick());
             LRESULT(0)
         }
-        WM_HOTKEY if wp.0 as i32 == HOTKEY_ID => {
+        WM_TIMER if wp.0 == METER_TIMER_ID => {
+            with_app(|a| a.on_meter_tick());
+            LRESULT(0)
+        }
+        WM_HOTKEY if wp.0 as i32 == crate::hotkey::HOTKEY_ID => {
             with_app(|a| a.on_hotkey());
+            LRESULT(0)
+        }
+        WM_APP_IPC | WM_APP_SAVED | WM_APP_KICK => {
+            let done = with_app(|a| match msg {
+                WM_APP_IPC => a.on_ipc(),
+                WM_APP_SAVED => a.on_saved(),
+                _ => a.supervise_now(),
+            });
+            // Re-entered while the app was busy: try again from the queue (the IPC notification
+            // must never be lost, or the inbox would stall). Not after shutdown took the app.
+            if !done && APP.with(|a| a.try_borrow().map_or(true, |g| g.is_some())) {
+                post(hwnd.0 as isize, msg);
+            }
             LRESULT(0)
         }
         WM_CLOSE => {
@@ -415,8 +295,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     }
 }
 
-/// A hidden top-level window (never shown): it receives WM_HOTKEY, WM_TIMER and, unlike a
-/// message-only window, WM_QUERYENDSESSION / WM_ENDSESSION.
+/// A hidden top-level window (never shown): it receives WM_HOTKEY, WM_TIMER, the app messages
+/// and, unlike a message-only window, WM_QUERYENDSESSION / WM_ENDSESSION.
 fn create_window() -> Result<HWND, String> {
     // SAFETY: handle of this executable.
     let instance = unsafe { GetModuleHandleW(PCWSTR::null()) }
@@ -454,7 +334,12 @@ fn create_window() -> Result<HWND, String> {
 }
 
 /// A non-negative number of seconds from the environment variable `name`.
-fn env_seconds(name: &str) -> Option<Duration> {
+pub fn env_seconds(name: &str) -> Option<Duration> {
     let s: f64 = std::env::var(name).ok()?.trim().parse().ok()?;
     (s.is_finite() && s >= 0.0).then(|| Duration::from_secs_f64(s))
+}
+
+/// `now + d` for an optional duration.
+pub fn deadline(d: Option<Duration>) -> Option<Instant> {
+    d.map(|d| Instant::now() + d)
 }

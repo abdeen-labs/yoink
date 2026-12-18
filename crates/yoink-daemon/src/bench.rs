@@ -303,6 +303,8 @@ fn run_inner(settings: &Settings, a: &BenchArgs) -> Result<(), String> {
 
     let shared = SharedStatus::default();
     let mut publisher = StatsPublisher::new();
+    // The bench is a watcher: the expensive samplers run.
+    publisher.set_sampling(true);
     let start = Instant::now();
     let mut last = start;
     let mut cols: Vec<Vec<f64>> = vec![Vec::new(); METRICS.len()];

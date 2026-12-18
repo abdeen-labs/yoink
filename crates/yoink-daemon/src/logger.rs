@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
@@ -99,6 +100,8 @@ struct Inner {
 pub struct DaemonLogger {
     level: LevelFilter,
     stderr: bool,
+    /// Lines were buffered since the last flush.
+    dirty: AtomicBool,
     inner: Mutex<Inner>,
 }
 
@@ -139,6 +142,7 @@ pub fn install(dir: Option<&Path>, stderr: bool) -> io::Result<()> {
     let logger = LOGGER.get_or_init(|| DaemonLogger {
         level,
         stderr,
+        dirty: AtomicBool::new(false),
         inner: Mutex::new(Inner {
             file,
             line: String::with_capacity(512),
@@ -181,6 +185,8 @@ impl Log for DaemonLogger {
             let _ = f.write_line(inner.line.as_bytes());
             if r.level() <= Level::Warn {
                 let _ = f.flush();
+            } else {
+                self.dirty.store(true, Ordering::Relaxed);
             }
         }
         if self.stderr {
@@ -188,7 +194,12 @@ impl Log for DaemonLogger {
         }
     }
 
+    /// Flushes buffered lines; does nothing (not even take the lock) when nothing was written
+    /// since the last flush, so the 1 Hz call costs nothing while the daemon is quiet.
     fn flush(&self) {
+        if !self.dirty.swap(false, Ordering::Relaxed) {
+            return;
+        }
         if let Some(f) = self.lock().file.as_mut() {
             let _ = f.flush();
         }

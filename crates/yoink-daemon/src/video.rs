@@ -75,6 +75,9 @@ pub struct VideoShared {
     pub error: Mutex<Option<PipelineError>>,
     /// Refreshed about once per second by the thread.
     pub snapshot: Mutex<VideoSnapshot>,
+    /// Capture the mouse cursor. Set by the owner (live setting); the thread applies a change
+    /// at its next tick.
+    pub cursor: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -174,6 +177,7 @@ fn run(
     let mut outstanding: i64 = 0;
     let mut n: i64 = 0;
     let mut ticks_since_snapshot = 0u32;
+    let mut cursor = s.capture.cursor;
 
     let result = loop {
         if shared.stop.load(Ordering::Acquire) {
@@ -186,6 +190,15 @@ fn run(
                 .fetch_add((target - n) as u64, Ordering::Relaxed);
             n = target;
             continue;
+        }
+        let want_cursor = shared.cursor.load(Ordering::Relaxed);
+        if want_cursor != cursor {
+            cursor = want_cursor;
+            source.set_cursor(cursor);
+            log::info!(
+                "video thread: cursor capture {}",
+                if cursor { "on" } else { "off" }
+            );
         }
         if fail_at.is_some_and(|d| started.elapsed() >= d)
             && !TEST_FAILURE_USED.swap(true, Ordering::AcqRel)

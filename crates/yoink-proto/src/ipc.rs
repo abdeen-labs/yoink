@@ -49,6 +49,8 @@ pub mod method {
     pub const CLIP_SAVE: &str = "clip.save";
     /// [`BufferSetPausedParams`](super::BufferSetPausedParams) -> `RecorderStatus`.
     pub const BUFFER_SET_PAUSED: &str = "buffer.set_paused";
+    /// `{}` -> `RecorderStatus`: restarts the pipeline now, skipping any back-off wait.
+    pub const RECORDER_RESTART: &str = "recorder.restart";
     /// `{}` -> `[CaptureDevice]`.
     pub const AUDIO_CAPTURE_DEVICES: &str = "audio.capture_devices";
     /// `{}` -> `[AudioSession]`.
@@ -63,7 +65,7 @@ pub mod method {
     pub const DAEMON_SHUTDOWN: &str = "daemon.shutdown";
 
     /// Every method name.
-    pub const ALL: [&str; 14] = [
+    pub const ALL: [&str; 15] = [
         HELLO,
         STATUS_GET,
         STATS_GET,
@@ -72,6 +74,7 @@ pub mod method {
         HOTKEY_SUSPEND,
         CLIP_SAVE,
         BUFFER_SET_PAUSED,
+        RECORDER_RESTART,
         AUDIO_CAPTURE_DEVICES,
         AUDIO_SESSIONS,
         DISPLAYS_LIST,
@@ -114,8 +117,14 @@ pub enum ErrorCode {
     InvalidSettings,
     /// No usable hardware encoder.
     NoEncoder,
+    /// The encoder failed after it opened (stall, device lost, Media Foundation error).
+    EncoderFailed,
     /// Capture could not start.
     CaptureFailed,
+    /// The encoder stopped producing keyframes while frames were submitted.
+    NoKeyframes,
+    /// Video stopped arriving while audio went on (audio ran more than 5 s ahead).
+    VideoStalled,
     /// Anything else.
     #[default]
     Internal,
@@ -123,7 +132,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code.
-    pub const ALL: [ErrorCode; 11] = [
+    pub const ALL: [ErrorCode; 14] = [
         ErrorCode::BadRequest,
         ErrorCode::UnknownMethod,
         ErrorCode::NotBuffering,
@@ -133,7 +142,10 @@ impl ErrorCode {
         ErrorCode::HotkeyTaken,
         ErrorCode::InvalidSettings,
         ErrorCode::NoEncoder,
+        ErrorCode::EncoderFailed,
         ErrorCode::CaptureFailed,
+        ErrorCode::NoKeyframes,
+        ErrorCode::VideoStalled,
         ErrorCode::Internal,
     ];
 
@@ -149,7 +161,10 @@ impl ErrorCode {
             ErrorCode::HotkeyTaken => "hotkey_taken",
             ErrorCode::InvalidSettings => "invalid_settings",
             ErrorCode::NoEncoder => "no_encoder",
+            ErrorCode::EncoderFailed => "encoder_failed",
             ErrorCode::CaptureFailed => "capture_failed",
+            ErrorCode::NoKeyframes => "no_keyframes",
+            ErrorCode::VideoStalled => "video_stalled",
             ErrorCode::Internal => "internal",
         }
     }
@@ -975,7 +990,10 @@ mod tests {
                 "hotkey_taken",
                 "invalid_settings",
                 "no_encoder",
+                "encoder_failed",
                 "capture_failed",
+                "no_keyframes",
+                "video_stalled",
                 "internal"
             ]
         );
@@ -1017,7 +1035,8 @@ mod tests {
         );
         let set: SettingsSetParams = serde_json::from_value(json!({"settings": {}})).unwrap();
         assert_eq!(set.settings, Settings::default());
-        assert_eq!(method::ALL.len(), 14);
+        assert_eq!(method::ALL.len(), 15);
+        assert!(method::ALL.contains(&"recorder.restart"));
     }
 
     #[test]

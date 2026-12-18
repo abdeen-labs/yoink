@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! `yoinkd`, the Yoink recorder daemon: pipeline wiring, hotkey, saver, stats and self-tests
-//! (tray, toast, IPC server and game detection come in later tasks).
+//! `yoinkd`, the Yoink recorder daemon: pipeline wiring, hotkey, saver, stats, the IPC server
+//! and self-tests (tray, toast and game detection come in later tasks).
 //!
 //! Module map:
 //! - [`args`]: command-line parsing;
@@ -15,8 +15,16 @@
 //! - [`pipeline`]: one pipeline run (clock, GPU, ring, video thread, audio engine);
 //! - [`supervisor`]: restart back-off and health guards;
 //! - [`saver`]: the save path (wait, snapshot, write, rename) and clip naming;
-//! - [`stats`]: the 1 Hz stats publisher, shared status and console readout;
-//! - [`daemon`]: start-up, main window, message loop, hotkey, shutdown;
+//! - [`stats`]: the stats publisher (cheap 1 Hz part, watched samplers, meters), shared status
+//!   and console readout;
+//! - [`daemon`]: start-up, main window, message loop, shutdown;
+//! - [`app`]: the main thread's state and periodic work; [`handlers`]: IPC method calls;
+//! - [`ipc`]: the named-pipe server thread, routing, subscriptions, per-client queues;
+//! - [`status_view`]: `RecorderStatus` assembly and change detection;
+//! - [`changes`]: which appliers a settings change needs;
+//! - [`hotkey`]: hotkey registration and suspension;
+//! - [`listing`]: devices, sessions, displays, encoders;
+//! - [`autostart`]: the `Run` registry value;
 //! - [`selftest`]: `selftest clip`;
 //! - [`selftest_sync`]: `selftest sync`, with [`sync_helper`] (the flash/click helper process),
 //!   [`sync_proto`] (what the two share), [`sync_decode`] (FFmpeg into memory),
@@ -30,23 +38,31 @@
 
 #![windows_subsystem = "windows"]
 
+mod app;
 mod args;
 mod audio_sink;
+mod autostart;
 mod bench;
+mod changes;
 mod config;
 mod console;
 mod daemon;
 mod error;
 mod ffmpeg_find;
 mod frameclock;
+mod handlers;
 mod helper_proc;
 mod helper_window;
+mod hotkey;
+mod ipc;
+mod listing;
 mod logger;
 mod pipeline;
 mod saver;
 mod selftest;
 mod selftest_sync;
 mod stats;
+mod status_view;
 mod supervisor;
 mod sync_analysis;
 mod sync_decode;

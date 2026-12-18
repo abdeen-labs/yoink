@@ -7,8 +7,8 @@ use std::fmt;
 
 use yoink_proto::ipc::{ErrorCode, IpcError};
 
-/// Error codes of the pipeline. Codes that `yoink_proto::ErrorCode` has keep its wire names;
-/// the others are carried in the message of an `internal` error over IPC.
+/// Error codes of the pipeline. Every code except `test_failure` has the same wire name in
+/// `yoink_proto::ErrorCode`; `test_failure` goes out as `internal`.
 pub mod codes {
     /// No hardware encoder opened.
     pub const NO_ENCODER: &str = "no_encoder";
@@ -44,15 +44,24 @@ impl PipelineError {
         }
     }
 
-    /// The IPC form (task T2.1 publishes it in the status).
-    #[allow(dead_code)] // Seam for the IPC server (task T2.1).
+    /// The IPC form, as published in `RecorderStatus::error`. The message is the plain message
+    /// (the code travels separately), except for codes that map to `internal`, whose message
+    /// keeps the original code in front.
     pub fn to_ipc(&self) -> IpcError {
         let code = match self.code {
             codes::NO_ENCODER => ErrorCode::NoEncoder,
+            codes::ENCODER_FAILED => ErrorCode::EncoderFailed,
             codes::CAPTURE_FAILED => ErrorCode::CaptureFailed,
+            codes::NO_KEYFRAMES => ErrorCode::NoKeyframes,
+            codes::VIDEO_STALLED => ErrorCode::VideoStalled,
             _ => ErrorCode::Internal,
         };
-        IpcError::new(code, self.to_string())
+        let message = if code == ErrorCode::Internal {
+            self.to_string()
+        } else {
+            self.message.clone()
+        };
+        IpcError::new(code, message)
     }
 }
 
@@ -71,15 +80,24 @@ mod tests {
     #[test]
     fn ipc_mapping() {
         let e = PipelineError::new(codes::NO_ENCODER, "none");
-        assert_eq!(e.to_ipc().code, ErrorCode::NoEncoder);
+        assert_eq!(e.to_ipc(), IpcError::new(ErrorCode::NoEncoder, "none"));
         assert_eq!(e.to_string(), "no_encoder: none");
-        let e = PipelineError::new(codes::NO_KEYFRAMES, "x");
-        let i = e.to_ipc();
+        // Every pipeline code keeps its own wire name.
+        for code in [
+            codes::NO_ENCODER,
+            codes::ENCODER_FAILED,
+            codes::CAPTURE_FAILED,
+            codes::NO_KEYFRAMES,
+            codes::VIDEO_STALLED,
+            codes::INTERNAL,
+        ] {
+            let i = PipelineError::new(code, "m").to_ipc();
+            assert_eq!(i.code.as_str(), code);
+            assert_eq!(ErrorCode::from_wire(code), i.code);
+        }
+        // The test hook's code is internal on the wire, with the code kept in the message.
+        let i = PipelineError::new(codes::TEST_FAILURE, "x").to_ipc();
         assert_eq!(i.code, ErrorCode::Internal);
-        assert!(i.message.starts_with("no_keyframes"));
-        assert_eq!(
-            PipelineError::new(codes::CAPTURE_FAILED, "").to_ipc().code,
-            ErrorCode::CaptureFailed
-        );
+        assert_eq!(i.message, "test_failure: x");
     }
 }

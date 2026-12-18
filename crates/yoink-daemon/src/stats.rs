@@ -4,37 +4,37 @@
 //! The 1 Hz stats publisher (architecture 11.6), the shared status snapshot other threads read,
 //! and the console overhead readout.
 
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
 use yoink_audio::TrackStats;
 use yoink_media::TRACK_COUNT;
 use yoink_proto::status::{
-    BufferStatus, ClipSaved, HotkeyStatus, RecorderState, Stats, VideoStatus,
+    BufferStatus, ClipSaved, Meters, RecorderState, SILENCE_DBFS, Stats, VideoStatus,
 };
-use yoink_win::perf::{GpuSampler, ProcessSampler};
+use yoink_win::perf::{GpuSample, GpuSampler, ProcessSampler};
 
 use crate::error::PipelineError;
 use crate::pipeline::Pipeline;
 use crate::saver::SaveError;
 
-/// Everything other threads (and task T2.1's IPC server) read about the daemon.
+/// What the 1 Hz publisher and the save callback leave for the main thread and other threads.
 #[derive(Clone, Debug, Default)]
 pub struct StatusSnapshot {
     /// Pipeline state.
     pub state: RecorderState,
     /// The last pipeline error (kept while restarting).
     pub error: Option<PipelineError>,
-    /// The latest 1 Hz stats.
+    /// The latest 1 Hz stats (process and GPU figures zero while nobody watches).
     pub stats: Stats,
-    /// The latest audio track stats, from the single `AudioEngine::stats` caller.
+    /// The latest audio track stats of the running pipeline, from the single
+    /// `AudioEngine::stats` caller.
     pub tracks: Option<[TrackStats; TRACK_COUNT]>,
     /// The running video pipeline.
     pub video: Option<VideoStatus>,
     /// Buffer fill.
     pub buffer: BufferStatus,
-    /// Hotkey registration.
-    pub hotkey: HotkeyStatus,
     /// The last saved clip.
     pub last_clip: Option<ClipSaved>,
     /// The last failed save.
@@ -136,11 +136,28 @@ struct Prev {
     dropped: u64,
 }
 
-/// Samples everything once per second. Main thread only.
+/// The stats publisher. Main thread only.
+///
+/// Once a second ([`tick`](Self::tick)) it refreshes the cheap figures: frame counters, ring,
+/// and the audio track feeds and descriptions (the status needs them). The expensive samplers,
+/// process CPU and memory and the PDH GPU engine counters, run only while sampling is on
+/// ([`set_sampling`](Self::set_sampling): `--console`, a `stats` subscriber or the bench);
+/// turning it off closes the PDH query. Meters ([`meters`](Self::meters), 10 Hz) are read only
+/// while a client subscribes to them.
+///
+/// The publisher is the only caller of `AudioEngine::stats` (which resets the peak hold): at
+/// 10 Hz while meters are on, otherwise once a second; the per-second figures are derived from
+/// the same reads (the per-second peak is the maximum of the ten).
 pub struct StatsPublisher {
     process: ProcessSampler,
     gpu: Option<GpuSampler>,
     gpu_warned: bool,
+    sampling: bool,
+    meters_on: bool,
+    /// The latest 10 Hz audio read since the last tick.
+    meter_tracks: Option<[TrackStats; TRACK_COUNT]>,
+    /// Maximum peak of the 10 Hz reads since the last tick.
+    meter_peaks: [[f32; 2]; TRACK_COUNT],
     started: Instant,
     last: Instant,
     prev: Prev,
@@ -149,16 +166,20 @@ pub struct StatsPublisher {
     carried_dropped: u64,
 }
 
+const SILENT: [[f32; 2]; TRACK_COUNT] = [[SILENCE_DBFS as f32; 2]; TRACK_COUNT];
+
 impl StatsPublisher {
-    /// A publisher; the daemon's uptime counts from here.
+    /// A publisher with sampling and meters off; the daemon's uptime counts from here.
     pub fn new() -> Self {
-        let mut process = ProcessSampler::new();
-        let _ = process.sample();
         let now = Instant::now();
         Self {
-            process,
+            process: ProcessSampler::new(),
             gpu: None,
             gpu_warned: false,
+            sampling: false,
+            meters_on: false,
+            meter_tracks: None,
+            meter_peaks: SILENT,
             started: now,
             last: now,
             prev: Prev::default(),
@@ -167,19 +188,44 @@ impl StatsPublisher {
         }
     }
 
-    /// Takes one sample, writes it into `shared` and returns the readout. The only caller of
-    /// `AudioEngine::stats` in the daemon.
-    pub fn tick(
-        &mut self,
-        state: RecorderState,
-        pipeline: Option<&Pipeline>,
-        shared: &SharedStatus,
-    ) -> Readout {
-        let p = self.process.sample();
+    /// Turns the expensive samplers on or off. Off drops the GPU sampler, which closes its PDH
+    /// query.
+    pub fn set_sampling(&mut self, on: bool) {
+        if on == self.sampling {
+            return;
+        }
+        self.sampling = on;
+        self.process = ProcessSampler::new();
+        if on {
+            let _ = self.process.sample();
+            log::info!("stats samplers started");
+        } else {
+            self.gpu = None;
+            log::info!("stats samplers stopped (GPU counter query closed)");
+        }
+    }
+
+    /// Whether the expensive samplers run.
+    pub fn sampling(&self) -> bool {
+        self.sampling
+    }
+
+    /// Turns the 10 Hz meter reads on or off.
+    pub fn set_meters(&mut self, on: bool) {
+        if on == self.meters_on {
+            return;
+        }
+        self.meters_on = on;
+        self.meter_tracks = None;
+        self.meter_peaks = SILENT;
+        log::info!("meters {}", if on { "started" } else { "stopped" });
+    }
+
+    fn gpu_sample(&mut self) -> GpuSample {
         let gpu = self
             .gpu
             .get_or_insert_with(|| GpuSampler::new(std::process::id()));
-        let g = match gpu.sample() {
+        match gpu.sample() {
             Ok(g) => g,
             Err(e) => {
                 if !self.gpu_warned {
@@ -188,6 +234,36 @@ impl StatsPublisher {
                 }
                 Default::default()
             }
+        }
+    }
+
+    /// The audio track stats for this tick: the 10 Hz reads (with the maximum peak) while
+    /// meters run, else one read now.
+    fn tick_tracks(&mut self, pl: &Pipeline) -> Option<[TrackStats; TRACK_COUNT]> {
+        if self.meters_on
+            && let Some(mut ts) = self.meter_tracks.take()
+        {
+            for (t, p) in ts.iter_mut().zip(self.meter_peaks) {
+                t.peak_dbfs = p;
+            }
+            self.meter_peaks = SILENT;
+            return Some(ts);
+        }
+        pl.audio_stats_resetting_peaks()
+    }
+
+    /// The 1 Hz step: writes the figures into `shared` and returns the readout. Process and GPU
+    /// figures are zero while sampling is off.
+    pub fn tick(
+        &mut self,
+        state: RecorderState,
+        pipeline: Option<&Pipeline>,
+        shared: &SharedStatus,
+    ) -> Readout {
+        let (p, g) = if self.sampling {
+            (self.process.sample(), self.gpu_sample())
+        } else {
+            Default::default()
         };
 
         let mut r = Readout {
@@ -195,7 +271,7 @@ impl StatsPublisher {
             cpu: (p.cpu_core_percent as f64, p.cpu_total_percent as f64),
             working_set: p.working_set_bytes,
             gpu: (g.video_encode_percent as f64, g.d3d_percent as f64),
-            levels: [yoink_proto::status::SILENCE_DBFS; TRACK_COUNT],
+            levels: [SILENCE_DBFS; TRACK_COUNT],
             ..Default::default()
         };
         let mut tracks = None;
@@ -212,9 +288,9 @@ impl StatsPublisher {
         self.last = now;
         if let Some(pl) = pipeline {
             let v = pl.video();
-            let encoded = v.encoded.load(std::sync::atomic::Ordering::Relaxed);
-            let repeated = v.repeated.load(std::sync::atomic::Ordering::Relaxed);
-            let dropped = v.dropped.load(std::sync::atomic::Ordering::Relaxed);
+            let encoded = v.encoded.load(Ordering::Relaxed);
+            let repeated = v.repeated.load(Ordering::Relaxed);
+            let dropped = v.dropped.load(Ordering::Relaxed);
             if self.prev.run != Some(pl.started()) {
                 // A new pipeline run: fold the previous run's totals in.
                 self.carried_repeated += self.prev.repeated;
@@ -255,7 +331,7 @@ impl StatsPublisher {
                 encoder: info.encoder.clone(),
                 source_hdr: snap.capture.hdr || info.source_hdr,
             });
-            if let Some(ts) = pl.audio_stats_resetting_peaks() {
+            if let Some(ts) = self.tick_tracks(pl) {
                 r.audio = (
                     ts.iter().map(|t| t.gaps).sum(),
                     ts.iter().map(|t| t.late).sum(),
@@ -289,10 +365,42 @@ impl StatsPublisher {
         s.stats = stats;
         s.buffer = buffer;
         s.video = video;
-        if tracks.is_some() {
-            s.tracks = tracks;
-        }
+        s.tracks = tracks;
         r
+    }
+
+    /// The 10 Hz meter step: peak of the last 100 ms per track, silence without audio.
+    pub fn meters(&mut self, pipeline: Option<&Pipeline>) -> Meters {
+        let Some(ts) = pipeline.and_then(Pipeline::audio_stats_resetting_peaks) else {
+            return Meters::default();
+        };
+        for (acc, t) in self.meter_peaks.iter_mut().zip(ts.iter()) {
+            acc[0] = acc[0].max(t.peak_dbfs[0]);
+            acc[1] = acc[1].max(t.peak_dbfs[1]);
+        }
+        let pk = |i: usize| ts[i].peak_dbfs.map(|p| (p as f64).max(SILENCE_DBFS));
+        let m = Meters {
+            game: pk(0),
+            comms: pk(1),
+            mic: pk(2),
+        };
+        self.meter_tracks = Some(ts);
+        m
+    }
+
+    /// `stats.get` while nobody watches: the last tick's figures with a process sample taken
+    /// now. CPU is the average since the previous such call (0 % for the first one after the
+    /// samplers were off); the GPU figures stay 0 because the PDH query only runs while
+    /// sampling is on.
+    pub fn sample_now(&mut self, shared: &SharedStatus) -> Stats {
+        let p = self.process.sample();
+        let mut s = shared.lock().stats.clone();
+        s.cpu_core_percent = p.cpu_core_percent as f64;
+        s.cpu_total_percent = p.cpu_total_percent as f64;
+        s.working_set_bytes = p.working_set_bytes;
+        s.private_bytes = p.private_bytes;
+        s.uptime_s = self.started.elapsed().as_secs();
+        s
     }
 }
 

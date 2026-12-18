@@ -50,6 +50,9 @@ pub struct PipelineInfo {
 
 /// A running pipeline.
 pub struct Pipeline {
+    /// A clone of the video thread's device (COM reference), for live GPU priority changes and
+    /// encoder listing.
+    gpu: GpuDevice,
     clock: Arc<QpcClock>,
     ring: Arc<ReplayRing>,
     video: Arc<VideoShared>,
@@ -96,6 +99,10 @@ impl Pipeline {
         let ring = Arc::new(ReplayRing::new(ring_cfg, fps));
 
         let shared = Arc::new(VideoShared::default());
+        shared
+            .cursor
+            .store(settings.capture.cursor, Ordering::Relaxed);
+        let gpu_keep = gpu.clone();
         let (tx, rx) = sync_channel::<Result<VideoReady, PipelineError>>(1);
         let handle = video::spawn(
             VideoParams {
@@ -172,6 +179,7 @@ impl Pipeline {
             info.max_bytes
         );
         Ok(Pipeline {
+            gpu: gpu_keep,
             clock,
             ring,
             video: shared,
@@ -234,6 +242,36 @@ impl Pipeline {
     /// (empty without an audio engine).
     pub fn audio_routes(&self) -> Vec<(SessionProcess, Option<TrackId>)> {
         self.audio.as_ref().map(|a| a.routes()).unwrap_or_default()
+    }
+
+    /// Replaces the audio routing policy (live; mic device and gain included).
+    pub fn set_policy(&self, policy: RoutingPolicy) {
+        if let Some(a) = &self.audio {
+            a.set_policy(policy);
+        }
+    }
+
+    /// Shows or hides the cursor in the capture (the video thread applies it at its next tick).
+    pub fn set_cursor(&self, visible: bool) {
+        self.video.cursor.store(visible, Ordering::Relaxed);
+    }
+
+    /// Applies `performance.gpu_priority` to the running device (`SetGPUThreadPriority`,
+    /// -2 for low, 0 for normal).
+    pub fn set_gpu_priority(&self, p: GpuPriority) {
+        let v = match p {
+            GpuPriority::Low => -2,
+            GpuPriority::Normal => 0,
+        };
+        match self.gpu.set_gpu_thread_priority(v) {
+            Ok(()) => log::info!("GPU thread priority set to {v}"),
+            Err(e) => log::warn!("SetGPUThreadPriority({v}) failed: {e}"),
+        }
+    }
+
+    /// The D3D11 device the pipeline runs on.
+    pub fn gpu(&self) -> &GpuDevice {
+        &self.gpu
     }
 
     /// The pipeline clock.
