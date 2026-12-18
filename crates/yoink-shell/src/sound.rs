@@ -181,7 +181,7 @@ mod tests {
             s1 = s0;
         }
         let power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
-        // Normalised so a full-scale sine reads about 0 dB (Hann coherent gain 0.5).
+        // Normalized so a full-scale sine reads about 0 dB (Hann coherent gain 0.5).
         db(power.sqrt() / (n * 0.25))
     }
 
