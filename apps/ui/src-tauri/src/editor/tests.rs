@@ -356,7 +356,7 @@ fn edit_round_trip_and_default_deletes() {
     // Reopening the clip restores it.
     assert_eq!(editor.open_blocking(&file).unwrap().edit, stored);
 
-    // Out-of-range values are sanitised before they are stored.
+    // Out-of-range values are sanitized before they are stored.
     let mut wild = edited("clip-1");
     wild.tracks[0].gain_db = 40.0;
     wild.tracks.reverse();

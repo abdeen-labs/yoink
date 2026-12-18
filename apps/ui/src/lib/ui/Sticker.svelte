@@ -1,14 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
-  A sticker (ui-spec 3, "Sticker"): a tiny loud pill, --bg-0 text on a candy colour, turned a few
+  A sticker (ui-spec 3, "Sticker"): a tiny loud pill, --bg-0 text on a candy color, turned a few
   degrees. Only on export tiles (ui-spec 7), which place it. Its words are part of the tile's
   accessible name; the turn is decoration.
 -->
 <script lang="ts">
   interface Props {
     text: string;
-    /** A candy colour token, such as `var(--candy-1)`. */
+    /** A candy color token, such as `var(--candy-1)`. */
     color: string;
     /** The turn, an angle token such as `var(--sticker-discord-turn)`. */
     turn?: string | undefined;

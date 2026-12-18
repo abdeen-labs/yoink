@@ -94,47 +94,47 @@ export interface Backend {
   exportDefaults(): Promise<ExportDefaults>;
   /** One plan row per preset; rejects only when FFmpeg is missing or unusable. */
   exportPlans(args: ExportPlansArgs): Promise<ExportPlanRow[]>;
-  /** The folder dialog; null when cancelled. A returned folder may be exported to this run. */
+  /** The folder dialog; null when canceled. A returned folder may be exported to this run. */
   exportPickFolder(): Promise<string | null>;
   /** Starts the one export job; progress and the end arrive as `export.*` events. */
   exportStart(args: ExportStartArgs): Promise<ExportStarted>;
-  /** Asks a job to stop; it ends with a `cancelled` finished event. */
+  /** Asks a job to stop; it ends with a `canceled` finished event. */
   exportCancel(job: number): Promise<void>;
 
   // The settings page (architecture 14.3). None of these talks to the recorder.
-  /** The recorder's buffer figures for settings as edited (sanitised first). */
+  /** The recorder's buffer figures for settings as edited (sanitized first). */
   settingsEstimate(settings: Settings): Promise<BufferEstimate>;
   /** Checks a captured combination; rejects with `invalid_hotkey` and a sentence. */
   hotkeyCheck(text: string): Promise<HotkeyChecked>;
-  /** The folder dialog opened at `start`; null when cancelled. */
+  /** The folder dialog opened at `start`; null when canceled. */
   pickFolder(start: string | null, title: string): Promise<string | null>;
-  /** The file dialog for one kind of file; null when cancelled. */
+  /** The file dialog for one kind of file; null when canceled. */
   pickFile(start: string | null, filter: FileFilter, title: string): Promise<string | null>;
   /** Forgets the FFmpeg detection (also a failure) and detects again. */
   ffmpegRecheck(): Promise<FfmpegStatus>;
-  /** Default clips folder, logs folder, whether the licence file is there. */
+  /** Default clips folder, logs folder, whether the license file is there. */
   settingsInfo(): Promise<SettingsInfo>;
   /** Opens the logs folder in Explorer. */
   openLogsFolder(): Promise<void>;
   /** Opens the export folder in Explorer; rejects with `missing` if it does not exist. */
   exportOpenFolder(): Promise<void>;
-  /** Opens the licence file; rejects with `not_found` when it is not there. */
+  /** Opens the license file; rejects with `not_found` when it is not there. */
   openNotices(): Promise<void>;
   /** A line for the UI log (debug builds, or with YOINK_UI_LOG set). Never rejects. */
   uiLog(level: 'info' | 'warn' | 'error', message: string): void;
 
   // The window (ui-spec 4.2, D-49): the top bar's window controls. Dragging is done by the
   // `data-tauri-drag-region` attribute, not through here. None of these rejects.
-  /** Minimises the window. */
+  /** Minimizes the window. */
   windowMinimize(): Promise<void>;
-  /** Maximises the window, or restores it when it is maximised. */
+  /** Maximizes the window, or restores it when it is maximized. */
   windowToggleMaximize(): Promise<void>;
   /** Closes the window as its native close button did (a close request: state saved, exit). */
   windowClose(): Promise<void>;
-  /** Whether the window is maximised. */
+  /** Whether the window is maximized. */
   windowIsMaximized(): Promise<boolean>;
   /**
-   * Calls `handler` with the maximised state now and whenever it may have changed (the page's
+   * Calls `handler` with the maximized state now and whenever it may have changed (the page's
    * `resize` event: nothing runs while the window keeps its size). Call the returned function
    * to stop.
    */

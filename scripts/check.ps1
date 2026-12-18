@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Abdeen Industries
 
-# The gate: licence headers, rustfmt, the UI check and build (apps/ui, before the cargo steps,
+# The gate: license headers, rustfmt, the UI check and build (apps/ui, before the cargo steps,
 # so apps/ui/dist exists for yoink-ui), clippy and tests.
 # Run from any directory. Stops at the first failing step with a non-zero exit code.
 # -Hardware additionally runs the #[ignore = "hardware"] tests (needs the dev machine's desktop,
@@ -26,7 +26,7 @@ function Invoke-Step([string]$name, [scriptblock]$body) {
     }
 }
 
-Invoke-Step 'licence headers' { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\check-headers.ps1') }
+Invoke-Step 'license headers' { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\check-headers.ps1') }
 Invoke-Step 'cargo fmt' { & cargo fmt --all --check }
 
 # The UI runs before the cargo steps so apps/ui/dist exists when yoink-ui (apps/ui/src-tauri) is

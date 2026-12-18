@@ -150,7 +150,7 @@ pub(crate) fn run_ffmpeg(
             std::thread::sleep(POLL);
         }
         if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-            break Err(ExportError::Cancelled);
+            break Err(ExportError::Canceled);
         }
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
@@ -326,7 +326,7 @@ impl Job {
         let job = Job(h);
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        // SAFETY: `job.0` is a live job handle; `info` is a fully initialised
+        // SAFETY: `job.0` is a live job handle; `info` is a fully initialized
         // JOBOBJECT_EXTENDED_LIMIT_INFORMATION and the length passed is its size.
         unsafe {
             SetInformationJobObject(

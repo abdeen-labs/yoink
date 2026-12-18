@@ -68,7 +68,7 @@
     disabled?: boolean;
     /** The lane gain form: a 6 px track and a 14 px thumb in a 22 px band. */
     compact?: boolean;
-    /** Colour of the filled part, a colour token such as `var(--track-game)` (default the
+    /** Color of the filled part, a color token such as `var(--track-game)` (default the
      *  accent). */
     fill?: string | undefined;
     /** Every change, while dragging too. */
@@ -255,7 +255,7 @@
 </div>
 
 <style>
-  /* The track is centred on the thumb, which fills the band's height; ticks sit below the
+  /* The track is centered on the thumb, which fills the band's height; ticks sit below the
      track. The track is inset by half a thumb on each side so the thumb never overflows. */
   .slider {
     --thumb: var(--slider-thumb);

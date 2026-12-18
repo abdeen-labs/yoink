@@ -18,7 +18,7 @@ pub fn is_default(s: &EditState) -> bool {
             .all(|t| t.gain_db == 0.0 && !t.muted && !t.solo)
 }
 
-/// The saved state of `clip_id`, sanitised. The default when there is no file or it cannot be
+/// The saved state of `clip_id`, sanitized. The default when there is no file or it cannot be
 /// read or parsed; a damaged file is left where it is (the next save replaces it).
 pub fn load(paths: &Paths, clip_id: &str) -> EditState {
     let file = paths.edit_file(clip_id);
@@ -43,7 +43,7 @@ pub fn load(paths: &Paths, clip_id: &str) -> EditState {
     s
 }
 
-/// Stores `state` for `clip_id` (sanitised, with that id) and returns what was stored. The
+/// Stores `state` for `clip_id` (sanitized, with that id) and returns what was stored. The
 /// untouched state deletes the file instead.
 pub fn save(paths: &Paths, clip_id: &str, state: EditState) -> Result<EditState, IpcErrorDto> {
     if clip_id.trim().is_empty() {

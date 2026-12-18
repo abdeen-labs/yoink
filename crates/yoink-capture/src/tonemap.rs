@@ -11,10 +11,10 @@ pub(crate) const HLSL: &str = include_str!("tonemap.hlsl");
 pub const DEFAULT_SDR_WHITE_NITS: f32 = 203.0;
 /// Fallback display peak when Windows does not report one.
 pub const DEFAULT_PEAK_NITS: f32 = 1000.0;
-/// Knee: linear values (after SDR-white normalisation) below this pass unchanged.
+/// Knee: linear values (after SDR-white normalization) below this pass unchanged.
 pub const KNEE: f32 = 0.75;
 
-/// Tonemap parameters, already sanitised.
+/// Tonemap parameters, already sanitized.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TonemapParams {
     /// `W`: SDR white level in nits.
@@ -107,7 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn sanitising() {
+    fn sanitizing() {
         let p = TonemapParams::new(f32::NAN, 0.0);
         assert_eq!(p.sdr_white_nits, DEFAULT_SDR_WHITE_NITS);
         assert_eq!(p.peak_nits, DEFAULT_PEAK_NITS);
@@ -125,7 +125,7 @@ mod tests {
     }
 
     #[test]
-    fn sdr_white_normalises_to_one_before_the_curve() {
+    fn sdr_white_normalizes_to_one_before_the_curve() {
         // scRGB value of SDR white is W / 80; the scaling puts it on 1.0, and everything at or
         // below the knee is passed through unchanged.
         for p in params() {

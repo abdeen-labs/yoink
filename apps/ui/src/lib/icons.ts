@@ -43,8 +43,8 @@ export const icons = {
   close: { paths: ['M4.25 4.25l7.5 7.5', 'M11.75 4.25l-7.5 7.5'] },
   // 4.2 Window controls: a line, a rounded square, and that square smaller with a second one
   // behind it (drawn like `copy`, the other way round).
-  minimise: { paths: ['M3.75 8h8.5'] },
-  maximise: { paths: ['M3.5 4.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1z'] },
+  minimize: { paths: ['M3.75 8h8.5'] },
+  maximize: { paths: ['M3.5 4.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1z'] },
   restore: {
     paths: [
       'M2.5 7a1 1 0 0 1 1-1H9a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1z',

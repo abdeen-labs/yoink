@@ -3,7 +3,7 @@
 
 //! GPU conversion of a captured frame into an NV12 slot (architecture 7.3).
 //!
-//! SDR: one `VideoProcessorBlt` (colour conversion, scaling, letterbox). HDR: a pixel-shader pass
+//! SDR: one `VideoProcessorBlt` (color conversion, scaling, letterbox). HDR: a pixel-shader pass
 //! (tonemap and scale in linear light into an output-sized BGRA8 target), then a 1:1 blt to NV12.
 //! Every D3D object is created once and cached; the per-frame work is state setting and draws.
 
@@ -150,7 +150,7 @@ impl VpPipe {
             .ctx("ID3D11VideoDevice::CreateVideoProcessor")?;
 
         // Black given directly in the output's YCbCr space, as 8-bit studio-range code values
-        // normalised to [0, 1] (Y 16, Cb and Cr 128). An RGBA black is not reliably converted
+        // normalized to [0, 1] (Y 16, Cb and Cr 128). An RGBA black is not reliably converted
         // with the studio-range offset: the NVIDIA driver wrote Y 0 for it.
         let black = D3D11_VIDEO_COLOR {
             Anonymous: D3D11_VIDEO_COLOR_0 {
@@ -712,7 +712,7 @@ mod tests {
         let gpu = GpuDevice::for_monitor(None).expect("device");
         const W: u32 = 64;
         const H: u32 = 2;
-        // Two rows: a grey ramp and a coloured ramp, in scRGB (1.0 = 80 nits), from 0 to past
+        // Two rows: a gray ramp and a colored ramp, in scRGB (1.0 = 80 nits), from 0 to past
         // the peak of the most demanding parameter set.
         let mut texels = vec![[0.0f32; 4]; (W * H) as usize];
         for x in 0..W {
@@ -786,7 +786,7 @@ mod tests {
             assert_eq!(px[0][..3], [0, 0, 0]);
             assert_eq!(px[(W - 1) as usize][..3], [255, 255, 255]);
         }
-        // Sanity of the helper used by colour checks.
+        // Sanity of the helper used by color checks.
         assert!((srgb_eotf(0.5) - 0.214).abs() < 0.001);
         println!("tonemap shader vs CPU reference: worst difference {worst} code values");
     }

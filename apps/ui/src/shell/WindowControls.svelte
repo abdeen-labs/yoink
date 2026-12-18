@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- The window controls at the right end of the top bar (ui-spec 4.2, D-49): Minimise, Maximise
-     (Restore while maximised) and Close, 32 px circles 4 apart with no fill until hovered. While
-     the window is maximised each button's clickable area reaches the window's top edge, and
+<!-- The window controls at the right end of the top bar (ui-spec 4.2, D-49): Minimize, Maximize
+     (Restore while maximized) and Close, 32 px circles 4 apart with no fill until hovered. While
+     the window is maximized each button's clickable area reaches the window's top edge, and
      Close's also the right edge, so the pointer can be thrown into the corner; the drawn circles
-     stay where they are. The maximised state is asked again only when the page is resized. -->
+     stay where they are. The maximized state is asked again only when the page is resized. -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { backend } from '../lib/api';
@@ -13,7 +13,7 @@
 
   interface Props {
     /**
-     * Gallery only: a fixed look, maximised or not, with a forced state on every button
+     * Gallery only: a fixed look, maximized or not, with a forced state on every button
      * (`data-state`); the buttons then do nothing.
      */
     demo?: { maximized: boolean; state?: 'hover' | 'active' | 'focus' | undefined } | undefined;
@@ -23,7 +23,7 @@
 
   let liveMaximized = $state(false);
   const maximized = $derived(demo ? demo.maximized : liveMaximized);
-  const maximiseLabel = $derived(maximized ? 'Restore' : 'Maximise');
+  const maximizeLabel = $derived(maximized ? 'Restore' : 'Maximize');
 
   onMount(() => {
     if (demo) return;
@@ -40,22 +40,22 @@
   <button
     type="button"
     class="ctrl"
-    aria-label="Minimise"
+    aria-label="Minimize"
     data-state={demo?.state}
-    use:tooltip={'Minimise'}
+    use:tooltip={'Minimize'}
     onclick={() => act(() => backend.windowMinimize())}
   >
-    <span class="circle"><Icon name="minimise" /></span>
+    <span class="circle"><Icon name="minimize" /></span>
   </button>
   <button
     type="button"
     class="ctrl"
-    aria-label={maximiseLabel}
+    aria-label={maximizeLabel}
     data-state={demo?.state}
-    use:tooltip={maximiseLabel}
+    use:tooltip={maximizeLabel}
     onclick={() => act(() => backend.windowToggleMaximize())}
   >
-    <span class="circle"><Icon name={maximized ? 'restore' : 'maximise'} /></span>
+    <span class="circle"><Icon name={maximized ? 'restore' : 'maximize'} /></span>
   </button>
   <button
     type="button"
@@ -130,7 +130,7 @@
     color: var(--bg-0);
   }
 
-  /* The focus ring goes round the circle, not the (maximised: larger) clickable area. */
+  /* The focus ring goes round the circle, not the (maximized: larger) clickable area. */
   .ctrl:focus-visible,
   .ctrl[data-state~='focus'] {
     outline: none;
@@ -142,7 +142,7 @@
     outline-offset: var(--focus-offset);
   }
 
-  /* Maximised: the clickable area grows up to the window's top edge (and Close's to the right
+  /* Maximized: the clickable area grows up to the window's top edge (and Close's to the right
      edge) by as much as it is pulled back, so the circles do not move. Not animated. */
   .maximized .ctrl {
     height: calc(var(--winctl) + var(--winctl-reach-top));

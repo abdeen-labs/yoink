@@ -195,7 +195,7 @@ mod tests {
             );
             let db = rms_db(&out[2 * 1000..2 * (frames - 1000)]);
             assert!((db - ref_db).abs() < 0.1, "ratio {ratio}: {db} vs {ref_db}");
-            // No discontinuities: the largest step between neighbours stays at the sine's
+            // No discontinuities: the largest step between neighbors stays at the sine's
             // maximum slope (2 pi f A / fs), with a small margin, everywhere, including at packet
             // boundaries.
             let max_step = 2.0 * std::f64::consts::PI * 1000.0 * amp / 48_000.0 * ratio;

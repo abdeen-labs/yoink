@@ -179,7 +179,7 @@ fn hw_aac_sine_all_bitrates() {
     }
 }
 
-/// Finds where `pattern` best matches `signal` (maximum normalised cross-correlation over
+/// Finds where `pattern` best matches `signal` (maximum normalized cross-correlation over
 /// lags `0..max_lag`).
 fn best_lag(signal: &[i16], pattern: &[i16], at: usize, max_lag: usize) -> usize {
     let mut best = (f64::MIN, 0usize);

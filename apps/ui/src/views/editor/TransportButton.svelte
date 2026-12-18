@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- A round icon button of the transport capsule (ui-spec 6.1): 32 px, --fg-1, hover --bg-3 and
-     --fg-0 (the shared ghost Button hovers in --bg-2, the capsule's own colour). `play` is the
+     --fg-0 (the shared ghost Button hovers in --bg-2, the capsule's own color). `play` is the
      36 px accent circle with the accent lip; a toggle (loop) is --accent-soft with an --accent
      icon when on. -->
 <script lang="ts">

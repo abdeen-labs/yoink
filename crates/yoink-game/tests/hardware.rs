@@ -137,7 +137,7 @@ fn register_class() -> windows::core::PCWSTR {
         lpszClassName: class,
         ..Default::default()
     };
-    // SAFETY: `wc` is fully initialised; registering twice fails harmlessly.
+    // SAFETY: `wc` is fully initialized; registering twice fails harmlessly.
     unsafe { RegisterClassExW(&wc) };
     class
 }

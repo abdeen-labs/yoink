@@ -150,7 +150,7 @@ fn waiting_runner(entered: Arc<AtomicBool>) -> Runner {
             std::thread::sleep(Duration::from_millis(5));
         }
         let _ = std::fs::remove_file(&part);
-        Err(ExportError::Cancelled)
+        Err(ExportError::Canceled)
     })
 }
 
@@ -393,11 +393,11 @@ fn wire_shapes() {
                             "attempts": 1, "copied": false,
                             "copy_error": "The clipboard is in use by another program." })
     );
-    let failed = FinishedEvent::failed(4, &ExportError::Cancelled);
+    let failed = FinishedEvent::failed(4, &ExportError::Canceled);
     assert_eq!(
         serde_json::to_value(&failed).unwrap(),
-        serde_json::json!({ "job": 4, "ok": false, "code": "cancelled",
-                            "message": "Export cancelled.", "details": null })
+        serde_json::json!({ "job": 4, "ok": false, "code": "canceled",
+                            "message": "Export canceled.", "details": null })
     );
     let p = ProgressEvent {
         job: 4,

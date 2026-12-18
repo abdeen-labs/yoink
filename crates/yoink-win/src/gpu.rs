@@ -23,7 +23,7 @@ use crate::util::from_wide;
 /// A D3D11 device with multithread protection on, plus facts about its adapter.
 ///
 /// `Clone` is cheap (COM reference counts). `Send + Sync`: the D3D11 device is free-threaded and
-/// the immediate context is serialised by multithread protection.
+/// the immediate context is serialized by multithread protection.
 #[derive(Clone, Debug)]
 pub struct GpuDevice {
     /// The device.

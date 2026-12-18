@@ -17,7 +17,7 @@ pub const APP_NAME: &str = "Yoink";
 pub const SILENCE_GAIN_DB: f64 = -60.0;
 /// Highest editor gain, dB.
 pub const MAX_GAIN_DB: f64 = 12.0;
-/// Maximum length of a sanitised file-name component, in characters.
+/// Maximum length of a sanitized file-name component, in characters.
 pub const MAX_FILE_COMPONENT_CHARS: usize = 80;
 
 /// Role of an audio track. Tracks are always stored in the order Game, Comms, Mic.

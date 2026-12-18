@@ -19,12 +19,12 @@ export const tooltipState = $state<{ text: string; shortcut: string | undefined;
   anchor: null,
 });
 
-function normalise(o: TooltipOptions | string): TooltipOptions {
+function normalize(o: TooltipOptions | string): TooltipOptions {
   return typeof o === 'string' ? { text: o } : o;
 }
 
 export function tooltip(node: HTMLElement, initial: TooltipOptions | string) {
-  let opts = normalise(initial);
+  let opts = normalize(initial);
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const show = () => {
@@ -62,7 +62,7 @@ export function tooltip(node: HTMLElement, initial: TooltipOptions | string) {
 
   return {
     update(next: TooltipOptions | string) {
-      opts = normalise(next);
+      opts = normalize(next);
       if (opts.shortcut) node.setAttribute('aria-keyshortcuts', opts.shortcut);
       else node.removeAttribute('aria-keyshortcuts');
       if (tooltipState.anchor === node) {

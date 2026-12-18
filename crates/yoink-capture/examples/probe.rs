@@ -301,7 +301,7 @@ fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
         source.release(token);
         println!("{}", report.table());
         ok = report.passed();
-        println!("colour check: {}", if ok { "PASS" } else { "FAIL" });
+        println!("color check: {}", if ok { "PASS" } else { "FAIL" });
     }
     for (_, t) in held.drain(..) {
         source.release(t);

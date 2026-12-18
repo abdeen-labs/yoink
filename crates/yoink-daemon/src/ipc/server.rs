@@ -175,7 +175,7 @@ impl Server {
             ..Default::default()
         };
         // SAFETY: the pipe is live; `read_ov` is boxed (it does not move) and stays alive and
-        // unused until the connect completes or is cancelled and waited for.
+        // unused until the connect completes or is canceled and waited for.
         match unsafe { ConnectNamedPipe(pipe.0, Some(&mut *s.read_ov)) } {
             Ok(()) => s.read_pending = true,
             Err(e) if is(&e, ERROR_IO_PENDING) => s.read_pending = true,
@@ -216,7 +216,7 @@ impl Server {
             ..Default::default()
         };
         // SAFETY: the pipe is live; `buf` and the boxed `read_ov` do not move and stay untouched
-        // until the read completes or is cancelled and waited for.
+        // until the read completes or is canceled and waited for.
         let r = unsafe { ReadFile(pipe.0, Some(&mut s.buf), None, Some(&mut *s.read_ov)) };
         match r {
             // Completed at once: the event is set, the result is collected on the next pass.
@@ -382,7 +382,7 @@ impl Server {
             }
         }
         let s = &self.slots[i];
-        // An event left signalled with nothing pending would wake the wait forever.
+        // An event left signaled with nothing pending would wake the wait forever.
         if !s.write_pending {
             s.write_ev.reset();
         }
@@ -485,7 +485,7 @@ fn cancel_and_wait(s: &mut Slot) {
         let _ = unsafe { CancelIoEx(pipe.0, None) };
         let mut n = 0u32;
         if s.read_pending {
-            // SAFETY: waits for the cancelled read/connect on this pipe to complete.
+            // SAFETY: waits for the canceled read/connect on this pipe to complete.
             let _ = unsafe { GetOverlappedResult(pipe.0, &*s.read_ov, &mut n, true) };
         }
         if s.write_pending {

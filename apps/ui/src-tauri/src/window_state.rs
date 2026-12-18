@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! Remembers the window's size, position and maximised state in `<local_dir>\ui-state.json`.
+//! Remembers the window's size, position and maximized state in `<local_dir>\ui-state.json`.
 //!
 //! The size is stored in logical pixels and the position in physical (screen) pixels. While the
-//! window is neither maximised nor minimised its geometry is tracked from move and resize
-//! events, so the file always holds the restored ("normal") geometry plus the maximised flag.
+//! window is neither maximized nor minimized its geometry is tracked from move and resize
+//! events, so the file always holds the restored ("normal") geometry plus the maximized flag.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,11 +27,11 @@ pub struct WindowGeometry {
     pub width: f64,
     /// Inner height, logical pixels.
     pub height: f64,
-    /// Outer left edge, physical pixels; `None` lets the window centre itself.
+    /// Outer left edge, physical pixels; `None` lets the window center itself.
     pub x: Option<i32>,
     /// Outer top edge, physical pixels.
     pub y: Option<i32>,
-    /// The window was maximised.
+    /// The window was maximized.
     pub maximized: bool,
 }
 
@@ -149,7 +149,7 @@ impl WindowState {
         g.height = logical.height;
     }
 
-    /// Writes the file with the tracked geometry and the window's maximised state.
+    /// Writes the file with the tracked geometry and the window's maximized state.
     pub fn save<R: Runtime>(&self, window: &WebviewWindow<R>) {
         let mut g = self.get();
         g.maximized = window.is_maximized().unwrap_or(false);
@@ -175,7 +175,7 @@ pub fn apply_position<R: Runtime>(window: &WebviewWindow<R>, g: &WindowGeometry)
             log::warn!("could not restore the window position: {e}");
         }
     } else if let Err(e) = window.center() {
-        log::debug!("could not centre the window: {e}");
+        log::debug!("could not center the window: {e}");
     }
 }
 

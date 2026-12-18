@@ -463,7 +463,7 @@ pub(crate) fn is_supported() -> bool {
 ///
 /// windows-rs caches WinRT activation factories (`GraphicsCaptureSession`,
 /// `Direct3D11CaptureFramePool`, `GraphicsCaptureItem`, ...) in process-wide statics. If every MTA
-/// thread uninitialises COM (or exits) and a later thread initialises it again, those cached
+/// thread uninitializes COM (or exits) and a later thread initializes it again, those cached
 /// pointers dangle and the next static WinRT call crashes. Measured: a `FrameSource` created on a
 /// second thread after the first MTA thread exited died with an access violation in
 /// `GraphicsCaptureSession::IsSupported`. Pinning the MTA with `CoIncrementMTAUsage` makes a

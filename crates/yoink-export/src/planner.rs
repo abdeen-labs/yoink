@@ -153,7 +153,7 @@ impl Encoder {
                 "-rate_control",
                 "pc_vbr",
                 // The software MFT ignores the bitrate on detailed content (11x over in tests);
-                // a hardware MFT honours it, and without one this fails fast.
+                // a hardware MFT honors it, and without one this fails fast.
                 "-hw_encoding",
                 "1",
                 "-profile:v",
@@ -292,7 +292,7 @@ pub(crate) fn fmt_gain(g: f64) -> String {
     if s == "-0" { "0".into() } else { s.into() }
 }
 
-/// Rounds to 0.01 dB and normalises -0.
+/// Rounds to 0.01 dB and normalizes -0.
 fn round_gain(g: f32) -> f64 {
     let r = (f64::from(g) * 100.0).round() / 100.0;
     if r == 0.0 { 0.0 } else { r }

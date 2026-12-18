@@ -313,7 +313,7 @@ struct Cached {
 #[derive(Default)]
 pub struct ScanCache {
     entries: Mutex<HashMap<PathBuf, Cached>>,
-    /// Serialises scans (focus, `clip.saved` and an explicit refresh can arrive together).
+    /// Serializes scans (focus, `clip.saved` and an explicit refresh can arrive together).
     pub(super) running: tokio::sync::Mutex<()>,
     /// Files read by `read_clip_info` since start (tests check that a rescan reads nothing).
     probes: AtomicUsize,

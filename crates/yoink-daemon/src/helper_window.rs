@@ -129,7 +129,7 @@ impl HelperWindow {
             lpszClassName: class,
             ..Default::default()
         };
-        // SAFETY: `wc` is fully initialised and its strings are static. Registering twice in one
+        // SAFETY: `wc` is fully initialized and its strings are static. Registering twice in one
         // process fails harmlessly (only one window per helper process exists).
         let _ = unsafe { RegisterClassExW(&wc) };
         // SAFETY: the class is registered; the window belongs to this thread.

@@ -14,7 +14,7 @@
     path: string;
     /** `body` (default) or `small` type. */
     size?: 'body' | 'small';
-    /** Text colour: --fg-0 (default) or --fg-1. */
+    /** Text color: --fg-0 (default) or --fg-1. */
     muted?: boolean;
   }
 

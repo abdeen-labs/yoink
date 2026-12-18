@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Abdeen Industries
 
-# Checks the licence header of every source file and the licence field of every manifest.
+# Checks the license header of every source file and the license field of every manifest.
 # Walks the files git tracks plus untracked files that are not ignored. Exits 1 listing every
 # offender, 0 when all files pass. PowerShell 5.1 compatible.
 
@@ -59,13 +59,13 @@ foreach ($f in $files) {
     $name = Split-Path -Leaf $f
 
     if ($slashExt -contains $ext) {
-        if (-not (Test-LineHeader $f '//')) { $offenders.Add("$f : missing '//' licence header") }
+        if (-not (Test-LineHeader $f '//')) { $offenders.Add("$f : missing '//' license header") }
     } elseif ($ext -eq '.css') {
-        if (-not (Test-BlockHeader $f '/*' '*/')) { $offenders.Add("$f : missing '/* */' licence header") }
+        if (-not (Test-BlockHeader $f '/*' '*/')) { $offenders.Add("$f : missing '/* */' license header") }
     } elseif ($hashExt -contains $ext) {
-        if (-not (Test-LineHeader $f '#')) { $offenders.Add("$f : missing '#' licence header") }
+        if (-not (Test-LineHeader $f '#')) { $offenders.Add("$f : missing '#' license header") }
     } elseif ($markupExt -contains $ext) {
-        if (-not (Test-BlockHeader $f '<!--' '-->')) { $offenders.Add("$f : missing '<!-- -->' licence header") }
+        if (-not (Test-BlockHeader $f '<!--' '-->')) { $offenders.Add("$f : missing '<!-- -->' license header") }
     }
 
     if ($name -eq 'Cargo.toml') {
@@ -83,7 +83,7 @@ foreach ($f in $files) {
 }
 
 if ($offenders.Count -gt 0) {
-    Write-Host "check-headers: $($offenders.Count) file(s) fail the licence check:"
+    Write-Host "check-headers: $($offenders.Count) file(s) fail the license check:"
     foreach ($o in $offenders) { Write-Host "  $o" }
     exit 1
 }

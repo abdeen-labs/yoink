@@ -8,7 +8,7 @@
 //! Every child runs with `YOINK_PROFILE=t24` and `YOINK_DATA_DIR` pointing at a fresh folder
 //! under `%TEMP%`, which is deleted at the end of each test (clips included). Clips are only
 //! inspected for container structure, except in `device_mode`, which decodes the audio of its
-//! own clip into memory and computes levels at its test tone's frequency and neighbours only;
+//! own clip into memory and computes levels at its test tone's frequency and neighbors only;
 //! no picture or sound is kept.
 //!
 //! The real foreground window never enters a test: every child gets

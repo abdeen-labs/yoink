@@ -44,5 +44,5 @@ apps/ui/src-tauri/gen/
 # Packaging: downloaded FFmpeg (scripts/fetch-ffmpeg.ps1); dist/ (scripts/package.ps1) is ignored above
 vendor/
 # Packaging: what package.ps1 -Installer stages for the Tauri bundler (the recorder as an external
-# binary, the licence files, the README, FFmpeg with -Ffmpeg)
+# binary, the license files, the README, FFmpeg with -Ffmpeg)
 apps/ui/src-tauri/installer/stage/

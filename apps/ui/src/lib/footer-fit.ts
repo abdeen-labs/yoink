@@ -15,11 +15,11 @@ export interface FooterFit {
   hints: number[];
   /** Space between two shown hint groups. */
   hintGap: number;
-  /** The least space between the hints and either neighbour. */
+  /** The least space between the hints and either neighbor. */
   minGap: number;
 }
 
-/** How many hint groups (from the first) fit centred between the left and right groups. */
+/** How many hint groups (from the first) fit centered between the left and right groups. */
 export function hintsThatFit(f: FooterFit): number {
   for (let n = f.hints.length; n > 0; n--) {
     const shown = f.hints.slice(0, n);

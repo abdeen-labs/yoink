@@ -209,7 +209,7 @@ async function run(): Promise<void> {
     q.beginEdit('replay.seconds');
     q.change((s) => (s.replay.seconds = 45));
     clock.advance(600);
-    // The page goes on typing; the recorder answers with a sanitised value for both fields.
+    // The page goes on typing; the recorder answers with a sanitized value for both fields.
     const answer = structuredClone(calls[0]!.settings);
     answer.replay.seconds = 44;
     answer.games.always = ['x.exe'];

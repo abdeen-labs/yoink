@@ -94,7 +94,7 @@ pub fn run(keep: bool, events: u32) -> i32 {
     };
     println!("ffmpeg: {}", ffmpeg.display());
     let dir = std::env::temp_dir().join(format!("yoink-selftest-{}", std::process::id()));
-    let result = record(&dir, events).and_then(|rec| analyse(&ffmpeg, &rec, keep));
+    let result = record(&dir, events).and_then(|rec| analyze(&ffmpeg, &rec, keep));
     let code = match result {
         Ok(true) => 0,
         Ok(false) => 1,
@@ -310,7 +310,7 @@ fn record(dir: &Path, events: u32) -> Result<Recording, Failure> {
 }
 
 /// Decodes, finds the onsets, prints the table and the verdict (`Ok(pass)`).
-fn analyse(ffmpeg: &Path, rec: &Recording, keep: bool) -> Result<bool, Failure> {
+fn analyze(ffmpeg: &Path, rec: &Recording, keep: bool) -> Result<bool, Failure> {
     let fps = rec.fps.max(1);
     let source = if rec.produced.iter().any(|p| p.source == FlashSource::Flush) {
         "flush"

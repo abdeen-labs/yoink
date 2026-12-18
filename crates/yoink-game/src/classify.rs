@@ -279,9 +279,9 @@ const COVER_TOLERANCE: i32 = 1;
 
 /// Classifies one window. Pure: no system calls, no allocation.
 ///
-/// Order: no process, own process, `never`, hidden, cloaked, tool window, minimised, shell
+/// Order: no process, own process, `never`, hidden, cloaked, tool window, minimized, shell
 /// class, then `always` (the user's explicit choice beats the built-in list), the built-in
-/// non-games, covers its monitor (not maximised), game library path, else not game-like.
+/// non-games, covers its monitor (not maximized), game library path, else not game-like.
 pub fn classify(w: &WindowInfo, rules: &GameRules) -> Verdict {
     use Rejection::*;
     if w.pid == 0 {

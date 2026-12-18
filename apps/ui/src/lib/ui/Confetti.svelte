@@ -2,7 +2,7 @@
      Copyright 2026 Abdeen Industries -->
 <!--
   Confetti (ui-spec 2.5): fourteen pieces, seven dots and seven sparkles in the six candy
-  colours and the accent, fly outwards from this element's position over the upper half-circle,
+  colors and the accent, fly outwards from this element's position over the upper half-circle,
   turning and fading, once over --t-confetti, and are then removed from the document. The
   directions and distances are a fixed table (no randomness). Nothing is rendered under reduced
   motion; no timer or animation outlives the run. Decoration: aria-hidden.
@@ -16,10 +16,10 @@
     /** Turn while flying, in degrees. */
     turn: number;
     kind: 'dot' | 'spark';
-    colour: string;
+    color: string;
   }
 
-  const COLOURS = [
+  const COLORS = [
     'var(--candy-1)',
     'var(--candy-2)',
     'var(--candy-3)',
@@ -29,7 +29,7 @@
     'var(--accent)',
   ] as const;
 
-  // Alternating dots and sparkles from right to left; each kind uses all seven colours once.
+  // Alternating dots and sparkles from right to left; each kind uses all seven colors once.
   const TABLE: readonly [number, number, number][] = [
     [8, 0.62, 160],
     [20, 0.94, -220],
@@ -52,7 +52,7 @@
     reach,
     turn,
     kind: i % 2 === 0 ? 'dot' : 'spark',
-    colour: COLOURS[(i % 2 === 0 ? i / 2 : (i - 1) / 2 + 3) % COLOURS.length] ?? 'var(--accent)',
+    color: COLORS[(i % 2 === 0 ? i / 2 : (i - 1) / 2 + 3) % COLORS.length] ?? 'var(--accent)',
   }));
 </script>
 
@@ -116,9 +116,9 @@
   {#if running}
     {#each PIECES as p, i (i)}
       {#if p.kind === 'dot'}
-        <span class="piece dot" style:background={p.colour}></span>
+        <span class="piece dot" style:background={p.color}></span>
       {:else}
-        <span class="piece spark"><Mark size="var(--confetti-spark)" color={p.colour} /></span>
+        <span class="piece spark"><Mark size="var(--confetti-spark)" color={p.color} /></span>
       {/if}
     {/each}
   {/if}

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-// Third-party licences of a Yoink build.
+// Third-party licenses of a Yoink build.
 //
 //   node scripts/licenses.mjs --self-test
-//       Runs the licence-expression evaluator's test cases.
+//       Runs the license-expression evaluator's test cases.
 //   node scripts/licenses.mjs --out <file> [--notices <file>]
 //       Collects every third-party package that ships in yoinkd.exe or yoink.exe, applies the
-//       licence policy, checks THIRD_PARTY_NOTICES and writes THIRD_PARTY_LICENSES.txt to <file>.
+//       license policy, checks THIRD_PARTY_NOTICES and writes THIRD_PARTY_LICENSES.txt to <file>.
 //   node scripts/licenses.mjs --check [--notices <file>]
 //       Policy and THIRD_PARTY_NOTICES check only; writes nothing.
-//   --list   also prints the package table and a count per licence expression.
+//   --list   also prints the package table and a count per license expression.
 //
 // Rust: `cargo metadata --locked --offline` for x86_64-pc-windows-msvc, the resolve graph walked
 // from yoink-daemon and yoink-ui along normal dependencies (workspace members are walked through
@@ -36,8 +36,8 @@ const TARGET = 'x86_64-pc-windows-msvc';
 const SHIPPED_CRATES = ['yoink-daemon', 'yoink-ui'];
 
 // Components in the binaries that are not packages of either ecosystem, so no package directory
-// carries their licence text. A person adds each text at `file` (relative to the repository; the
-// directory can be replaced by YOINK_LICENCE_TEXTS_DIR, used by the self-test). Never written by
+// carries their license text. A person adds each text at `file` (relative to the repository; the
+// directory can be replaced by YOINK_LICENSE_TEXTS_DIR, used by the self-test). Never written by
 // this script.
 const NON_PACKAGE_COMPONENTS = [
   {
@@ -46,12 +46,12 @@ const NON_PACKAGE_COMPONENTS = [
     copyright: 'Microsoft Corporation',
     binary: 'yoink.exe (linked in through the webview2-com-sys crate)',
     published: 'the Microsoft.Web.WebView2 NuGet package, file LICENSE.txt',
-    file: 'scripts/licence-texts/webview2-sdk.txt',
+    file: 'scripts/license-texts/webview2-sdk.txt',
   },
 ];
 
 function componentTextPath(c) {
-  const dir = process.env.YOINK_LICENCE_TEXTS_DIR;
+  const dir = process.env.YOINK_LICENSE_TEXTS_DIR;
   return dir ? path.join(dir, path.basename(c.file)) : path.join(ROOT, ...c.file.split('/'));
 }
 
@@ -67,15 +67,15 @@ function componentSection(components) {
     if (fs.existsSync(p)) {
       L.push(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\n+$/, ''), '');
     } else {
-      L.push(`The licence text of this component has not been added yet: it is published in ${c.published}, and belongs in ${c.file}.`, '');
-      warnings.push(`${c.short} licence text not added (put LICENSE.txt from ${c.published.replace(/, file LICENSE\.txt$/, '')} at ${c.file})`);
+      L.push(`The license text of this component has not been added yet: it is published in ${c.published}, and belongs in ${c.file}.`, '');
+      warnings.push(`${c.short} license text not added (put LICENSE.txt from ${c.published.replace(/, file LICENSE\.txt$/, '')} at ${c.file})`);
     }
   }
   return { lines: L, warnings };
 }
 
 // ---------------------------------------------------------------------------------------------
-// Licence policy
+// License policy
 
 export const ALLOWED = new Set([
   'MIT',
@@ -93,8 +93,8 @@ export const ALLOWED = new Set([
   'BSL-1.0',
   'Unlicense',
   'MPL-2.0',
-  // A font licence (Allo, D-47): it lets the font be bundled and redistributed with any program,
-  // including an Apache-2.0 one, when shipped unmodified with its copyright notice and licence text.
+  // A font license (Allo, D-47): it lets the font be bundled and redistributed with any program,
+  // including an Apache-2.0 one, when shipped unmodified with its copyright notice and license text.
   'OFL-1.1',
 ]);
 
@@ -119,13 +119,13 @@ function tokenize(expr) {
 //   with := atom ("WITH" id)?
 //   atom := id | "(" or ")"
 function parse(expr) {
-  if (typeof expr !== 'string' || expr.trim() === '') throw new Error('empty licence expression');
+  if (typeof expr !== 'string' || expr.trim() === '') throw new Error('empty license expression');
   const t = tokenize(expr);
   let i = 0;
   const isOp = (x) => x === 'OR' || x === 'AND' || x === 'WITH' || x === '/' || x === '(' || x === ')';
   const id = () => {
     const x = t[i];
-    if (x === undefined || isOp(x)) throw new Error(`expected a licence identifier at token ${i + 1}`);
+    if (x === undefined || isOp(x)) throw new Error(`expected a license identifier at token ${i + 1}`);
     i++;
     return x;
   };
@@ -143,7 +143,7 @@ function parse(expr) {
     const a = atom();
     if (t[i] === 'WITH') {
       i++;
-      if (!a.id) throw new Error('WITH must follow a licence identifier');
+      if (!a.id) throw new Error('WITH must follow a license identifier');
       return { id: `${a.id} WITH ${id()}` };
     }
     return a;
@@ -181,9 +181,9 @@ export function evaluate(expr) {
   try {
     tree = parse(expr);
   } catch (e) {
-    return { ok: false, reason: `cannot parse licence expression ${JSON.stringify(expr ?? null)}: ${e.message}` };
+    return { ok: false, reason: `cannot parse license expression ${JSON.stringify(expr ?? null)}: ${e.message}` };
   }
-  if (!satisfiable(tree)) return { ok: false, reason: `licence ${JSON.stringify(expr)} is not satisfiable from the allow-list` };
+  if (!satisfiable(tree)) return { ok: false, reason: `license ${JSON.stringify(expr)} is not satisfiable from the allow-list` };
   return { ok: true };
 }
 
@@ -237,24 +237,24 @@ function selfTest() {
     console.log(`  ${pass ? 'ok  ' : 'FAIL'} ${JSON.stringify(expr ?? null).padEnd(55)} -> ${got.ok ? 'allowed' : 'rejected'}${pass ? '' : ` (expected ${want ? 'allowed' : 'rejected'})`}`);
   }
   // Non-package components: text present and text missing, in a temporary directory.
-  const saved = process.env.YOINK_LICENCE_TEXTS_DIR;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yoink-licences-selftest-'));
+  const saved = process.env.YOINK_LICENSE_TEXTS_DIR;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yoink-licenses-selftest-'));
   let total = cases.length + 2;
   try {
-    process.env.YOINK_LICENCE_TEXTS_DIR = tmp;
+    process.env.YOINK_LICENSE_TEXTS_DIR = tmp;
     const c = NON_PACKAGE_COMPONENTS[0];
     const missing = componentSection([c]);
     const okMissing = missing.warnings.length === 1 && missing.lines.join('\n').includes('has not been added yet');
     if (!okMissing) failed++;
     console.log(`  ${okMissing ? 'ok  ' : 'FAIL'} component text missing -> one warning, section says so`);
-    fs.writeFileSync(path.join(tmp, path.basename(c.file)), 'SELF-TEST LICENCE TEXT\r\nline 2\r\n');
+    fs.writeFileSync(path.join(tmp, path.basename(c.file)), 'SELF-TEST LICENSE TEXT\r\nline 2\r\n');
     const present = componentSection([c]);
-    const okPresent = present.warnings.length === 0 && present.lines.join('\n').includes('SELF-TEST LICENCE TEXT\nline 2') && !present.lines.join('\n').includes('not been added');
+    const okPresent = present.warnings.length === 0 && present.lines.join('\n').includes('SELF-TEST LICENSE TEXT\nline 2') && !present.lines.join('\n').includes('not been added');
     if (!okPresent) failed++;
     console.log(`  ${okPresent ? 'ok  ' : 'FAIL'} component text present -> text included, no warning`);
   } finally {
-    if (saved === undefined) delete process.env.YOINK_LICENCE_TEXTS_DIR;
-    else process.env.YOINK_LICENCE_TEXTS_DIR = saved;
+    if (saved === undefined) delete process.env.YOINK_LICENSE_TEXTS_DIR;
+    else process.env.YOINK_LICENSE_TEXTS_DIR = saved;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
   console.log(`licenses self-test: ${total - failed} of ${total} cases passed`);
@@ -264,11 +264,11 @@ function selfTest() {
 // ---------------------------------------------------------------------------------------------
 // Collection
 
-// OFL: fonts under the SIL Open Font License ship their licence as OFL.txt.
-const LICENCE_FILE = /^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE|COPYRIGHT|OFL)/i;
+// OFL: fonts under the SIL Open Font License ship their license as OFL.txt.
+const LICENSE_FILE = /^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE|COPYRIGHT|OFL)/i;
 
-/** Top-level licence files of a package directory, sorted by name. */
-function licenceFiles(dir) {
+/** Top-level license files of a package directory, sorted by name. */
+function licenseFiles(dir) {
   let names;
   try {
     names = fs.readdirSync(dir, { withFileTypes: true });
@@ -276,13 +276,13 @@ function licenceFiles(dir) {
     return [];
   }
   return names
-    .filter((d) => d.isFile() && LICENCE_FILE.test(d.name))
+    .filter((d) => d.isFile() && LICENSE_FILE.test(d.name))
     .map((d) => d.name)
     .sort(cmp)
-    .map((name) => ({ name, text: normalise(fs.readFileSync(path.join(dir, name), 'utf8')) }));
+    .map((name) => ({ name, text: normalize(fs.readFileSync(path.join(dir, name), 'utf8')) }));
 }
 
-function normalise(text) {
+function normalize(text) {
   return text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n+$/, '') + '\n';
 }
 
@@ -346,7 +346,7 @@ function rustPackages() {
       license: p.license ?? null,
       url: p.repository || p.homepage || `https://crates.io/crates/${p.name}`,
       authors: p.authors ?? [],
-      files: licenceFiles(path.dirname(p.manifest_path)),
+      files: licenseFiles(path.dirname(p.manifest_path)),
     }));
 
   // Direct dependencies: every crate named in a member's manifest that is not a member, with the
@@ -387,7 +387,7 @@ async function bundledNpmPackages() {
   // then removes entirely (esm-env, whose constants are inlined): listing them is the safe side.
   const ids = new Set();
   const collector = {
-    name: 'yoink-licence-collector',
+    name: 'yoink-license-collector',
     buildEnd() {
       for (const id of this.getModuleIds()) ids.add(id);
     },
@@ -472,7 +472,7 @@ async function npmPackages() {
       license: typeof p.license === 'string' ? p.license : null,
       url: cleanUrl(repo) || p.homepage || `https://www.npmjs.com/package/${name}`,
       authors: author ? [author] : [],
-      files: licenceFiles(dir),
+      files: licenseFiles(dir),
     };
   });
   // Direct npm dependencies for the notices check: package.json's dependencies and
@@ -523,7 +523,7 @@ function parseNotices(text) {
     }
     if (!section) continue;
     const m = /^(\S+) (\d\S*)(?: \(.*\))?$/.exec(line);
-    const l = /^\s+Licence:\s+(.+?)\s*$/.exec(lines[i + 1] ?? '');
+    const l = /^\s+License:\s+(.+?)\s*$/.exec(lines[i + 1] ?? '');
     if (m && l) {
       const list = out[section].get(m[1]) ?? [];
       list.push({ version: m[2], license: l[1] });
@@ -540,11 +540,11 @@ function noticeErrors(noticesFile, rustDirect, npmDirect) {
     for (const d of deps) {
       const entries = notices[eco].get(d.name);
       if (!entries) {
-        errors.push(`missing: ${label} ${d.name} ${d.version} (${d.license ?? 'no licence'})`);
+        errors.push(`missing: ${label} ${d.name} ${d.version} (${d.license ?? 'no license'})`);
       } else if (!entries.some((e) => e.version === d.version)) {
         errors.push(`stale: ${label} ${d.name}: notices say ${entries.map((e) => e.version).join(', ')}, the build uses ${d.version}`);
       } else if (!entries.some((e) => e.version === d.version && e.license === d.license)) {
-        errors.push(`stale: ${label} ${d.name} ${d.version}: notices say licence ${JSON.stringify(entries[0].license)}, the package declares ${JSON.stringify(d.license)}`);
+        errors.push(`stale: ${label} ${d.name} ${d.version}: notices say license ${JSON.stringify(entries[0].license)}, the package declares ${JSON.stringify(d.license)}`);
       }
     }
   };
@@ -570,7 +570,7 @@ function render(packages) {
     (a, b) => cmp(a.eco === 'rust' ? 0 : 1, b.eco === 'rust' ? 0 : 1) || cmp(a.name, b.name) || cmpVersion(a.version, b.version),
   );
   const hash = (t) => createHash('sha256').update(t, 'utf8').digest('hex');
-  const apache = normalise(fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8'));
+  const apache = normalize(fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8'));
   const apacheHash = hash(apache);
 
   // Distinct texts in order of first use.
@@ -588,15 +588,15 @@ function render(packages) {
   }
   const L = [];
   const rule = (ch, s) => ch.repeat(s.length);
-  const title = `Yoink ${version}: third-party licences`;
+  const title = `Yoink ${version}: third-party licenses`;
   L.push(title, rule('=', title), '');
   L.push(
     'Yoink is licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).',
     'yoinkd.exe and yoink.exe contain the third-party components listed below, each under its own',
-    'licence. Where a component offers a choice of licences, Yoink uses it under one of them that',
+    'license. Where a component offers a choice of licenses, Yoink uses it under one of them that',
     'is compatible with Apache-2.0. This file is generated by scripts/licenses.mjs from Cargo.lock,',
     "apps/ui/package-lock.json and each package's own files. ffmpeg.exe, when included, is a",
-    'separate program under its own licence: see FFMPEG-LICENSE.txt and THIRD_PARTY_NOTICES.',
+    'separate program under its own license: see FFMPEG-LICENSE.txt and THIRD_PARTY_NOTICES.',
     '',
   );
   const rust = sorted.filter((p) => p.eco === 'rust');
@@ -604,26 +604,26 @@ function render(packages) {
   const table = (heading, list) => {
     L.push(heading, rule('-', heading), '');
     for (const p of list) {
-      L.push(`${p.name} ${p.version}`, `    Licence: ${p.license}`, `    Source:  ${p.url}`);
+      L.push(`${p.name} ${p.version}`, `    License: ${p.license}`, `    Source:  ${p.url}`);
     }
     L.push('');
   };
   const rustHeading = `Rust crates (${rust.length})`;
   L.push(rustHeading, rule('-', rustHeading), '');
   L.push('The crates of yoinkd.exe and yoink.exe. The list includes build-time crates (procedural macros', 'and their dependencies) whose code is not in the binaries.', '');
-  for (const p of rust) L.push(`${p.name} ${p.version}`, `    Licence: ${p.license}`, `    Source:  ${p.url}`);
+  for (const p of rust) L.push(`${p.name} ${p.version}`, `    License: ${p.license}`, `    Source:  ${p.url}`);
   L.push('');
   table(`npm packages (${npm.length}, compiled into the user interface bundle inside yoink.exe)`, npm);
 
   if (noFiles.length) {
-    const h = 'Components that ship no licence file';
+    const h = 'Components that ship no license file';
     L.push(h, rule('-', h), '');
-    L.push('These packages declare their licence in their metadata only. The standard text of each');
-    L.push('licence applies; the Apache License 2.0 text is included below, from Yoink\'s own LICENSE.', '');
+    L.push('These packages declare their license in their metadata only. The standard text of each');
+    L.push('license applies; the Apache License 2.0 text is included below, from Yoink\'s own LICENSE.', '');
     for (const p of noFiles) {
-      L.push(`${p.name} ${p.version} (${p.eco})`, `    Licence: ${p.license}`);
+      L.push(`${p.name} ${p.version} (${p.eco})`, `    License: ${p.license}`);
       L.push(`    Authors: ${p.authors.length ? p.authors.join('; ') : '(not stated)'}`);
-      if (/Apache-2\.0/.test(p.license ?? '')) use(apache, `${p.name} ${p.version} (no licence file; Apache-2.0)`);
+      if (/Apache-2\.0/.test(p.license ?? '')) use(apache, `${p.name} ${p.version} (no license file; Apache-2.0)`);
     }
     L.push('');
   }
@@ -632,7 +632,7 @@ function render(packages) {
 
   if (!texts.has(apacheHash)) use(apache, "Yoink's own LICENSE (Apache License 2.0)");
 
-  const h = `Licence texts (${texts.size} distinct)`;
+  const h = `License texts (${texts.size} distinct)`;
   L.push(h, rule('-', h), '');
   let n = 0;
   for (const { text, users } of texts.values()) {
@@ -673,7 +673,7 @@ async function main(argv) {
   if (npm.extra.length) console.log(`licenses: in the bundle beyond package.json dependencies and svelte: ${npm.extra.join(', ')}`);
 
   if (opt.list) {
-    for (const p of all) console.log(`  ${p.eco.padEnd(4)} ${`${p.name} ${p.version}`.padEnd(48)} ${p.license}  [${p.files.map((f) => f.name).join(', ') || 'no licence file'}]`);
+    for (const p of all) console.log(`  ${p.eco.padEnd(4)} ${`${p.name} ${p.version}`.padEnd(48)} ${p.license}  [${p.files.map((f) => f.name).join(', ') || 'no license file'}]`);
     const counts = new Map();
     for (const p of all) counts.set(p.license, (counts.get(p.license) ?? 0) + 1);
     console.log('licenses: expressions');
@@ -687,7 +687,7 @@ async function main(argv) {
     console.log(`licenses: POLICY FAILED for ${pol.length} package(s):`);
     for (const e of pol) console.log(`  ${e}`);
   } else {
-    console.log('licenses: policy OK (every licence expression is satisfiable from the allow-list)');
+    console.log('licenses: policy OK (every license expression is satisfiable from the allow-list)');
   }
   const not = noticeErrors(opt.notices, rust.direct, npm.direct);
   if (not.length) {
@@ -695,7 +695,7 @@ async function main(argv) {
     console.log(`licenses: ${path.basename(opt.notices)} is missing or stale for ${not.length} dependency(ies):`);
     for (const e of not) console.log(`  ${e}`);
   } else {
-    console.log(`licenses: ${path.basename(opt.notices)} lists every direct dependency (${rust.direct.length} crates, ${npm.direct.length} npm packages) with current version and licence`);
+    console.log(`licenses: ${path.basename(opt.notices)} lists every direct dependency (${rust.direct.length} crates, ${npm.direct.length} npm packages) with current version and license`);
   }
   if (failed) return 1;
 

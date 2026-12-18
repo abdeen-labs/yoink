@@ -13,7 +13,7 @@ thread_local! {
 
 struct Counting;
 
-// SAFETY: every method forwards to `System` unchanged; counting touches only a const-initialised
+// SAFETY: every method forwards to `System` unchanged; counting touches only a const-initialized
 // thread-local `Cell` (no allocation, no destructor), so it cannot recurse into the allocator.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {

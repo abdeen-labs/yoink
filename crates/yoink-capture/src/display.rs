@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! HDR state of a monitor: `IDXGIOutput6::GetDesc1` for the colour space and peak, and
+//! HDR state of a monitor: `IDXGIOutput6::GetDesc1` for the color space and peak, and
 //! `DisplayConfigGetDeviceInfo(DISPLAYCONFIG_SDR_WHITE_LEVEL)` for the SDR white level.
 
 use windows::Win32::Devices::Display::{
@@ -17,10 +17,10 @@ use windows::core::Interface;
 
 use crate::tonemap::{DEFAULT_PEAK_NITS, DEFAULT_SDR_WHITE_NITS};
 
-/// What Windows reports about a monitor's colour mode.
+/// What Windows reports about a monitor's color mode.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DisplayState {
-    /// The monitor is in HDR (advanced colour, PQ / BT.2020) mode.
+    /// The monitor is in HDR (advanced color, PQ / BT.2020) mode.
     pub hdr: bool,
     /// SDR content brightness in nits (`SDRWhiteLevel / 1000 * 80`; 203 if unknown).
     pub sdr_white_nits: f32,

@@ -125,7 +125,7 @@
   {/snippet}
 </Row>
 
-<Row label="Always a game" help="For games Yoink does not recognise." paths={['games.always']}>
+<Row label="Always a game" help="For games Yoink does not recognize." paths={['games.always']}>
   {#snippet children(id)}
     <AppList
       apps={s.games.always}

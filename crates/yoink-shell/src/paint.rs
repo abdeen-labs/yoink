@@ -2,11 +2,11 @@
 // Copyright 2026 Abdeen Industries
 
 //! Painting the toast with GDI (ui-spec 10). Layout at 96 DPI (300 x 64), scaled to the
-//! monitor's DPI: the mark, 28 px, at x 16..44 and centred vertically (y 18..46), in the accent
-//! or, for a failure, the error colour; text from x = 56 to 16 px before the right edge, the two
-//! lines centred as a pair: line 1 in y 14..34 (Segoe UI Variable Display 15 px bold), line 2 in
+//! monitor's DPI: the mark, 28 px, at x 16..44 and centered vertically (y 18..46), in the accent
+//! or, for a failure, the error color; text from x = 56 to 16 px before the right edge, the two
+//! lines centered as a pair: line 1 in y 14..34 (Segoe UI Variable Display 15 px bold), line 2 in
 //! y 34..50 (Segoe UI Variable Text 12 px regular). No font or image file is loaded: the mark is
-//! rasterised by `icon::render_mark` and the faces are the system's.
+//! rasterized by `icon::render_mark` and the faces are the system's.
 
 use std::ffi::c_void;
 use std::sync::OnceLock;
@@ -55,7 +55,7 @@ pub fn paint_toast(hdc: isize, width: i32, height: i32, dpi: u32, content: &Toas
 }
 
 /// As [`paint_toast`]; with `own_border` a 1 px `#3F3960` frame is drawn too (used when DWM
-/// refused the border colour).
+/// refused the border color).
 pub(crate) fn paint(
     hdc: HDC,
     width: i32,
@@ -190,7 +190,7 @@ unsafe fn fill(hdc: HDC, rc: &RECT, rgb: u32) {
     }
 }
 
-/// Draws one line, single line, vertically centred in `rc`, ending with an ellipsis if it does
+/// Draws one line, single line, vertically centered in `rc`, ending with an ellipsis if it does
 /// not fit, clipped to `rc`.
 ///
 /// # Safety

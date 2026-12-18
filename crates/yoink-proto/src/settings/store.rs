@@ -31,10 +31,10 @@ pub enum LoadOutcome {
     },
 }
 
-/// Result of [`load`]: the settings to use (always sanitised) and what happened.
+/// Result of [`load`]: the settings to use (always sanitized) and what happened.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoadResult {
-    /// Sanitised settings.
+    /// Sanitized settings.
     pub settings: Settings,
     /// What happened.
     pub outcome: LoadOutcome,
@@ -152,7 +152,7 @@ mod tests {
     }
 
     #[test]
-    fn good_file_is_loaded_and_sanitised() {
+    fn good_file_is_loaded_and_sanitized() {
         let dir = TempDir::new("good");
         let path = dir.0.join("settings.json");
         fs::write(

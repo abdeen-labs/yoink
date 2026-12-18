@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! The settings schema (`settings.json`), its defaults, sanitising, the restart set and the
+//! The settings schema (`settings.json`), its defaults, sanitizing, the restart set and the
 //! replay-buffer size maths. See `docs/architecture.md` section 13.
 //!
 //! Reading is lenient: unknown fields are ignored, missing fields take their defaults, and a
@@ -40,7 +40,7 @@ const RING_OVERHEAD_BYTES: u64 = 8 * 1024 * 1024;
 pub struct Settings {
     /// Schema version; always 1.
     pub version: u32,
-    /// General behaviour.
+    /// General behavior.
     pub general: GeneralSettings,
     /// Replay length and hotkey.
     pub replay: ReplaySettings,
@@ -838,7 +838,7 @@ mod tests {
     }
 
     #[test]
-    fn default_serialises_to_document() {
+    fn default_serializes_to_document() {
         let v = serde_json::to_value(Settings::default()).unwrap();
         assert_eq!(v, default_json());
         assert_eq!(parse(default_json()), Settings::default());
@@ -1145,7 +1145,7 @@ mod tests {
         // The app lists are kept untouched in device mode.
         assert_eq!(s.audio.comms.apps, CommsSettings::default().apps);
         assert_eq!(s.audio.game.exclude, GameAudioSettings::default().exclude);
-        // Round trip, sanitised or not.
+        // Round trip, sanitized or not.
         let text = serde_json::to_string(&s).unwrap();
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), s);
         assert_eq!(s.clone().sanitized(), s);

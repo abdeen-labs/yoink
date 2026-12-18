@@ -220,7 +220,7 @@ svg {
   border: 0;
 }
 
-/* Scroll bars: thin, rounded, in the window's colours. (The standard scrollbar-width and
+/* Scroll bars: thin, rounded, in the window's colors. (The standard scrollbar-width and
    scrollbar-color would switch these off in Chromium, so they are not set.) */
 ::-webkit-scrollbar {
   width: var(--scrollbar);

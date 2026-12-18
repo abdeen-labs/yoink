@@ -185,7 +185,7 @@
     grid-column: 1 / -1;
   }
 
-  /* Custom: the name (20) and the 22 px field fill the tile, centred in its height. */
+  /* Custom: the name (20) and the 22 px field fill the tile, centered in its height. */
   .custom {
     padding-block: calc((var(--export-tile-h) - var(--lh-label) - var(--h-compact)) / 2);
   }

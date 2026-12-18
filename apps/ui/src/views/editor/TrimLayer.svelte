@@ -243,7 +243,7 @@
     cursor: grabbing;
   }
 
-  /* A handle: 20 px wide over the full timeline height, centred on its grip. */
+  /* A handle: 20 px wide over the full timeline height, centered on its grip. */
   .handle {
     position: absolute;
     top: 0;

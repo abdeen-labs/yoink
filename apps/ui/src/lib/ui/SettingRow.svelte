@@ -18,7 +18,7 @@
     /** Inline status beside the control. */
     status?: StatusMessage | null;
     /**
-     * A switched-off track's rows: label, help and controls in --fg-3, the colour of disabled
+     * A switched-off track's rows: label, help and controls in --fg-3, the color of disabled
      * controls, while the controls stay usable.
      */
     dim?: boolean;
@@ -86,7 +86,7 @@
     color: var(--fg-3);
   }
 
-  /* The controls of a dimmed row take the disabled colour (--fg-3) without being disabled. */
+  /* The controls of a dimmed row take the disabled color (--fg-3) without being disabled. */
   .dim .control :global(:is(select, input, button, .chevron, .unit, .text, [role='radio'])) {
     color: var(--fg-3);
   }

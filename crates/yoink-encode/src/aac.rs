@@ -111,7 +111,7 @@ fn new_sample(bytes: u32) -> Result<(IMFSample, IMFMediaBuffer), EncodeError> {
 
 impl AacEncoder {
     /// Creates an encoder at `bitrate_kbps` (96, 128, 160 or 192). The calling thread must have
-    /// COM initialised (MTA).
+    /// COM initialized (MTA).
     pub fn new(bitrate_kbps: u32) -> Result<Self, EncodeError> {
         let bytes_per_sec = aac_bytes_per_second(bitrate_kbps).ok_or_else(|| {
             EncodeError::InvalidConfig(format!(

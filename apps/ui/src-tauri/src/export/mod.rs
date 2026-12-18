@@ -48,7 +48,7 @@ pub const PROGRESS_EVENT: &str = "export://progress";
 pub const FINISHED_EVENT: &str = "export://finished";
 /// At most ten progress events a second.
 pub const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
-/// How long closing the window waits for a cancelled job to clean up.
+/// How long closing the window waits for a canceled job to clean up.
 pub const SHUTDOWN_WAIT: Duration = Duration::from_secs(3);
 
 /// Runs an export (`yoink_export::run`, or a stand-in in tests).
@@ -274,7 +274,7 @@ struct Running {
     cancel: Arc<AtomicBool>,
 }
 
-/// One job at a time; `idle` is signalled when the slot empties.
+/// One job at a time; `idle` is signaled when the slot empties.
 #[derive(Default)]
 pub(crate) struct Slot {
     running: Mutex<Option<Running>>,

@@ -11,7 +11,7 @@
 
 use yoink_proto::settings::Settings;
 
-/// What to apply for one change. Compare both sides after sanitising.
+/// What to apply for one change. Compare both sides after sanitizing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Changes {
     /// Restart the pipeline.

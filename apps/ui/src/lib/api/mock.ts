@@ -196,16 +196,16 @@ class LevelWalk {
   private level: number;
 
   constructor(
-    private readonly centre: number,
+    private readonly center: number,
     private readonly spread: number,
     private readonly burst = 0,
   ) {
-    this.level = centre;
+    this.level = center;
   }
 
   next(): [number, number] {
     this.level += (Math.random() - 0.5) * this.spread;
-    this.level += (this.centre - this.level) * 0.15;
+    this.level += (this.center - this.level) * 0.15;
     let l = this.level;
     if (this.burst > 0 && Math.random() < this.burst) l = -0.4;
     const left = Math.min(0, l);
@@ -425,8 +425,8 @@ export function createMockBackend(search: string): Backend {
     applyTopics(subscribed);
   }
 
-  // The window controls in the browser preview do nothing but remember a maximised flag, so
-  // Maximise switches to Restore and back (ui-spec 4.2).
+  // The window controls in the browser preview do nothing but remember a maximized flag, so
+  // Maximize switches to Restore and back (ui-spec 4.2).
   let maximized = false;
   const maximizedWatchers = new Set<(maximized: boolean) => void>();
 

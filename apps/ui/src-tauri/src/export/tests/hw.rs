@@ -240,7 +240,7 @@ fn hw_exports() {
     );
 
     // 4. Cancel one second into a 10 MB export: nothing is left, and a new export starts at once.
-    let mut a = args(&clip, "cancelled");
+    let mut a = args(&clip, "canceled");
     a.preset = Preset::TargetSize { bytes: 10_000_000 };
     let s = ex
         .start(caps.clone(), a, ffmpeg_runner(), None, events.clone())
@@ -253,14 +253,14 @@ fn hw_exports() {
     let fin = events.wait_finished(finished, Duration::from_secs(30));
     println!("cancel: ended after {:?}", tc.elapsed());
     assert!(
-        matches!(&fin[finished - 1], FinishedEvent::Failed { code, .. } if code == "cancelled"),
+        matches!(&fin[finished - 1], FinishedEvent::Failed { code, .. } if code == "canceled"),
         "{:?}",
         fin[finished - 1]
     );
     let names = files_in(&dir);
     println!("exports: {names:?}");
     assert!(
-        !names.iter().any(|n| n.starts_with("cancelled")),
+        !names.iter().any(|n| n.starts_with("canceled")),
         "{names:?}"
     );
     assert!(!names.iter().any(|n| n.contains(".part")), "{names:?}");

@@ -33,7 +33,7 @@ pub struct DeleteResult {
     pub failed: Vec<DeleteFailure>,
 }
 
-/// The new path of a rename, after validation: `new_name` trimmed and sanitised, in the same
+/// The new path of a rename, after validation: `new_name` trimmed and sanitized, in the same
 /// folder, with the old extension. Does not touch the file system.
 pub fn renamed_path(src: &Path, new_name: &str) -> Result<PathBuf, IpcErrorDto> {
     let trimmed = new_name.trim();

@@ -281,7 +281,7 @@ fn validate(cfg: &VideoEncoderConfig) -> Result<(), EncodeError> {
 }
 
 /// Opens the best hardware H.264 encoder for `gpu` and `cfg` (see the module docs of
-/// [`crate`]). The calling thread must have COM initialised (MTA).
+/// [`crate`]). The calling thread must have COM initialized (MTA).
 pub fn create_video_encoder(
     gpu: &GpuDevice,
     cfg: &VideoEncoderConfig,

@@ -220,7 +220,7 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
                 geometry.width,
                 geometry.height,
                 if geometry.maximized {
-                    ", maximised"
+                    ", maximized"
                 } else {
                     ""
                 }

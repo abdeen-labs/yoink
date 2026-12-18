@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- An audio lane's header (ui-spec 6.2), padding 6 12: row 1 the track's badge, its name, M and
-     S; row 2 the compact gain slider filled in the track colour and the dB field; at the right
+     S; row 2 the compact gain slider filled in the track color and the dB field; at the right
      edge the lane's vertical meter; the focused lane's bar at the left edge. -->
 <script lang="ts">
   import type { EditorTrack } from '../../lib/api';

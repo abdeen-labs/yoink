@@ -26,8 +26,8 @@ Yoink is free software under the Apache License 2.0.
 - [Building from source](#building-from-source)
 - [Project layout](#project-layout)
 - [Contributing](#contributing)
-- [Acknowledgements](#acknowledgements)
-- [Licence](#licence)
+- [Acknowledgments](#acknowledgments)
+- [License](#license)
 
 ## Status
 
@@ -46,8 +46,8 @@ Version 0.1. Early.
   and briefly used it (the Settings page, changing the hotkey). That first use found a crash that
   closed the window when it was opened while the recorder was already running; it is fixed, and
   an automated smoke test now starts the real window against the real recorder and drives it. It
-  checks that the window has no Windows title bar, that its own Minimise, Maximise and Close
-  buttons are there, that Maximise, Restore and Close work, and that the controls do not drag the
+  checks that the window has no Windows title bar, that its own Minimize, Maximize and Close
+  buttons are there, that Maximize, Restore and Close work, and that the controls do not drag the
   window. Not yet done by a person: saving a clip with the hotkey, the library, the editor and
   export with real clips, dragging the window, resizing it from the edges, the look of its
   border, shadow and corners, and the manual tests in general.
@@ -234,9 +234,9 @@ The portable folder contains:
 | `yoinkd.exe` | The recorder. Runs in the background with a tray icon. |
 | `yoink.exe` | The window: clip library, editor, export and settings. |
 | `README.md` | This file. |
-| `LICENSE`, `NOTICE` | Yoink's licence (Apache-2.0) and copyright notice. |
-| `THIRD_PARTY_NOTICES`, `THIRD_PARTY_LICENSES.txt` | Third-party components and their licence texts. |
-| `BUILD-INFO.txt` | The commit, tool versions, and whether FFmpeg and all licence texts are included. |
+| `LICENSE`, `NOTICE` | Yoink's license (Apache-2.0) and copyright notice. |
+| `THIRD_PARTY_NOTICES`, `THIRD_PARTY_LICENSES.txt` | Third-party components and their license texts. |
+| `BUILD-INFO.txt` | The commit, tool versions, and whether FFmpeg and all license texts are included. |
 | `ffmpeg.exe`, `FFMPEG-LICENSE.txt` | Only in packages built with FFmpeg included. |
 
 Unzip the package into a folder where it can stay, for example a folder in your user profile. No
@@ -303,7 +303,7 @@ default folder, the installed program is in `%LOCALAPPDATA%\Yoink`: delete only 
 ## FFmpeg
 
 Yoink uses FFmpeg for thumbnails, the editor's preview audio and waveforms, and export. FFmpeg is
-a separate program under its own licence (the useful builds, the ones with the x264 encoder, are
+a separate program under its own license (the useful builds, the ones with the x264 encoder, are
 GPL). Yoink never links FFmpeg or contains its code: the window runs `ffmpeg.exe` as a separate
 process. To keep Yoink's own download small and purely Apache-2.0, FFmpeg is not included in the
 package unless whoever built it chose to include it. The recorder never uses FFmpeg; recording and
@@ -340,13 +340,13 @@ by the build, and it never runs anything it downloads. It checks the archive's S
 - Then run it again with `-Sha256 <hash>` (checks once) or `-TrustFirstUse` (writes the hash into
   the lock file, for you to review and commit). From then on the pinned hash is checked.
 - On a mismatch it deletes the archive, extracts nothing and exits with code 1.
-- On success it extracts only `ffmpeg.exe` and the archive's top-level licence and readme files
+- On success it extracts only `ffmpeg.exe` and the archive's top-level license and readme files
   into `vendor\ffmpeg\` (ignored by git), with a provenance record (`ffmpeg.provenance.json`).
 - `-LocalArchive <zip>` uses an archive already on disk instead of downloading; `-LockFile <path>`
   uses another lock file.
 
 When the included `ffmpeg.exe` matches that record and the lock file, the package's
-`FFMPEG-LICENSE.txt` names its version, licence, download address and source code address;
+`FFMPEG-LICENSE.txt` names its version, license, download address and source code address;
 otherwise it says the origin is not recorded.
 
 ## Using Yoink
@@ -362,7 +362,7 @@ and why. If the recorder is not buffering when you press the hotkey (it is pause
 waiting for a game), the notification says so.
 
 The notification is not shown over a game in exclusive fullscreen, because a window on top would
-minimise the game. Turn on **Settings, General, Save sound** if you want a confirmation there:
+minimize the game. Turn on **Settings, General, Save sound** if you want a confirmation there:
 a rising two-note chime of about half a second.
 
 ### Where clips go and how they are named
@@ -386,8 +386,8 @@ Yoink, use a player that can switch audio tracks, for example `ffplay -ast 1 cli
 
 ### The tray icon
 
-The icon is a four-point sparkle: yellow while buffering, grey while paused, starting or waiting
-for a game, and grey with a red dot when the recorder has an error. Hover it for the state; a
+The icon is a four-point sparkle: yellow while buffering, gray while paused, starting or waiting
+for a game, and gray with a red dot when the recorder has an error. Hover it for the state; a
 second line warns when the hotkey is taken by another program or the current game runs as
 administrator.
 
@@ -395,7 +395,7 @@ Click or double-click the icon to open the window. Right-click for the menu:
 
 | Entry | Does |
 |---|---|
-| Save replay | Saves a clip (greyed out while not buffering) |
+| Save replay | Saves a clip (grayed out while not buffering) |
 | Open Yoink | Opens the window |
 | Open clips folder | Opens the clips folder in Explorer |
 | Buffering | Pauses or resumes buffering. A pause is not remembered when the recorder restarts |
@@ -407,8 +407,8 @@ Click or double-click the icon to open the window. Right-click for the menu:
 
 The window has no Windows title bar: its own top bar, with the logo, the **Clips** and
 **Settings** tabs and the recorder status, is the title bar. Drag the window by any empty part
-of it (the logo and name included), and double-click there to maximise or restore it. The three
-round buttons at its right end are Minimise, Maximise (Restore while maximised) and Close.
+of it (the logo and name included), and double-click there to maximize or restore it. The three
+round buttons at its right end are Minimize, Maximize (Restore while maximized) and Close.
 Closing the window leaves the recorder running in the tray. Windows still draws the shadow and
 the rounded corners, the edges resize the window, and Win+Z, the Win+arrow keys and dragging the
 window to a screen edge work as usual.
@@ -662,11 +662,11 @@ To see your own numbers:
 - **It worked, but you saw nothing.** Over a game in exclusive fullscreen, no notification is
   shown. Check the clips folder, or turn on Save sound.
 
-### A game is not recognised, or a program is wrongly taken for a game
+### A game is not recognized, or a program is wrongly taken for a game
 
 Use the two lists in **Settings, Recording**:
 
-- **Always a game**: for a game Yoink does not recognise, for example a windowed game installed
+- **Always a game**: for a game Yoink does not recognize, for example a windowed game installed
   outside the known game-library folders.
 - **Never a game**: for a program Yoink wrongly takes for a game, for example a fullscreen
   program that is not a game. "Never" beats "Always".
@@ -801,8 +801,8 @@ Desktop again, and "Only in games" stops buffering and drops the buffer ("Waitin
 - **An output that is not connected** gives a silent track until it comes back. Following a
   change of the Windows default output (with **Default**) has not yet been observed on a real
   machine.
-- **No snap-layout popup.** The window draws its own Maximise button, so the snap layouts that
-  Windows 11 shows when the pointer rests on a native maximise button do not appear. Win+Z, the
+- **No snap-layout popup.** The window draws its own Maximize button, so the snap layouts that
+  Windows 11 shows when the pointer rests on a native maximize button do not appear. Win+Z, the
   Win+arrow keys and dragging to a screen edge work.
 - **Elevated games**: the hotkey may not work while a game running as administrator is in front,
   unless the recorder also runs as administrator.
@@ -897,7 +897,7 @@ The gate, which must pass before a change is merged:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
 ```
 
-It runs, in order and stopping at the first failure: the licence-header check
+It runs, in order and stopping at the first failure: the license-header check
 (`scripts\check-headers.ps1`), `cargo fmt --all --check`, `npm ci` in `apps\ui` if `node_modules`
 is missing or older than `package-lock.json`, `npm run check` (svelte-check, the TypeScript check
 and the UI's unit tests),
@@ -918,10 +918,10 @@ or on their own with `cargo test --workspace -- --ignored`.
 They use your desktop. They run recorders under a test profile with a temporary data folder, and
 each shows a tray icon while it runs; they put a small topmost window in a corner of the primary
 display, show a save notification, send two F24 key presses, play short tones and clicks through
-your audio devices, and some show colour patches on the screen. Do not run them while you play
+your audio devices, and some show color patches on the screen. Do not run them while you play
 a game. They also need a quiet machine: the tests that assert zero dropped frames, the bench
 figures and the frame rate of saved clips fail when other work keeps every core busy. A dialog
-that dims the desktop (such as a Windows Security prompt) makes the colour tests fail.
+that dims the desktop (such as a Windows Security prompt) makes the color tests fail.
 
 The tests of output recording (`hw_endpoint_*` in the audio crate, and
 `device_mode::hw_device_mode_tracks` in the recorder's suite) play a quiet test tone (-30 dBFS,
@@ -970,7 +970,7 @@ normally run it never opens it.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-This checks the licence headers, builds both programs in release mode (`cargo build --release
+This checks the license headers, builds both programs in release mode (`cargo build --release
 --locked -p yoink-daemon` and `npm run tauri -- build --no-bundle --ci -- --locked`, with `npm ci`
 first when `node_modules` is missing or older than `package-lock.json`), generates
 `THIRD_PARTY_LICENSES.txt` with `scripts\licenses.mjs`, checks that both executables are x64 and
@@ -983,14 +983,14 @@ uncommitted changes. Options:
 | `-OutDir <dir>` | Output folder (default `dist`, relative to the repository root) |
 | `-SkipBuild` | Use the binaries already in the cargo target folder |
 | `-Ffmpeg <path>` | Include this `ffmpeg.exe`, with `FFMPEG-LICENSE.txt` (see [FFmpeg](#ffmpeg)), in the folder and the installer |
-| `-Installer` | Also build the per-user installer, `dist\Yoink-<version>-win-x64-setup.exe`, from the same binaries and licence bundle as the portable folder |
+| `-Installer` | Also build the per-user installer, `dist\Yoink-<version>-win-x64-setup.exe`, from the same binaries and license bundle as the portable folder |
 | `-NoZip` | Stage the folder only |
 | `-SmokeTest` | Run the staged `yoinkd.exe selftest clip` under a test profile and a temporary data folder |
 | `-VerifyOnly <exe>` | Only check that an executable is x64 and imports no C runtime DLL; builds nothing |
 
 `THIRD_PARTY_LICENSES.txt` lists every crate and npm package that goes into the two programs, with
-licence texts, and the build fails if one has a licence outside the allow-list of permissive
-licences or if `THIRD_PARTY_NOTICES` does not list a direct dependency with its current version.
+license texts, and the build fails if one has a license outside the allow-list of permissive
+licenses or if `THIRD_PARTY_NOTICES` does not list a direct dependency with its current version.
 
 The script writes `dist\SHA256SUMS.txt` with the SHA-256 of the zip and, with `-Installer`, of
 the installer. The installer is made by the Tauri bundler with NSIS, using the overlay
@@ -1016,7 +1016,7 @@ a machine that has never built a Tauri installer; the script itself downloads no
 | `apps/ui` | `yoink.exe`: the Tauri 2 window, Svelte 5 and TypeScript in `src/` (design tokens in `src/styles/`), the Rust side in `src-tauri/` |
 | `apps/ui/src-tauri/installer`, `tauri.installer.conf.json` | The installer's hooks and the bundle settings used only for the installer build |
 | `docs` | Architecture, decisions, UI specification, research notes, manual tests, build plan, and in `docs/design` the drawings of the mark, the buddy and the app icon |
-| `scripts` | The gate, the licence-header check, packaging, the licence bundle, the FFmpeg fetch, the smoke test of the real window |
+| `scripts` | The gate, the license-header check, packaging, the license bundle, the FFmpeg fetch, the smoke test of the real window |
 
 The design is described in [docs/architecture.md](docs/architecture.md), the reasons behind it in
 [docs/decisions.md](docs/decisions.md), and the window in [docs/ui-spec.md](docs/ui-spec.md).
@@ -1025,23 +1025,23 @@ The design is described in [docs/architecture.md](docs/architecture.md), the rea
 
 - `scripts\check.ps1` must pass. Changes that touch capture, encoding, audio or the recorder should
   also run the hardware tests on a real machine.
-- Every source file starts with the two licence lines, in the comment syntax of the language:
+- Every source file starts with the two license lines, in the comment syntax of the language:
 
   ```rust
   // SPDX-License-Identifier: Apache-2.0
   // Copyright 2026 Abdeen Industries
   ```
 
-  Every `Cargo.toml` and `package.json` carries the licence `Apache-2.0`. The gate checks both.
+  Every `Cargo.toml` and `package.json` carries the license `Apache-2.0`. The gate checks both.
 - Decisions that are not obvious go into [docs/decisions.md](docs/decisions.md) as a new entry,
   and [docs/architecture.md](docs/architecture.md) is updated in the same change.
 - A new third-party dependency needs a reason and an entry in
-  [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES); only permissive licences can be shipped.
+  [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES); only permissive licenses can be shipped.
 - No code is copied from GPL projects, or from any of the clippers studied for the design: they
   informed the ideas only.
 - Every `unsafe` block carries a `// SAFETY:` comment.
 
-## Acknowledgements
+## Acknowledgments
 
 The design learned from studying the source code of other open-source game clippers: clip,
 backtrack, captail, Rewind, LeanClip, vidyaclips, discord-clip, clippiboy and ReplayCapture. They
@@ -1057,17 +1057,17 @@ editing and export use [FFmpeg](https://ffmpeg.org/) as a separate program.
 The window's typeface is [Allo](https://github.com/joshpuckett/allo) by Josh Puckett, under the
 SIL Open Font License 1.1, built into `yoink.exe` unmodified.
 
-## Licence
+## License
 
 Yoink is licensed under the Apache License, Version 2.0. Copyright 2026 Abdeen Industries. See
 `LICENSE` and `NOTICE`.
 
 Third-party components are listed in `THIRD_PARTY_NOTICES`. Every package also contains
-`THIRD_PARTY_LICENSES.txt`, with every third-party package compiled into Yoink and its licence
-text. The licence text of the WebView2 SDK loader inside `yoink.exe` is not yet in the repository;
+`THIRD_PARTY_LICENSES.txt`, with every third-party package compiled into Yoink and its license
+text. The license text of the WebView2 SDK loader inside `yoink.exe` is not yet in the repository;
 until it is, that file says where the text is published and the package's `BUILD-INFO.txt` reads
-"Licences: incomplete".
+"Licenses: incomplete".
 
-FFmpeg is not covered by Yoink's licence. A package that includes `ffmpeg.exe` also contains
-`FFMPEG-LICENSE.txt`, which names that build's licence (GPL for builds with libx264) and where to
+FFmpeg is not covered by Yoink's license. A package that includes `ffmpeg.exe` also contains
+`FFMPEG-LICENSE.txt`, which names that build's license (GPL for builds with libx264) and where to
 get its source code.

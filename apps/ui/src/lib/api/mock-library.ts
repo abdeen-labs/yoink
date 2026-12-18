@@ -2,7 +2,7 @@
 // Copyright 2026 Abdeen Industries
 
 // The library half of the mock backend: clip fixtures for every library state, and thumbnails
-// and filmstrips drawn at run time on a canvas as flat rectangles in the colours of the design
+// and filmstrips drawn at run time on a canvas as flat rectangles in the colors of the design
 // tokens (development only: no image files, no gradients). Part of the mock chunk.
 
 import { BackendError } from './backend';

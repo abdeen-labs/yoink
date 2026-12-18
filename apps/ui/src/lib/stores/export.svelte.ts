@@ -37,7 +37,7 @@ import { editor } from './editor.svelte';
 import { nav } from './nav.svelte';
 import { updateSettings } from './settings-io';
 
-/** Plans are refreshed this long after the last change (ms; behaviour, not style). */
+/** Plans are refreshed this long after the last change (ms; behavior, not style). */
 const PLAN_DELAY_MS = 150;
 /** Id of the editor header's `Export…` button (focus returns to it when the panel closes). */
 export const EXPORT_BUTTON_ID = 'editor-export-button';
@@ -402,7 +402,7 @@ class ExportPanel {
       this.phase = 'done';
       this.done = { output: f.output, bytes: f.bytes, copied: f.copied, copyError: f.copy_error };
       backend.uiLog('info', `export done: ${f.output} (${f.bytes} bytes, copied ${f.copied})`);
-    } else if (f.code === 'cancelled' || stopped) {
+    } else if (f.code === 'canceled' || stopped) {
       this.phase = 'idle';
     } else {
       this.phase = 'failed';
@@ -425,7 +425,7 @@ class ExportPanel {
     if (this.phase === 'running') this.confirmStop = true;
   }
 
-  /** `Stop export`: the action area is idle again; the job ends with `cancelled`. */
+  /** `Stop export`: the action area is idle again; the job ends with `canceled`. */
   stop(): void {
     this.confirmStop = false;
     if (this.phase !== 'running') return;

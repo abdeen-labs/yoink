@@ -223,7 +223,7 @@ fn set_guid(t: &IMFMediaType, key: &GUID, v: &GUID) -> Result<(), EncodeError> {
 fn video_type(
     subtype: &GUID,
     cfg: &VideoEncoderConfig,
-    colour: bool,
+    color: bool,
 ) -> Result<IMFMediaType, EncodeError> {
     // SAFETY: plain factory call.
     let t = unsafe { MFCreateMediaType() }.ctx("MFCreateMediaType")?;
@@ -237,7 +237,7 @@ fn video_type(
         &MF_MT_INTERLACE_MODE,
         MFVideoInterlace_Progressive.0 as u32,
     )?;
-    if colour {
+    if color {
         set_u32(&t, &MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709.0 as u32)?;
         set_u32(&t, &MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709.0 as u32)?;
         set_u32(&t, &MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709.0 as u32)?;
@@ -407,7 +407,7 @@ impl MfH264Encoder {
         // SAFETY: `transform` and `in_type` are live.
         if let Err(e) = unsafe { transform.SetInputType(0, &in_type, 0) } {
             log::warn!(
-                "{}: NV12 input type with colour tags refused ({e}); retrying without",
+                "{}: NV12 input type with color tags refused ({e}); retrying without",
                 info.name
             );
             let plain = video_type(&MFVideoFormat_NV12, cfg, false)?;
@@ -526,7 +526,7 @@ impl MfH264Encoder {
     }
 
     /// Re-reads `MF_MT_MPEG_SEQUENCE_HEADER` from the current output type into `seq_header`
-    /// (normalised to SPS + PPS with four-byte start codes). Keeps the old header if the type
+    /// (normalized to SPS + PPS with four-byte start codes). Keeps the old header if the type
     /// has none.
     fn refresh_sequence_header(&mut self) {
         // SAFETY: the transform is live and has an output type.

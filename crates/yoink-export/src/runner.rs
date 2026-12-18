@@ -70,7 +70,7 @@ pub fn run(
     remove_with_retries(&built.part);
     let mut rep = Reporter::new(on_progress);
     if cancel.load(Ordering::Relaxed) {
-        return Err(ExportError::Cancelled);
+        return Err(ExportError::Canceled);
     }
 
     let mut attempts = 0u32;
@@ -275,7 +275,7 @@ fn copy_file(
     rep.emit(Stage::Copying, 0.0, true);
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return Err(ExportError::Cancelled);
+            return Err(ExportError::Canceled);
         }
         let n = src.read(&mut buf)?;
         if n == 0 {

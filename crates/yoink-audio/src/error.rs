@@ -15,7 +15,7 @@ pub enum AudioError {
         #[source]
         source: windows::core::Error,
     },
-    /// An error from `yoink-win` (COM initialisation, process table, timer).
+    /// An error from `yoink-win` (COM initialization, process table, timer).
     #[error(transparent)]
     Win(#[from] yoink_win::Error),
     /// Process-loopback activation did not complete within 5 seconds.

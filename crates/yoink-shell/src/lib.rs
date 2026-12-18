@@ -33,7 +33,7 @@ pub use sound::{play_save_sound, save_sound_wav};
 pub use toast::{Toast, ToastContent, ToastOutcome, toast_rect};
 pub use tray::{TrayEvent, TrayIcon, taskbar_created_message, tooltip_text};
 
-/// Colours of ui-spec section 2.1, as `0xRRGGBB`.
+/// Colors of ui-spec section 2.1, as `0xRRGGBB`.
 pub(crate) mod colors {
     /// `--bg-1`: toast background.
     pub const BG_1: u32 = 0x1C1929;

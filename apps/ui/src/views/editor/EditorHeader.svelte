@@ -2,7 +2,7 @@
      Copyright 2026 Abdeen Industries -->
 <!-- The editor header in the top bar (ui-spec 6.1): back to Clips; 16 px on, the game dot and the
      clip's name (click to rename, library clips only) with its metadata under it, both lines
-     centred in the bar; at the right a status slot, Show in folder and Export…. -->
+     centered in the bar; at the right a status slot, Show in folder and Export…. -->
 <script lang="ts">
   import '../../styles/tokens-editor.css';
   import { tick } from 'svelte';
@@ -175,7 +175,7 @@
   }
 
   /* The game dot beside the title (20) and the metadata (16) under the title: both lines
-     centred in the 52 px bar. */
+     centered in the 52 px bar. */
   .title-block {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

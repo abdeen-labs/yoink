@@ -344,7 +344,7 @@ fn audio_main(shared: Arc<Shared>, sink: Box<dyn PcmSink>, timer: PreciseTimer) 
         }
         st.tick(now);
     }
-    // Release everything on this (COM-initialised) thread.
+    // Release everything on this (COM-initialized) thread.
     st.feeds.clear();
     let mut mb = lock(&st.shared.mailbox);
     mb.to_audio.clear();

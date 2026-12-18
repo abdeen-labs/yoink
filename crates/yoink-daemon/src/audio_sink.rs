@@ -3,8 +3,8 @@
 
 //! The daemon's `PcmSink`: three AAC encoders feeding the ring.
 //!
-//! `on_block` runs on the audio engine's thread, which initialises COM as MTA for its whole life
-//! (`yoink-audio` `engine.rs`, `audio_main`) and drops the sink before uninitialising it. The
+//! `on_block` runs on the audio engine's thread, which initializes COM as MTA for its whole life
+//! (`yoink-audio` `engine.rs`, `audio_main`) and drops the sink before uninitializing it. The
 //! encoders are therefore created lazily on the first block of each track, so creation, use and
 //! release all happen on that thread.
 

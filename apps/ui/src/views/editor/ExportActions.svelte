@@ -75,7 +75,7 @@
         aria-valuenow={Math.floor(exportPanel.fraction * 100)}
       >
         <div class="fill" style:width={fillWidth}>
-          <!-- The mark riding on the leading end of the fill, outlined in the card's colour. -->
+          <!-- The mark riding on the leading end of the fill, outlined in the card's color. -->
           <svg class="rider" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path class="outline" d={MARK_PATH} />
             <path class="spark" d={MARK_PATH} />
@@ -204,7 +204,7 @@
     transition: width var(--export-bar-t) linear;
   }
 
-  /* The mark at 18 px, centred on the fill's leading end, with a 2 px --bg-1 outline. */
+  /* The mark at 18 px, centered on the fill's leading end, with a 2 px --bg-1 outline. */
   .rider {
     position: absolute;
     top: 50%;

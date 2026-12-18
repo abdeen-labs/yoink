@@ -320,7 +320,7 @@ fn process_memory() -> Option<(u64, u64)> {
 // GPU sampler
 // ---------------------------------------------------------------------------------------------
 
-/// Per-process GPU engine utilisation, in percent. Each field is the sum over this process's
+/// Per-process GPU engine utilization, in percent. Each field is the sum over this process's
 /// engines of that type, so it can exceed 100 when a GPU has several engines of the type.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GpuSample {
@@ -334,7 +334,7 @@ pub struct GpuSample {
     pub copy_percent: f32,
 }
 
-/// Per-process GPU engine utilisation from the PDH counter set "GPU Engine":
+/// Per-process GPU engine utilization from the PDH counter set "GPU Engine":
 /// `\GPU Engine(pid_<pid>_*)\Utilization Percentage`, grouped by the `engtype_<Type>` part of
 /// each instance name.
 ///
@@ -374,7 +374,7 @@ impl GpuSampler {
         }
     }
 
-    /// Collects the counters and returns the utilisation since the previous collection. Call it
+    /// Collects the counters and returns the utilization since the previous collection. Call it
     /// about once per second.
     pub fn sample(&mut self) -> Result<GpuSample> {
         match &self.state {
@@ -494,7 +494,7 @@ impl GpuSampler {
             return &[];
         }
         debug_assert!(n * size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>() <= self.buf.len() * 8);
-        // SAFETY: PDH wrote `n` initialised items at the start of `self.buf`, which is 8-byte
+        // SAFETY: PDH wrote `n` initialized items at the start of `self.buf`, which is 8-byte
         // aligned (as the item type requires) and large enough; `self.items` is reset whenever the
         // buffer is resized or rewritten without success.
         unsafe { std::slice::from_raw_parts(self.buf.as_ptr().cast(), n) }
@@ -844,7 +844,7 @@ mod tests {
     use std::hint::black_box;
     use std::sync::{Mutex, MutexGuard};
 
-    /// Serialises the hardware tests of this module: they measure or change process-wide state.
+    /// Serializes the hardware tests of this module: they measure or change process-wide state.
     fn hw_lock() -> MutexGuard<'static, ()> {
         static LOCK: Mutex<()> = Mutex::new(());
         LOCK.lock().unwrap_or_else(|e| e.into_inner())

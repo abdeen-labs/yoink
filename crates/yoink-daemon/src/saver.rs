@@ -618,14 +618,14 @@ mod tests {
             p2.file_name().unwrap(),
             "Counter-Strike 2 2026-12-17 21-04-33 (2).mp4"
         );
-        // Characters Windows forbids go through the existing sanitising.
+        // Characters Windows forbids go through the existing sanitizing.
         let p = free_clip_path(&dir, Some("Half-Life: Alyx?"), &t, |p| p.exists()).unwrap();
         assert_eq!(
             p,
             dir.join("Half-Life Alyx")
                 .join("Half-Life Alyx 2026-12-17 21-04-33.mp4")
         );
-        // A name nothing survives of becomes the sanitiser's "Clip".
+        // A name nothing survives of becomes the sanitizer's "Clip".
         let p = free_clip_path(&dir, Some("???"), &t, |p| p.exists()).unwrap();
         assert_eq!(p, dir.join("Clip").join("Clip 2026-12-17 21-04-33.mp4"));
 

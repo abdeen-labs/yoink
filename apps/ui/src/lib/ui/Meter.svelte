@@ -50,7 +50,7 @@
 
   interface Props {
     orientation?: 'horizontal' | 'vertical';
-    /** Bar colour: a track colour, or neutral (--fg-1) for the master mix. */
+    /** Bar color: a track color, or neutral (--fg-1) for the master mix. */
     tone?: 'game' | 'comms' | 'mic' | 'neutral';
     /** Accessible name, such as `Game level`. */
     label: string;
@@ -180,7 +180,7 @@
     position: absolute;
   }
 
-  /* -60..-1 dB in the bar colour, -1..0 dB in --err (1/60 of the length). */
+  /* -60..-1 dB in the bar color, -1..0 dB in --err (1/60 of the length). */
   .horizontal .main {
     inset: 0 calc(100% / 60) 0 0;
     background: var(--bar);

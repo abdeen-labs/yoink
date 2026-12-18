@@ -19,7 +19,7 @@ const PKEY_DEVICE_FRIENDLY_NAME: PROPERTYKEY = PROPERTYKEY {
     pid: 14,
 };
 
-/// Joins the MTA for the current thread if COM is not initialised yet. Returns `None` (and does
+/// Joins the MTA for the current thread if COM is not initialized yet. Returns `None` (and does
 /// nothing) when the thread is already in a single-threaded apartment, which works for every
 /// call made here.
 pub(crate) fn com_scope() -> Result<Option<ComGuard>, AudioError> {
@@ -32,7 +32,7 @@ pub(crate) fn com_scope() -> Result<Option<ComGuard>, AudioError> {
 
 /// A new `IMMDeviceEnumerator`.
 pub(crate) fn enumerator() -> Result<IMMDeviceEnumerator, AudioError> {
-    // SAFETY: plain COM activation of an in-box class; COM is initialised on this thread.
+    // SAFETY: plain COM activation of an in-box class; COM is initialized on this thread.
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
         .ctx("CoCreateInstance(MMDeviceEnumerator)")
 }

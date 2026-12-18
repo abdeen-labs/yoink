@@ -72,7 +72,7 @@ export function snap(t: number, targets: number[], pps: number): number {
 
 export interface WaveformStyle {
   /** Bars (or, without peaks, the dots). */
-  colour: string;
+  color: string;
   /** Bars that would pass full scale. */
   clip: string;
   /** Bar width, the space between bars, the least bar height, the space kept free above and
@@ -86,7 +86,7 @@ export interface WaveformStyle {
 /**
  * Draws the waveform as mirrored rounded bars (ui-spec 6.2) for the visible range, at device
  * pixel ratio. Each bar's height is the largest peak of the time its slot covers (bar and gap),
- * times `gain` (linear), never under `style.min`: silence is a row of dots and there is no centre
+ * times `gain` (linear), never under `style.min`: silence is a row of dots and there is no center
  * line. Bars that would pass full scale are drawn full height in `style.clip`. Bars sit on a grid
  * fixed in time, so scrolling does not make them shimmer. `peaks` null: dots only (loading, or an
  * empty track). Called only when an input changes, never per frame.
@@ -141,7 +141,7 @@ export function drawWaveform(
     const path = over ? (clipped ??= new Path2D()) : normal;
     path.roundRect(x, mid - half, style.bar, half * 2, radius);
   }
-  g.fillStyle = style.colour;
+  g.fillStyle = style.color;
   g.fill(normal);
   if (clipped) {
     g.fillStyle = style.clip;

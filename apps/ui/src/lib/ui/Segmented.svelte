@@ -121,7 +121,7 @@
     background: var(--bg-2);
   }
 
-  /* Keep the ring of the focused segment above its neighbours. */
+  /* Keep the ring of the focused segment above its neighbors. */
   .segment:focus-visible,
   .segment[data-state~='focus'] {
     position: relative;

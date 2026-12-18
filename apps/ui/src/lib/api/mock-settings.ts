@@ -18,8 +18,8 @@
 //   same-output   Game on Default and Comms on the default device by name (the warning)
 //   output-gone   Game's stored output is unplugged (its name is known from the first read);
 //                 Comms's stored output was never seen (no name)
-// The outputs are modelled on a machine with Elgato Wave Link.
-// `window.__yoinkMock.pickFolder` / `.pickFile` are what the dialogs return (null: cancelled).
+// The outputs are modeled on a machine with Elgato Wave Link.
+// `window.__yoinkMock.pickFolder` / `.pickFile` are what the dialogs return (null: canceled).
 
 import { BackendError } from './backend';
 import type {

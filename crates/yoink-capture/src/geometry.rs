@@ -5,7 +5,7 @@
 
 use yoink_media::Hns;
 
-/// Smallest output dimension. NV12 needs even sizes; 2x2 keeps degenerate sources (a minimised
+/// Smallest output dimension. NV12 needs even sizes; 2x2 keeps degenerate sources (a minimized
 /// window) from producing a zero-sized texture.
 const MIN_DIM: u32 = 2;
 
@@ -58,7 +58,7 @@ impl Rect {
     }
 }
 
-/// Where a `src` picture lands in an `out` frame: aspect ratio kept, centred, even coordinates
+/// Where a `src` picture lands in an `out` frame: aspect ratio kept, centered, even coordinates
 /// and sizes.
 ///
 /// If the bars would be at most 2 pixels in total on both axes (an output size that was rounded
@@ -224,7 +224,7 @@ mod tests {
                     "{src:?} {out:?} {r:?}"
                 );
                 assert!(r.w >= 2 && r.h >= 2);
-                // Centred within one pixel of rounding.
+                // Centered within one pixel of rounding.
                 let left = r.x as i64;
                 let right = (out.0 - r.right()) as i64;
                 assert!((left - right).abs() <= 2, "{src:?} {out:?} {r:?}");

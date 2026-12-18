@@ -2,7 +2,7 @@
 // Copyright 2026 Abdeen Industries
 
 //! A test hook: `YOINK_TEST_WEBVIEW_PORT=<port>` opens the WebView2 debugging port so the
-//! end-to-end smoke test (`scripts/smoke-window.mjs`) can drive the real page. Honoured only
+//! end-to-end smoke test (`scripts/smoke-window.mjs`) can drive the real page. Honored only
 //! in a non-default profile; an installed copy (the `default` profile) never opens a port.
 //!
 //! Cost in a normal run: one environment lookup at window creation.

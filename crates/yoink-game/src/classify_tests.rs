@@ -150,7 +150,7 @@ fn always_beats_built_in_list() {
         ..r.clone()
     };
     assert_eq!(classify(&browser, &both), not(Rejection::NeverList));
-    // Always-listed but minimised, cloaked, hidden or a tool window: still rejected.
+    // Always-listed but minimized, cloaked, hidden or a tool window: still rejected.
     let cases = [
         (
             WindowInfo {
@@ -312,7 +312,7 @@ fn always_list() {
     assert_eq!(classify(&window(), &r), game(Reason::AlwaysList));
     // The list beats covering the monitor and library paths as the reported reason.
     assert_eq!(classify(&fullscreen(), &r), game(Reason::AlwaysList));
-    // Maximised too.
+    // Maximized too.
     let w = WindowInfo {
         maximized: true,
         ..window()
@@ -454,8 +454,8 @@ fn second_monitor_coordinates() {
 }
 
 #[test]
-fn maximised_work_area_is_not_a_game() {
-    // A maximised window covers the work area (taskbar excluded) ...
+fn maximized_work_area_is_not_a_game() {
+    // A maximized window covers the work area (taskbar excluded) ...
     let w = WindowInfo {
         maximized: true,
         rect: Rect {
@@ -465,7 +465,7 @@ fn maximised_work_area_is_not_a_game() {
         ..window()
     };
     assert_eq!(classify(&w, &rules()), not(Rejection::NotGameLike));
-    // ... and even a maximised window that covers the monitor (auto-hidden taskbar) is not.
+    // ... and even a maximized window that covers the monitor (auto-hidden taskbar) is not.
     let w = WindowInfo {
         maximized: true,
         rect: MON,

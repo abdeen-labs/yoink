@@ -2,7 +2,7 @@
 // Copyright 2026 Abdeen Industries
 
 //! The tray icon image: the mark (ui-spec 2.5 and 9, `docs/design/mark.svg`), with a dot at the
-//! bottom right for errors, rasterised in software with supersampling and turned into an `HICON`.
+//! bottom right for errors, rasterized in software with supersampling and turned into an `HICON`.
 //! The same outline is drawn by the toast (`paint.rs`) through [`render_mark`].
 
 use std::ffi::c_void;
@@ -28,7 +28,7 @@ pub enum TrayState {
 }
 
 impl TrayState {
-    /// `(mark, dot)` colours as `0xRRGGBB`.
+    /// `(mark, dot)` colors as `0xRRGGBB`.
     fn colors(self) -> (u32, Option<u32>) {
         match self {
             TrayState::Active => (colors::ACCENT, None),
@@ -43,16 +43,16 @@ const SS: u32 = 8;
 
 /// The mark's box, in units (`viewBox="0 0 24 24"`).
 const BOX: f64 = 24.0;
-/// Distance from the centre to each of the four points of the path, in units.
+/// Distance from the center to each of the four points of the path, in units.
 const TIP: f64 = 9.5;
-/// Each quadratic curve's control point is (±CTRL, ±CTRL) from the centre.
+/// Each quadratic curve's control point is (±CTRL, ±CTRL) from the center.
 const CTRL: f64 = 2.32;
 /// Half the 2.6-unit round-joined stroke.
 const STROKE_R: f64 = 1.3;
 /// Straight segments per curve.
 const SEGS: usize = 32;
 
-/// The error dot: diameter 44 % of the side, centre 22 % in from the right and bottom edges, and
+/// The error dot: diameter 44 % of the side, center 22 % in from the right and bottom edges, and
 /// a gap of 1 unit (1/24 of the side) cut out of the mark around it.
 const DOT_R: f64 = 0.22;
 const DOT_C: f64 = 0.78;
@@ -61,8 +61,8 @@ const DOT_GAP: f64 = 1.0 / BOX;
 /// The mark's outline: the four quadratic curves of `docs/design/mark.svg` plus everything
 /// within half the stroke width of them.
 ///
-/// The path is symmetric about both axes through the centre, so a point is folded into the
-/// quadrant `x, y >= 0` (centred, y up), where the outline is a single curve from (0, TIP) via
+/// The path is symmetric about both axes through the center, so a point is folded into the
+/// quadrant `x, y >= 0` (centered, y up), where the outline is a single curve from (0, TIP) via
 /// (CTRL, CTRL) to (TIP, 0), flattened into [`SEGS`] segments. The curve is monotone in both
 /// coordinates, so "inside the path" is "below the curve".
 struct Mark {
@@ -80,7 +80,7 @@ impl Mark {
         Mark { pts }
     }
 
-    /// `(x, y)` in units from the centre of the box.
+    /// `(x, y)` in units from the center of the box.
     fn contains(&self, x: f64, y: f64) -> bool {
         let (u, v) = (x.abs(), y.abs());
         if u > TIP + STROKE_R || v > TIP + STROKE_R {
@@ -162,7 +162,7 @@ pub(crate) fn render_mark(size: u32, rgb: u32, dot_rgb: Option<u32>) -> Vec<u8> 
 /// top-down. Pure.
 ///
 /// The mark (ui-spec 9) fills the icon as its 24-unit box (with the stroke it spans 90 % of the
-/// side, centred); the error state adds a dot of 44 % of the side touching the right and bottom
+/// side, centered); the error state adds a dot of 44 % of the side touching the right and bottom
 /// edges, with a 1-unit transparent gap cut out of the mark around it. The sample grid is
 /// symmetric, so the mark alone is symmetric under mirroring and quarter turns.
 pub fn render_icon(state: TrayState, size: u32) -> Vec<u8> {
@@ -183,7 +183,7 @@ impl Drop for OwnedIcon {
 }
 
 /// Creates an `HICON` from [`render_icon`]. Icon bitmaps carry straight (not premultiplied)
-/// alpha, so the colour channels are divided by alpha on the way in.
+/// alpha, so the color channels are divided by alpha on the way in.
 pub(crate) fn create_icon(state: TrayState, size: u32) -> Result<OwnedIcon, ShellError> {
     let mut px = render_icon(state, size);
     for p in px.as_chunks_mut::<4>().0 {
@@ -217,7 +217,7 @@ pub(crate) fn create_icon(state: TrayState, size: u32) -> Result<OwnedIcon, Shel
         std::ptr::copy_nonoverlapping(px.as_ptr(), bits as *mut u8, px.len());
         let _ = GdiFlush();
     }
-    // An all-zero AND mask: with a 32-bpp colour bitmap the alpha channel decides transparency.
+    // An all-zero AND mask: with a 32-bpp color bitmap the alpha channel decides transparency.
     let mask_bits = vec![0u8; (size.div_ceil(16) * 2 * size) as usize];
     // SAFETY: `mask_bits` holds a word-aligned 1-bpp image of size x size pixels.
     let mask = unsafe {
@@ -295,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn icon_geometry_and_colours() {
+    fn icon_geometry_and_colors() {
         for state in [TrayState::Active, TrayState::Paused, TrayState::Error] {
             let (mark, dot) = state.colors();
             for size in [16u32, 20, 24, 32] {
@@ -304,8 +304,8 @@ mod tests {
                 let c = size / 2;
                 let last = size - 1;
 
-                // The centre is the mark's colour, fully opaque.
-                assert_eq!(px(&img, size, c, c), bgra(mark), "{state:?} {size} centre");
+                // The center is the mark's color, fully opaque.
+                assert_eq!(px(&img, size, c, c), bgra(mark), "{state:?} {size} center");
                 assert_eq!(px(&img, size, c - 1, c - 1), bgra(mark), "{state:?} {size}");
 
                 // Corners are transparent (the round dot does not reach its corner either).
@@ -347,10 +347,10 @@ mod tests {
                 }
 
                 if let Some(d) = dot {
-                    // The dot's centre is 22 % in from the right and bottom edges.
+                    // The dot's center is 22 % in from the right and bottom edges.
                     let k = (DOT_C * size as f64).floor() as u32;
                     assert_eq!(px(&img, size, k, k), bgra(d), "{state:?} {size} dot");
-                    // It touches both edges: the edge pixels in line with its centre are drawn.
+                    // It touches both edges: the edge pixels in line with its center are drawn.
                     assert!(
                         px(&img, size, last, k)[3] > 0,
                         "{state:?} {size} right edge"
@@ -375,7 +375,7 @@ mod tests {
     #[test]
     fn mark_outline() {
         let m = Mark::new();
-        // The four tips and the centre, inside.
+        // The four tips and the center, inside.
         for (x, y) in [(0.0, 0.0), (0.0, 9.5), (9.5, 0.0), (0.0, -9.5), (-9.5, 0.0)] {
             assert!(m.contains(x, y), "{x},{y}");
         }

@@ -2,7 +2,7 @@
    Copyright 2026 Abdeen Industries */
 
 /*
- * Design tokens (docs/ui-spec.md section 2). This is the only file that defines colours,
+ * Design tokens (docs/ui-spec.md section 2). This is the only file that defines colors,
  * sizes, fonts, shadows and durations; everything else refers to these properties.
  */
 
@@ -19,7 +19,7 @@
 :root {
   color-scheme: dark;
 
-  /* 2.1 Colour */
+  /* 2.1 Color */
   --bg-0: #14121F;
   --bg-1: #1C1929;
   --bg-2: #252136;
@@ -55,9 +55,9 @@
   --track-mic: var(--candy-1);
   --scrim: rgba(20, 18, 31, 0.66);
   --dim: rgba(11, 10, 18, 0.78);
-  /* A tint: the colour at this alpha behind the colour itself (track badges). */
+  /* A tint: the color at this alpha behind the color itself (track badges). */
   --tint: 16%;
-  /* 4.1: the status dot's halo, the dot's colour at this alpha. */
+  /* 4.1: the status dot's halo, the dot's color at this alpha. */
   --halo: 18%;
   /* 2.2: selected text, a tint of the accent. */
   --selection: rgba(255, 210, 63, 0.3);
@@ -219,7 +219,7 @@
   --r-track-badge-s: 6px;
   --track-badge-icon: 14px;
   --track-badge-icon-s: 12px;
-  /* 2.1 Game dot: an 8 px circle in the game's colour (library and editor). */
+  /* 2.1 Game dot: an 8 px circle in the game's color (library and editor). */
   --game-dot: 8px;
   /* Meter: a 6 px pill, a 2 px peak tick. */
   --meter-thickness: 6px;
@@ -258,8 +258,8 @@
   --winctl: 32px;
   --winctl-gap: 4px;
   --winctl-offset: 12px;
-  /* While maximised, each control's clickable area reaches the window's top edge (the space
-     above a control centred in the bar) and Close's also the right edge (the bar's padding). */
+  /* While maximized, each control's clickable area reaches the window's top edge (the space
+     above a control centered in the bar) and Close's also the right edge (the bar's padding). */
   --winctl-reach-top: calc((var(--topbar-h) - var(--winctl)) / 2);
   --winctl-reach-right: var(--topbar-pad-r);
   /* 4.2 Close, pressed: --err mixed 85 % with --bg-0. */

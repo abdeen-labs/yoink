@@ -69,7 +69,7 @@ fn estimate_uses_the_recorders_formulas() {
 }
 
 #[test]
-fn estimate_sanitises_first() {
+fn estimate_sanitizes_first() {
     let mut wild = Settings::default();
     wild.replay.seconds = 10_000;
     wild.video.bitrate_kbps = 1;
@@ -265,7 +265,7 @@ fn notices_lookup() {
         (code::IO, "no viewer")
     );
 
-    // A folder with the licence name is not the file.
+    // A folder with the license name is not the file.
     let tmp2 = TempDir::new("notices-dir");
     std::fs::create_dir(tmp2.path().join(NOTICES_TXT)).unwrap();
     assert_eq!(find_notices(tmp2.path()), None);
@@ -295,16 +295,16 @@ fn dialog_results() {
     })
     .unwrap();
     assert_eq!(got.as_deref(), Some(r"C:\tools\ffmpeg.exe"));
-    // Cancelled.
+    // Canceled.
     assert_eq!(dialog::pick(&r, |_| Ok(None)).unwrap(), None);
     // Failed.
     let e = dialog::pick(&r, |_| Err("The dialog is not available.".into())).unwrap_err();
     assert_eq!(e.code, code::IO);
     assert_eq!(e.message, "The dialog is not available.");
-    // The cancel HRESULT, and nothing else, counts as cancelled.
-    assert!(dialog::is_cancelled(0x8007_04C7_u32 as i32));
-    assert!(!dialog::is_cancelled(0x8000_4005_u32 as i32));
-    assert!(!dialog::is_cancelled(0));
+    // The cancel HRESULT, and nothing else, counts as canceled.
+    assert!(dialog::is_canceled(0x8007_04C7_u32 as i32));
+    assert!(!dialog::is_canceled(0x8000_4005_u32 as i32));
+    assert!(!dialog::is_canceled(0));
 }
 
 #[test]

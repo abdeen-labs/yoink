@@ -2,7 +2,7 @@
      Copyright 2026 Abdeen Industries -->
 <!--
   The buddy (ui-spec 2.5): the mark with a face. The drawings of docs/design/buddy-*.svg, same
-  path data; their colours are the tokens with the same values (#FFD23F --accent, #FF8CC0
+  path data; their colors are the tokens with the same values (#FFD23F --accent, #FF8CC0
   --candy-1, #2B1F00 --accent-ink). Used at 32 px and above. Always aria-hidden: the text beside
   it says what happened.
 -->

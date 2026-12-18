@@ -45,7 +45,7 @@ const READ_ALLOWED: Record<string, string> = {};
 // these prefixes and one more word (`--track-game`, not `--track-badge-s`) counts as used while
 // some file still builds a name from the prefix.
 const RUNTIME_PREFIXES: Record<string, string> = {
-  '--track-': 'AudioLaneHeader.svelte reads a lane\'s colour as `var(--track-${role})`.',
+  '--track-': 'AudioLaneHeader.svelte reads a lane\'s color as `var(--track-${role})`.',
 };
 
 // Rule 4: the only shared components that load a view token file (ui-spec 2).

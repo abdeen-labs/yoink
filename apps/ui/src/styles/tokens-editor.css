@@ -3,7 +3,7 @@
 
 /*
  * Sizes, gaps and durations of the editor (--ed-*, ui-spec 6) and of its export panel
- * (--export-*, ui-spec 7). Colours, type roles, radii, shadows and motion come from tokens.css;
+ * (--export-*, ui-spec 7). Colors, type roles, radii, shadows and motion come from tokens.css;
  * no name here is defined there too.
  */
 
@@ -92,7 +92,7 @@
   --ed-scroll-inset: 4px;
   --ed-scroll-thumb-min: 24px;
 
-  /* 6.2 Footer: hints keep at least 16 px from their neighbours (footer-fit.ts). */
+  /* 6.2 Footer: hints keep at least 16 px from their neighbors (footer-fit.ts). */
   --ed-hint-gap: 4px;
   --ed-hint-min-gap: 16px;
 

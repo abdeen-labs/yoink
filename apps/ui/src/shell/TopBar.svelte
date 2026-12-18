@@ -39,7 +39,7 @@
 </script>
 
 <!-- The bar is the window's title bar (D-49): its empty parts, the mark and the wordmark drag the
-     window and a double click there maximises or restores it. A bare data-tauri-drag-region
+     window and a double click there maximizes or restores it. A bare data-tauri-drag-region
      counts only for clicks on that element itself; "deep" for everything inside it. Buttons
      never drag. -->
 <header class="topbar" data-tauri-drag-region>
@@ -136,7 +136,7 @@
     color: var(--fg-0);
   }
 
-  /* Keep the focused tab's ring above its neighbour. */
+  /* Keep the focused tab's ring above its neighbor. */
   .tab:focus-visible {
     position: relative;
     z-index: 1;

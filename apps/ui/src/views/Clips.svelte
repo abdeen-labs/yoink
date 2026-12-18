@@ -599,7 +599,7 @@
     }}
   >
     {#if page === 'empty'}
-      <div class="centred empty">
+      <div class="centered empty">
         <Buddy pose={sleepy ? 'sleepy' : 'hello'} size="var(--buddy-l)" />
         <h1 class="display headline">Nothing yoinked yet</h1>
         <p class="body hint">Press <Keys combo={hotkey} /> to save the last {lengthText}.</p>
@@ -607,7 +607,7 @@
         <div class="action"><Button onclick={() => nav.go('settings')}>Open settings</Button></div>
       </div>
     {:else if page === 'noresults'}
-      <div class="centred noresults">
+      <div class="centered noresults">
         <Buddy pose="oops" size="var(--buddy-ml)" />
         <p class="body hint">No clips match “{library.query.trim()}”.</p>
         <div class="action"><Button variant="ghost" onclick={() => (library.query = '')}>Clear search</Button></div>
@@ -753,8 +753,8 @@
     gap: var(--clips-row-gap) var(--clips-col-gap);
   }
 
-  /* The two centred blocks (5.4): the empty library and no results. */
-  .centred {
+  /* The two centered blocks (5.4): the empty library and no results. */
+  .centered {
     display: flex;
     flex-direction: column;
     align-items: center;

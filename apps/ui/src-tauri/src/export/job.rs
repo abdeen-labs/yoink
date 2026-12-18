@@ -174,8 +174,8 @@ impl Job {
                 }
             },
             Err(e) => {
-                if e.code() == "cancelled" {
-                    log::info!("export {id}: cancelled");
+                if e.code() == "canceled" {
+                    log::info!("export {id}: canceled");
                 } else {
                     log::warn!("export {id}: {} ({e})", e.code());
                 }

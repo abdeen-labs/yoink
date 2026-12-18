@@ -16,7 +16,7 @@
   interface Props {
     /** Size: a CSS length from the tokens (`var(--brand-mark)`), or pixels. Default 16 px. */
     size?: number | string;
-    /** Fill colour, a colour token such as `var(--fg-2)` (default `var(--accent)`). */
+    /** Fill color, a color token such as `var(--fg-2)` (default `var(--accent)`). */
     color?: string | undefined;
   }
 

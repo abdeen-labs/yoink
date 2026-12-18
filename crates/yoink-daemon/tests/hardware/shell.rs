@@ -3,7 +3,7 @@
 
 //! Hardware tests of the daemon's visible surface: the tray icon's lifetime, the save toast
 //! (the one test of the suite that shows it) and the keyboard-hook hotkey mode. No menu is ever
-//! opened, nothing is clicked and no input is synthesised; the sound stays off.
+//! opened, nothing is clicked and no input is synthesized; the sound stays off.
 
 use serde_json::json;
 use yoink_proto::settings::HotkeyMode;

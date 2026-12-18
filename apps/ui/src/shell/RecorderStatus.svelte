@@ -101,7 +101,7 @@
     background: var(--bg-2);
   }
 
-  /* A 10 px dot with a 4 px halo of its colour at 18 % (a box-shadow, never animated); hollow
+  /* A 10 px dot with a 4 px halo of its color at 18 % (a box-shadow, never animated); hollow
      states are a 2 px ring without a halo. */
   .dot {
     width: var(--status-dot);

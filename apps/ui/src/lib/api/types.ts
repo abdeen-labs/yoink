@@ -42,7 +42,7 @@ export type LibraryErrorCode =
   | 'invalid_request'
   | 'timed_out'
   | 'stalled'
-  | 'cancelled'
+  | 'canceled'
   // Export (src-tauri/src/export; ExportError::code()).
   | 'too_long'
   | 'over_target'
@@ -480,7 +480,7 @@ export interface SettingsInfo {
   /** The clips folder used when `general.clips_dir` is not set. */
   default_clips_dir: string;
   logs_dir: string;
-  /** A licence file is next to the program. */
+  /** A license file is next to the program. */
   notices: boolean;
 }
 
@@ -616,7 +616,7 @@ export interface ExportStartArgs {
   trim: Trim | null;
   tracks: TrackMix[];
   preset: ExportPreset;
-  /** Without `.mp4`; the backend sanitises it and picks `name (2).mp4` if the name is taken. */
+  /** Without `.mp4`; the backend sanitizes it and picks `name (2).mp4` if the name is taken. */
   file_stem: string;
   /** null: the export folder of the settings; else a folder `export_pick_folder` returned. */
   dir: string | null;

@@ -11,8 +11,8 @@
 //! (noise around the tone's frequency and three unrelated sines, every part at or below
 //! -45 dBFS, -42.6 dBFS in all, 2 s).
 //!
-//! Captured audio is analysed in memory only; only levels at the test frequencies and their
-//! neighbours are printed.
+//! Captured audio is analyzed in memory only; only levels at the test frequencies and their
+//! neighbors are printed.
 //!
 //! # Outputs in use
 //!
@@ -21,7 +21,7 @@
 //! there, and the person at the machine may be using it while they run: these tests assume
 //! nothing about other sound on the outputs. Every level and isolation check reads the tone as
 //! the median over 0.5 s windows wholly inside it, estimates the other sound at the tone's
-//! frequency from neighbouring frequencies in the same windows and from the tone's frequency
+//! frequency from neighboring frequencies in the same windows and from the tone's frequency
 //! in windows before and after it, and widens its tolerance by the largest error sound of that
 //! level can cause; see [`crate::tone_check`] for the arithmetic. When the other sound is too
 //! strong for a check to mean anything, the test tries again after 3 s, at most 3 tries, then
@@ -492,7 +492,7 @@ const OTHER_SINE_DBFS: f64 = -50.0;
 
 /// A quiet, broadband-ish stand-in for other sound on an output: noise in a band around `freq`
 /// (white noise through a band-pass of Q 4, about 300 Hz wide, so it is as strong at the tone's
-/// frequency as at its neighbours) at -46 dBFS, plus sines at 523, 1871 and 2311 Hz at -50 dBFS
+/// frequency as at its neighbors) at -46 dBFS, plus sines at 523, 1871 and 2311 Hz at -50 dBFS
 /// each: every component at or below -45 dBFS, -42.6 dBFS in all. `n` samples (mono, the same
 /// on both channels).
 fn other_sound(freq: f64, n: usize) -> Vec<f64> {
@@ -948,7 +948,7 @@ fn hw_timing() {
          found; untrusted stamps {untrusted}",
         list.join(", ")
     );
-    assert!(!offsets.is_empty(), "no bursts analysed");
+    assert!(!offsets.is_empty(), "no bursts analyzed");
     assert_eq!(missing, 0);
     for o in &offsets {
         assert!(o.abs() <= 30.0, "burst offset {o} ms");
@@ -1307,7 +1307,7 @@ fn starts(span: (f64, f64)) -> Vec<f64> {
         .collect()
 }
 
-/// Levels of `freq` and of its neighbours in the 0.5 s window of `track` from `from`; `None`
+/// Levels of `freq` and of its neighbors in the 0.5 s window of `track` from `from`; `None`
 /// when that window was not wholly collected.
 fn window_levels(c: &Collected, track: TrackId, from: Hns, freq: f64) -> Option<(f64, f64)> {
     let t = track.index();
@@ -1317,7 +1317,7 @@ fn window_levels(c: &Collected, track: TrackId, from: Hns, freq: f64) -> Option<
     let s = |i: usize| x[2 * i] as f64 / 32767.0;
     Some((
         tone_check::level_db(tone_check::WINDOW, s, freq),
-        tone_check::neighbours_db(tone_check::WINDOW, s, freq),
+        tone_check::neighbors_db(tone_check::WINDOW, s, freq),
     ))
 }
 
@@ -1361,7 +1361,7 @@ fn read(col: &Collector, track: TrackId, t0: Hns, freq: f64) -> Readings {
         ),
         windows: (inside.len(), without.len()),
         interference: Interference {
-            neighbours_db: tone_check::max(&around),
+            neighbors_db: tone_check::max(&around),
             without_tone_db: tone_check::max(&without),
         },
     }
@@ -1383,13 +1383,13 @@ impl std::fmt::Display for Readings {
         write!(
             f,
             "{:.2} dBFS (median of {} windows of 0.5 s, {:.2} to {:.2}); other sound: \
-             neighbours up to {:.1}, without the tone up to {:.1} ({} windows), estimate {:.1} \
+             neighbors up to {:.1}, without the tone up to {:.1} ({} windows), estimate {:.1} \
              dBFS{}",
             self.tone_db,
             self.windows.0,
             self.spread.0,
             self.spread.1,
-            i.neighbours_db,
+            i.neighbors_db,
             i.without_tone_db,
             self.windows.1,
             i.level_db(),
@@ -1502,7 +1502,7 @@ fn endpoint_default_level(with_other: bool) {
         if with_other {
             assert!(
                 !quiet,
-                "the helper's other sound is not in the neighbour readings"
+                "the helper's other sound is not in the neighbor readings"
             );
         }
         if quiet {

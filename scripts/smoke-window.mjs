@@ -12,7 +12,7 @@
 //
 // Run A: the recorder runs before the window starts (every launch after the first): the
 // frameless window and its top bar (no native title bar, the window controls, the drag regions,
-// Maximise and Restore), status, typeface, settings (with the Game track recording an output
+// Maximize and Restore), status, typeface, settings (with the Game track recording an output
 // device for a few seconds, then put back; the help lines of the game lists), subscriptions, and
 // a synthetic clip through the library, the editor (scrubbing in the timeline) and an export;
 // closed with WM_CLOSE. Run B: the window starts the recorder itself (the first launch), comes
@@ -364,7 +364,7 @@ const PAGE_HELPERS = `
 /**
  * The test window's frame seen from outside (per-monitor DPI aware, physical pixels): how far
  * the client area starts below the window's top edge (a native title bar is 30 px or more), and
- * the border colour if DWM tells it.
+ * the border color if DWM tells it.
  */
 function windowFrame(pid) {
   const script = `
@@ -582,7 +582,7 @@ class Run {
         const help = (label) => { const r = rows.find((x) => x.querySelector('.name')?.innerText.trim() === label); return r ? (r.querySelector('.help')?.innerText.trim() ?? '') : null; };
         return { always: help('Always a game'), never: help('Never a game') };
       })()`);
-      const want = { always: 'For games Yoink does not recognise.', never: 'For programs Yoink wrongly takes for games.' };
+      const want = { always: 'For games Yoink does not recognize.', never: 'For programs Yoink wrongly takes for games.' };
       if (JSON.stringify(help) !== JSON.stringify(want)) throw new Error(`help lines ${JSON.stringify(help)}, expected ${JSON.stringify(want)}`);
       return help;
     });
@@ -794,7 +794,7 @@ class Run {
     });
     await this.step('the three window controls with their accessible names', async () => {
       const labels = await this.page.js(`__smoke.controls().map((b) => b.getAttribute('aria-label'))`);
-      if (JSON.stringify(labels) !== JSON.stringify(['Minimise', 'Maximise', 'Close'])) throw new Error(`controls ${JSON.stringify(labels)}`);
+      if (JSON.stringify(labels) !== JSON.stringify(['Minimize', 'Maximize', 'Close'])) throw new Error(`controls ${JSON.stringify(labels)}`);
       return labels;
     });
     await this.step('the top bar drags; no tab, status pill or window control does', async () => {
@@ -811,8 +811,8 @@ class Run {
       if (r.checked < 10) throw new Error(`only ${r.checked} control elements found`);
       return `${r.regions} drag regions; ${r.checked} control elements, none drags`;
     });
-    await this.step('Maximise maximises the window and becomes Restore', async () => {
-      if (await this.page.js(`__smoke.isMaximized()`)) throw new Error('already maximised');
+    await this.step('Maximize maximizes the window and becomes Restore', async () => {
+      if (await this.page.js(`__smoke.isMaximized()`)) throw new Error('already maximized');
       await this.page.js(`__smoke.controls()[1].click()`);
       await this.page.until(`__smoke.isMaximized()`, 5_000, 'isMaximized stayed false', this.win);
       const r = await this.page.until(
@@ -824,13 +824,13 @@ class Run {
       if (r.cornerButton !== 'Close') throw new Error(`the top right corner is ${r.cornerButton}, not Close`);
       return r;
     });
-    await this.step('Restore restores the window and becomes Maximise', async () => {
+    await this.step('Restore restores the window and becomes Maximize', async () => {
       await this.page.js(`__smoke.controls()[1].click()`);
       await this.page.until(`__smoke.isMaximized().then((m) => !m)`, 5_000, 'isMaximized stayed true', this.win);
       return this.page.until(
-        `__smoke.controls()[1].getAttribute('aria-label') === 'Maximise' ? { label: 'Maximise', viewport: innerWidth + 'x' + innerHeight } : null`,
+        `__smoke.controls()[1].getAttribute('aria-label') === 'Maximize' ? { label: 'Maximize', viewport: innerWidth + 'x' + innerHeight } : null`,
         5_000,
-        'the button did not become Maximise',
+        'the button did not become Maximize',
         this.win,
       );
     });
@@ -1092,7 +1092,7 @@ async function runA() {
   try {
     savedState = readWindowState();
     if (!savedState) throw new Error('no ui-state.json');
-    if (savedState.maximized) throw new Error('saved as maximised after Restore');
+    if (savedState.maximized) throw new Error('saved as maximized after Restore');
     report('ok', 'the window state was saved', savedState);
   } catch (e) {
     savedState = null;

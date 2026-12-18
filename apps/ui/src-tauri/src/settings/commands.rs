@@ -55,7 +55,7 @@ pub fn hotkey_check(text: String) -> Result<HotkeyChecked, IpcErrorDto> {
 }
 
 /// The folder dialog, opened at `start` (or its nearest existing parent); `null` when
-/// cancelled.
+/// canceled.
 #[tauri::command]
 pub async fn pick_folder(
     window: WebviewWindow,
@@ -72,7 +72,7 @@ pub async fn pick_folder(
     show_dialog(&window, request).await
 }
 
-/// The file dialog for one kind of file, such as `ffmpeg.exe`; `null` when cancelled.
+/// The file dialog for one kind of file, such as `ffmpeg.exe`; `null` when canceled.
 #[tauri::command]
 pub async fn pick_file(
     window: WebviewWindow,
@@ -96,7 +96,7 @@ pub async fn ffmpeg_recheck(library: State<'_, Arc<Library>>) -> Result<FfmpegSt
     Ok(lib.ffmpeg_status().await)
 }
 
-/// Default clips folder, logs folder, and whether a licence file is next to the program.
+/// Default clips folder, logs folder, and whether a license file is next to the program.
 #[tauri::command]
 pub fn settings_info(library: State<'_, Arc<Library>>) -> SettingsInfo {
     let notices = program_dir().and_then(|d| find_notices(&d)).is_some();
@@ -165,7 +165,7 @@ fn run_open(action: &OpenAction) -> Result<(), String> {
     }
 }
 
-/// Finds the licence file in `dir` and opens it with `run`; `not_found` when there is none.
+/// Finds the license file in `dir` and opens it with `run`; `not_found` when there is none.
 pub(crate) fn open_notices_in(
     dir: Option<&Path>,
     run: impl FnOnce(&OpenAction) -> Result<(), String>,
@@ -173,7 +173,7 @@ pub(crate) fn open_notices_in(
     let Some(action) = dir.and_then(find_notices) else {
         return Err(err(
             code::NOT_FOUND,
-            "The licence file is not next to the program (a development build).",
+            "The license file is not next to the program (a development build).",
         ));
     };
     run(&action).map_err(|m| err(code::IO, m))

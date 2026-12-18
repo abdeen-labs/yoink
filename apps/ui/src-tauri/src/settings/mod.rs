@@ -5,7 +5,7 @@
 //! recorder: the page reads and writes settings through `daemon_request`. These are the
 //! recorder's own formulas and rules run in the window process (the buffer estimate, the hotkey
 //! check), the system dialogs, FFmpeg detection again, and opening the logs folder and the
-//! licence file.
+//! license file.
 //!
 //! The pure parts live here; `commands.rs` wires them to Tauri and the shell.
 
@@ -36,7 +36,7 @@ pub struct Estimate {
     pub limit_bytes: u64,
 }
 
-/// The recorder's buffer figures for `settings`, sanitised first exactly as the recorder does
+/// The recorder's buffer figures for `settings`, sanitized first exactly as the recorder does
 /// before it uses them.
 pub fn estimate(settings: Settings) -> Estimate {
     let s = settings.sanitized();
@@ -81,11 +81,11 @@ pub fn check_hotkey(text: &str) -> Result<HotkeyChecked, IpcErrorDto> {
     }
 }
 
-/// Licence files the package puts next to `yoink.exe`, in order of preference.
+/// License files the package puts next to `yoink.exe`, in order of preference.
 pub const NOTICES_TXT: &str = "THIRD_PARTY_LICENSES.txt";
 pub const NOTICES_PLAIN: &str = "THIRD_PARTY_NOTICES";
 
-/// How a licence file is opened.
+/// How a license file is opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OpenAction {
     /// With the default program for its type (the `.txt` file).
@@ -94,7 +94,7 @@ pub enum OpenAction {
     Notepad(PathBuf),
 }
 
-/// The licence file in `dir` and how to open it, or `None` (a development build).
+/// The license file in `dir` and how to open it, or `None` (a development build).
 pub fn find_notices(dir: &Path) -> Option<OpenAction> {
     let txt = dir.join(NOTICES_TXT);
     if txt.is_file() {
@@ -121,6 +121,6 @@ pub struct SettingsInfo {
     pub default_clips_dir: String,
     /// The folder of the window's and recorder's logs.
     pub logs_dir: String,
-    /// A licence file is next to the program (`Third-party notices` is enabled).
+    /// A license file is next to the program (`Third-party notices` is enabled).
     pub notices: bool,
 }

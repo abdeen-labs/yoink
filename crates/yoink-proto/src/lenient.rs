@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! Lenient deserialisation helpers for files written by older or newer versions of Yoink (or by
+//! Lenient deserialization helpers for files written by older or newer versions of Yoink (or by
 //! hand): unknown fields are ignored, missing fields keep their defaults, and a field whose value
 //! has the wrong type or an unknown enum string keeps its default without failing the rest.
 //! Only a value that is not a JSON object at all fails.

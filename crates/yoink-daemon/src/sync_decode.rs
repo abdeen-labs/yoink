@@ -3,7 +3,7 @@
 
 //! Decoding the `selftest sync` clip with FFmpeg, privately: both outputs come through a pipe into
 //! memory and are reduced at once. Video: only the helper window's rectangle, scaled to 8 x 8
-//! grey, constant frame rate; each frame becomes one mean brightness. Audio: the first audio
+//! gray, constant frame rate; each frame becomes one mean brightness. Audio: the first audio
 //! stream (Game) only, mono 48 kHz 16-bit; each sample becomes its absolute value (the envelope).
 //! Nothing decoded is written to disk; the Comms and Mic tracks are never read.
 
@@ -16,8 +16,8 @@ use yoink_capture::geometry::Rect;
 
 /// `CREATE_NO_WINDOW`: FFmpeg is a console program; this process may have no console.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-/// Side of the grey picture.
-const GREY_SIDE: usize = 8;
+/// Side of the gray picture.
+const GRAY_SIDE: usize = 8;
 
 /// Runs FFmpeg with `args` (after the common ones) and passes stdout, in chunks, to `consume`.
 fn run(ffmpeg: &Path, args: &[String], mut consume: impl FnMut(&[u8])) -> Result<(), String> {
@@ -67,7 +67,7 @@ pub fn brightness_series(
     fps: u32,
 ) -> Result<Vec<f64>, String> {
     let vf = format!(
-        "crop={}:{}:{}:{},fps=fps={fps}:start_time=0,scale={GREY_SIDE}:{GREY_SIDE}:flags=area,\
+        "crop={}:{}:{}:{},fps=fps={fps}:start_time=0,scale={GRAY_SIDE}:{GRAY_SIDE}:flags=area,\
          format=gray",
         crop.w, crop.h, crop.x, crop.y
     );
@@ -90,7 +90,7 @@ pub fn brightness_series(
     .iter()
     .map(|s| s.to_string())
     .collect();
-    let frame = GREY_SIDE * GREY_SIDE;
+    let frame = GRAY_SIDE * GRAY_SIDE;
     let mut pending: Vec<u8> = Vec::with_capacity(frame);
     let mut out = Vec::new();
     run(ffmpeg, &args, |chunk| {

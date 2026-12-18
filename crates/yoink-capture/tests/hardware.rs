@@ -94,7 +94,7 @@ fn hw_monitor_1080p60_delivers_and_cycles_tokens() {
     assert_eq!(after.frames_used + after.frames_repeated, 420);
 }
 
-fn colour_test(max_height: Option<u32>) {
+fn color_test(max_height: Option<u32>) {
     let e = env();
     let (mx, my, mw, mh) = monitor_rect(e.monitor);
     let win = PatchWindow::show(mx + 100, my + 100, 640, 320);
@@ -112,19 +112,19 @@ fn colour_test(max_height: Option<u32>) {
         r
     };
     println!("{}", report.table());
-    assert!(report.passed(), "colour check failed");
+    assert!(report.passed(), "color check failed");
 }
 
 #[test]
 #[ignore = "hardware"]
 fn hw_colors_1080() {
-    colour_test(Some(1080));
+    color_test(Some(1080));
 }
 
 #[test]
 #[ignore = "hardware"]
 fn hw_colors_native() {
-    colour_test(None);
+    color_test(None);
 }
 
 #[test]
@@ -149,7 +149,7 @@ fn hw_colors_window_letterboxed() {
     src.release(token);
     println!("{}", report.table());
     assert!(report.letterbox.is_some());
-    assert!(report.passed(), "colour check failed");
+    assert!(report.passed(), "color check failed");
 }
 
 #[test]

@@ -271,10 +271,10 @@ impl RecycleSink {
 
 /// Moves one file to the Recycle Bin with no shell UI. Never deletes for good: when the shell
 /// would destroy the file instead (no Recycle Bin on that drive, or the file is too large for
-/// it) the operation is cancelled and an error returned. Call on an STA thread.
+/// it) the operation is canceled and an error returned. Call on an STA thread.
 pub fn recycle(path: &Path) -> Result<(), String> {
     let name = wide(path);
-    // SAFETY: plain COM creation on a thread with COM initialised (`on_sta_thread`).
+    // SAFETY: plain COM creation on a thread with COM initialized (`on_sta_thread`).
     let op: IFileOperation = unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_ALL) }
         .map_err(|e| format!("The Recycle Bin is not available ({}).", e.message()))?;
     let flags = FILEOPERATION_FLAGS(

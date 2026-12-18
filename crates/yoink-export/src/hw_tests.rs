@@ -269,7 +269,7 @@ impl Env {
         Command::new(&self.caps.path).args(args).output().unwrap()
     }
 
-    /// Mean luma of each frame (32x18 grey) and the video start time.
+    /// Mean luma of each frame (32x18 gray) and the video start time.
     fn luma(&self, file: &Path) -> Vec<f64> {
         let f = file.to_string_lossy();
         let out = self.ff(&[
@@ -841,7 +841,7 @@ fn hw_cancel() {
         at.is_some_and(|p| p.fraction < 0.9),
         "cancel came too late to test"
     );
-    assert!(matches!(res, Err(ExportError::Cancelled)));
+    assert!(matches!(res, Err(ExportError::Canceled)));
     assert!(!r.output.exists());
     assert!(!crate::planner::part_path(&r.output).exists());
     let pids = SPAWNED_PIDS.with(|p| p.borrow().clone());

@@ -10,7 +10,7 @@
     /** Accessible name of the close button (default `Remove <label>`). */
     removeLabel?: string | undefined;
     disabled?: boolean;
-    /** Secondary text colour (--fg-1), for a tag such as the export presets' "Discord". */
+    /** Secondary text color (--fg-1), for a tag such as the export presets' "Discord". */
     subtle?: boolean;
   }
 

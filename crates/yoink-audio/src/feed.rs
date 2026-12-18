@@ -133,10 +133,10 @@ impl Capture {
         // periodicity of 0; no session GUID.
         unsafe { client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, BUFFER_HNS, 0, &fmt, None) }
             .ctx(init_context)?;
-        // SAFETY: the client is initialised.
+        // SAFETY: the client is initialized.
         let capture: IAudioCaptureClient =
             unsafe { client.GetService() }.ctx("IAudioClient::GetService(IAudioCaptureClient)")?;
-        // SAFETY: the client is initialised.
+        // SAFETY: the client is initialized.
         unsafe { client.Start() }.ctx("IAudioClient::Start")?;
         Ok(Self { client, capture })
     }
@@ -186,7 +186,7 @@ impl Capture {
 
     /// Stops the stream (before release, on the supervisor thread).
     pub(crate) fn stop(&self) {
-        // SAFETY: plain call on an initialised client; failure (device gone) is harmless.
+        // SAFETY: plain call on an initialized client; failure (device gone) is harmless.
         let _ = unsafe { self.client.Stop() };
     }
 }

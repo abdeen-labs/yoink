@@ -434,7 +434,7 @@ fn rename_validation_and_collisions() {
         renamed_path(&src, "clip.part").unwrap_err().code,
         code::INVALID_NAME
     );
-    // Trimmed, sanitised, extension kept as it was.
+    // Trimmed, sanitized, extension kept as it was.
     assert_eq!(
         renamed_path(&src, "  Ace: clutch?  ").unwrap(),
         dir.join("Ace clutch.MP4")

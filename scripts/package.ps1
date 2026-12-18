@@ -15,7 +15,7 @@
 #                     folder; the self-test checks its clip's structure and deletes it)
 #   -Installer        also build the per-user NSIS installer (D-46) with the Tauri bundler,
 #                     <OutDir>\Yoink-<version>-win-x64-setup.exe, from the same binaries and
-#                     licence bundle as the portable folder (FFmpeg only with -Ffmpeg)
+#                     license bundle as the portable folder (FFmpeg only with -Ffmpeg)
 #
 # <OutDir>\SHA256SUMS.txt lists the SHA-256 of the zip and of the installer, when made.
 #
@@ -235,9 +235,9 @@ if ($Ffmpeg) {
     if ((Split-Path -Leaf $ffmpegSource) -ne 'ffmpeg.exe') { Write-Warn "-Ffmpeg names $(Split-Path -Leaf $ffmpegSource); it is staged as ffmpeg.exe" }
 }
 
-# --- 2. Licence headers -----------------------------------------------------------------------
+# --- 2. License headers -----------------------------------------------------------------------
 
-Write-Step 'licence headers'
+Write-Step 'license headers'
 Invoke-Native 'check-headers.ps1' { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\check-headers.ps1') }
 
 # --- 3. Build ---------------------------------------------------------------------------------
@@ -287,7 +287,7 @@ $exes = @(
 )
 Write-Host "  binaries: $releaseDir"
 
-# --- 4. Third-party licences ------------------------------------------------------------------
+# --- 4. Third-party licenses ------------------------------------------------------------------
 
 if (-not [System.IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $root $OutDir }
 $OutDir = [System.IO.Path]::GetFullPath($OutDir)
@@ -303,19 +303,19 @@ foreach ($old in @($zip, $setup, $sums)) {
 }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
-Write-Step 'third-party licences (scripts/licenses.mjs: policy, THIRD_PARTY_NOTICES check, licence texts)'
-$licences = Join-Path $stage 'THIRD_PARTY_LICENSES.txt'
-$licenceOutput = @(& node (Join-Path $root 'scripts\licenses.mjs') --out $licences)
-$licenceExit = $LASTEXITCODE
-foreach ($l in $licenceOutput) { Write-Host $l }
-if ($licenceExit -ne 0) { Stop-Package "licenses.mjs (exit code $licenceExit)" }
-# A licence text that a person still has to add (licenses.mjs prints "warning: <what> (<how>)").
-$licenceGaps = @($licenceOutput | Where-Object { "$_" -match '^warning: ' } | ForEach-Object { "$_".Substring(9) })
-foreach ($g in $licenceGaps) { Write-Warn "THIRD_PARTY_LICENSES.txt is incomplete: $g" }
-if ($licenceGaps.Count -gt 0) {
-    $licenceLine = 'incomplete (' + (($licenceGaps | ForEach-Object { ($_ -split ' \(', 2)[0] }) -join '; ') + ')'
+Write-Step 'third-party licenses (scripts/licenses.mjs: policy, THIRD_PARTY_NOTICES check, license texts)'
+$licenses = Join-Path $stage 'THIRD_PARTY_LICENSES.txt'
+$licenseOutput = @(& node (Join-Path $root 'scripts\licenses.mjs') --out $licenses)
+$licenseExit = $LASTEXITCODE
+foreach ($l in $licenseOutput) { Write-Host $l }
+if ($licenseExit -ne 0) { Stop-Package "licenses.mjs (exit code $licenseExit)" }
+# A license text that a person still has to add (licenses.mjs prints "warning: <what> (<how>)").
+$licenseGaps = @($licenseOutput | Where-Object { "$_" -match '^warning: ' } | ForEach-Object { "$_".Substring(9) })
+foreach ($g in $licenseGaps) { Write-Warn "THIRD_PARTY_LICENSES.txt is incomplete: $g" }
+if ($licenseGaps.Count -gt 0) {
+    $licenseLine = 'incomplete (' + (($licenseGaps | ForEach-Object { ($_ -split ' \(', 2)[0] }) -join '; ') + ')'
 } else {
-    $licenceLine = 'complete'
+    $licenseLine = 'complete'
 }
 
 # --- 5. Verify the binaries -------------------------------------------------------------------
@@ -352,10 +352,10 @@ if ($ffmpegSource) {
     $t.Add('FFmpeg (ffmpeg.exe)')
     $t.Add('===================')
     $t.Add('')
-    $t.Add('ffmpeg.exe in this folder is FFmpeg, a separate program under its own licence. Yoink does')
+    $t.Add('ffmpeg.exe in this folder is FFmpeg, a separate program under its own license. Yoink does')
     $t.Add('not link FFmpeg and contains no FFmpeg code: the Yoink window runs ffmpeg.exe as a child')
-    $t.Add('process for thumbnails, waveforms, preview audio and export. Yoink''s Apache-2.0 licence')
-    $t.Add('does not apply to ffmpeg.exe, and FFmpeg''s licence does not apply to Yoink.')
+    $t.Add('process for thumbnails, waveforms, preview audio and export. Yoink''s Apache-2.0 license')
+    $t.Add('does not apply to ffmpeg.exe, and FFmpeg''s license does not apply to Yoink.')
     $t.Add('')
     $t.Add('FFmpeg is licensed under the LGPL-2.1-or-later or, when built with GPL components such as')
     $t.Add('libx264, under the GPL. You may obtain the complete corresponding source code of this')
@@ -364,7 +364,7 @@ if ($ffmpegSource) {
     $t.Add("SHA-256 of ffmpeg.exe: $ffmpegHash")
     if ($known) {
         $t.Add("Version:               $($lockData.version)")
-        $t.Add("Licence of this build: $($lockData.license)")
+        $t.Add("License of this build: $($lockData.license)")
         $t.Add("Binary from:           $($lockData.url)")
         $t.Add("Archive SHA-256:       $($lockData.sha256)")
         $t.Add("Source code:           $($lockData.source_url)")
@@ -381,7 +381,7 @@ if ($ffmpegSource) {
     } else {
         $t.Add('Origin:                not recorded. This ffmpeg.exe was supplied by the packager; it does')
         $t.Add('                       not match the build pinned in scripts/ffmpeg.lock.json. Run')
-        $t.Add('                       "ffmpeg.exe -L" for its licence and "ffmpeg.exe -version" for')
+        $t.Add('                       "ffmpeg.exe -L" for its license and "ffmpeg.exe -version" for')
         $t.Add('                       its configuration.')
         $t.Add("FFmpeg upstream:       https://ffmpeg.org/ (source: https://ffmpeg.org/download.html)")
         $ffmpegLine = "yes, supplied by the packager, origin not recorded (sha256 $ffmpegHash)"
@@ -402,7 +402,7 @@ function Write-BuildInfo([string]$installerLine) {
         "Node:       $nodeVersion",
         "C runtime:  statically linked (no Visual C++ redistributable needed)",
         "FFmpeg:     $ffmpegLine",
-        "Licences:   $licenceLine",
+        "Licenses:   $licenseLine",
         "Installer:  $installerLine"
     )
     Write-Utf8File (Join-Path $stage 'BUILD-INFO.txt') (($buildInfo -join "`n") + "`n")
@@ -454,8 +454,8 @@ if ($Installer) {
     Write-Step "installer (Tauri bundler, NSIS, per user): $setup"
     # What the bundler installs comes from the portable folder just staged, so the installer
     # and the zip carry the same bytes: the recorder as the external binary the bundler expects
-    # (installed as yoinkd.exe), the licence files and the README (installed beside yoink.exe,
-    # where the About page looks for them) and, with -Ffmpeg, FFmpeg and its licence note.
+    # (installed as yoinkd.exe), the license files and the README (installed beside yoink.exe,
+    # where the About page looks for them) and, with -Ffmpeg, FFmpeg and its license note.
     $tauriDir = Join-Path $ui 'src-tauri'
     $bundleStage = Join-Path $tauriDir 'installer\stage'
     if (Test-Path -LiteralPath $bundleStage) { Remove-Item -LiteralPath $bundleStage -Recurse -Force }
@@ -490,7 +490,7 @@ if ($Installer) {
 
     # The Tauri build copies the bundle resources next to target\release\yoink.exe. An
     # ffmpeg.exe left there would be found by yoinkd.exe's `selftest sync` and the tests run from
-    # that folder, so the FFmpeg copies are removed again (the licence files are harmless).
+    # that folder, so the FFmpeg copies are removed again (the license files are harmless).
     if ($ffmpegSource) {
         foreach ($f in @('ffmpeg.exe', 'FFMPEG-LICENSE.txt')) {
             $copy = Join-Path $releaseDir $f
@@ -575,7 +575,7 @@ if ($sumLines.Count -gt 0) {
     Write-Utf8File $sums (($sumLines -join "`n") + "`n")
     Write-Host "  $sums"
 }
-foreach ($g in $licenceGaps) { Write-Warn "THIRD_PARTY_LICENSES.txt is incomplete: $g" }
+foreach ($g in $licenseGaps) { Write-Warn "THIRD_PARTY_LICENSES.txt is incomplete: $g" }
 if ($dirty) { Write-Warn "built from a dirty working tree (commit $commit plus uncommitted changes)." }
 Write-Host ''
 Write-Host "package: done: $stage"

@@ -41,7 +41,7 @@ use crate::paint;
 /// What the toast says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToastContent {
-    /// The mark in the accent (saved) or in the error colour (failed).
+    /// The mark in the accent (saved) or in the error color (failed).
     pub ok: bool,
     /// Line 1, 15 px bold.
     pub line1: String,
@@ -79,7 +79,7 @@ impl ToastContent {
 pub enum ToastOutcome {
     /// The toast is visible.
     Shown,
-    /// An exclusive-fullscreen game is running; showing a window would minimise it.
+    /// An exclusive-fullscreen game is running; showing a window would minimize it.
     SkippedFullscreen,
     /// `WDA_EXCLUDEFROMCAPTURE` did not stick; the toast would end up in clips.
     SkippedNotExcluded,
@@ -105,7 +105,7 @@ pub fn toast_rect(work: (i32, i32, i32, i32), dpi: u32) -> (i32, i32, i32, i32) 
 struct Shared {
     content: ToastContent,
     dpi: u32,
-    /// DWM refused the border colour: paint the border ourselves.
+    /// DWM refused the border color: paint the border ourselves.
     own_border: bool,
 }
 
@@ -115,7 +115,7 @@ const TIMER_ID: usize = 1;
 pub struct Toast {
     hwnd: HWND,
     shared: Box<RefCell<Shared>>,
-    /// HRESULTs of the corner-preference and border-colour calls (0 = accepted).
+    /// HRESULTs of the corner-preference and border-color calls (0 = accepted).
     dwm_results: (u32, u32),
     _not_send: PhantomData<*const ()>,
 }
@@ -137,7 +137,7 @@ impl Toast {
             lpszClassName: class,
             ..Default::default()
         };
-        // SAFETY: `wc` is fully initialised and its strings are static. Registering twice
+        // SAFETY: `wc` is fully initialized and its strings are static. Registering twice
         // (a second Toast in the process) fails with ERROR_CLASS_ALREADY_EXISTS, which is fine.
         if unsafe { RegisterClassExW(&wc) } == 0 {
             // SAFETY: plain call.

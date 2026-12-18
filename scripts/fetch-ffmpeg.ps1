@@ -2,7 +2,7 @@
 # Copyright 2026 Abdeen Industries
 
 # Downloads the FFmpeg build pinned in scripts/ffmpeg.lock.json, verifies its SHA-256 and
-# extracts ffmpeg.exe plus the archive's licence and readme files into vendor\ffmpeg\
+# extracts ffmpeg.exe plus the archive's license and readme files into vendor\ffmpeg\
 # (git-ignored), for packagers who want to ship FFmpeg with Yoink:
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1
@@ -93,7 +93,7 @@ function Invoke-Fetch {
         return 2
     }
 
-    # Extract ffmpeg.exe (the archive's <folder>\bin\ffmpeg.exe) and the top-level licence and
+    # Extract ffmpeg.exe (the archive's <folder>\bin\ffmpeg.exe) and the top-level license and
     # readme files. Entries are written under their leaf names only.
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem

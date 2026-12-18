@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- An audio lane's body (ui-spec 6.2): the waveform as mirrored rounded bars on a canvas,
-     redrawn only when its inputs change. In the track colour; --fg-3 when muted or silenced by a
+     redrawn only when its inputs change. In the track color; --fg-3 when muted or silenced by a
      solo; an empty track is a row of --fg-3 dots with "Silent"; until the peaks arrive, a row of
      --line-2 dots. -->
 <script lang="ts">
@@ -27,7 +27,7 @@
 
   let canvas: HTMLCanvasElement | undefined = $state();
 
-  const COLOUR: Record<TrackRole | 'other', string> = {
+  const COLOR: Record<TrackRole | 'other', string> = {
     game: '--track-game',
     comms: '--track-comms',
     mic: '--track-mic',
@@ -41,9 +41,9 @@
     const v = (name: string) => css.getPropertyValue(name).trim();
     const px = (name: string) => parseFloat(v(name)) || 0;
     const loading = !empty && !peaks;
-    const colour = empty || !audible ? '--fg-3' : loading ? '--line-2' : COLOUR[role];
+    const color = empty || !audible ? '--fg-3' : loading ? '--line-2' : COLOR[role];
     drawWaveform(canvas, width, height, empty ? null : peaks, { start, pps }, gain, {
-      colour: v(colour),
+      color: v(color),
       clip: v(audible ? '--err' : '--fg-3'),
       bar: px('--ed-bar-w'),
       gap: px('--ed-bar-gap'),
@@ -69,7 +69,7 @@
     display: block;
   }
 
-  /* "Silent" at the left of the body, over the dots, on the well's colour. */
+  /* "Silent" at the left of the body, over the dots, on the well's color. */
   .silent {
     position: absolute;
     left: var(--s-8);

@@ -6,7 +6,7 @@
 //! panel (`export_pick_folder`).
 //!
 //! The Win32 part ([`show`]) only shows the dialog. Everything around it (where it starts, what
-//! a cancelled dialog returns, how a failure reaches the page) is plain code that the tests run
+//! a canceled dialog returns, how a failure reaches the page) is plain code that the tests run
 //! with a fake dialog in its place ([`pick`]).
 
 use std::ffi::c_void;
@@ -72,12 +72,12 @@ pub fn start_folder(start: Option<&str>, fallback: Option<&Path>) -> Option<Path
 }
 
 /// `HRESULT_FROM_WIN32(ERROR_CANCELLED)`: the user closed the dialog.
-pub fn is_cancelled(hresult: i32) -> bool {
+pub fn is_canceled(hresult: i32) -> bool {
     hresult as u32 == 0x8007_0000 | ERROR_CANCELLED.0
 }
 
 /// Shows a dialog through `show` and turns its result into the command's answer: the chosen
-/// path, `None` when cancelled, or an `io` error with the shell's message.
+/// path, `None` when canceled, or an `io` error with the shell's message.
 pub fn pick(
     request: &DialogRequest,
     show: impl FnOnce(&DialogRequest) -> Result<Option<PathBuf>, String>,
@@ -102,7 +102,7 @@ fn wide(s: &std::ffi::OsStr) -> Vec<u16> {
 /// Shows the dialog owned by window `owner`. `Ok(None)` when the user cancels. Call on an STA
 /// thread (`library::shell::on_sta_thread`).
 pub fn show(owner: isize, request: &DialogRequest) -> Result<Option<PathBuf>, String> {
-    // SAFETY: plain COM creation on a thread with COM initialised (`on_sta_thread`).
+    // SAFETY: plain COM creation on a thread with COM initialized (`on_sta_thread`).
     let dialog: IFileOpenDialog =
         unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }
             .map_err(|e| format!("The dialog is not available ({}).", e.message()))?;
@@ -151,7 +151,7 @@ pub fn show(owner: isize, request: &DialogRequest) -> Result<Option<PathBuf>, St
         }
         match dialog.Show(Some(HWND(owner as *mut c_void))) {
             Ok(()) => {}
-            Err(e) if is_cancelled(e.code().0) => return Ok(None),
+            Err(e) if is_canceled(e.code().0) => return Ok(None),
             Err(e) => return Err(e.message()),
         }
         let item = dialog.GetResult().map_err(|e| e.message())?;

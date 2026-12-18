@@ -411,7 +411,7 @@ fn create_window() -> Result<HWND, String> {
         lpszClassName: class,
         ..Default::default()
     };
-    // SAFETY: `wc` is fully initialised and its strings are static.
+    // SAFETY: `wc` is fully initialized and its strings are static.
     if unsafe { RegisterClassExW(&wc) } == 0 {
         return Err("RegisterClassExW failed".into());
     }

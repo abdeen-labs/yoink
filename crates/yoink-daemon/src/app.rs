@@ -410,7 +410,7 @@ impl App {
         }
     }
 
-    /// Serialises an event once and queues the same bytes for every subscriber of `topic`.
+    /// Serializes an event once and queues the same bytes for every subscriber of `topic`.
     pub(crate) fn broadcast<T: Serialize + ?Sized>(&self, topic: Topic, name: &str, data: &T) {
         let Some(out) = &self.out else { return };
         let mut subs = self.subs.subscribers(topic).peekable();

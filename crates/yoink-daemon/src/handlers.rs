@@ -224,7 +224,7 @@ impl App {
         self.shared.lock().state = self.sup.state();
     }
 
-    /// `settings.set`: sanitise, store, write, apply. Equal settings answer at once and write
+    /// `settings.set`: sanitize, store, write, apply. Equal settings answer at once and write
     /// nothing.
     pub(crate) fn apply_settings(&mut self, new: Settings) -> Result<SettingsSetResult, IpcError> {
         let new = new.sanitized();

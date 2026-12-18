@@ -51,7 +51,7 @@ pub enum HotkeyError {
     /// More than one non-modifier key.
     #[error("The hotkey can have only one key besides the modifiers ({0} and {1} were given).")]
     TooManyKeys(&'static str, &'static str),
-    /// Escape is reserved for cancelling.
+    /// Escape is reserved for canceling.
     #[error("Escape cannot be used as a hotkey.")]
     Escape,
     /// The key needs Ctrl, Alt or Win with it.

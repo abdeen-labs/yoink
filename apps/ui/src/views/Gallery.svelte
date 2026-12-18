@@ -2,7 +2,7 @@
      Copyright 2026 Abdeen Industries -->
 <!--
   Development-only component gallery (open the dev build at #gallery). Every component in every
-  variant and state on the real backgrounds, the type roles, the icons and the colour tokens,
+  variant and state on the real backgrounds, the type roles, the icons and the color tokens,
   for review against docs/ui-spec.md. Not linked from the product and not in production builds.
 -->
 <script lang="ts">
@@ -47,7 +47,7 @@
   import TopBar from '../shell/TopBar.svelte';
   import WindowControls from '../shell/WindowControls.svelte';
 
-  const COLOURS = [
+  const COLORS = [
     ['--bg-0', 'Window background, the timeline well'],
     ['--bg-1', 'Cards and panels, the tab capsule, thumbnails before load'],
     ['--bg-2', 'Controls at rest, tiles, popovers and menus'],
@@ -134,7 +134,7 @@
     [formatDayHeader(galleryNow - 3 * DAY_MS, galleryNow), 1],
     [formatDayHeader(new Date(new Date(galleryNow).getFullYear() - 1, 11, 14).getTime(), galleryNow), 128],
   ];
-  // Game dots (2.1): for each candy colour in order the first of these names that gets it, then
+  // Game dots (2.1): for each candy color in order the first of these names that gets it, then
   // the desktop and an unknown game.
   const DOT_CANDIDATES = [
     'Counter-Strike 2',
@@ -213,7 +213,7 @@
   // Window controls (4.2): every button of a group in the same forced state.
   const WINDOW_CONTROL_CASES = [
     { name: 'normal', demo: { maximized: false } },
-    { name: 'maximised (Restore)', demo: { maximized: true } },
+    { name: 'maximized (Restore)', demo: { maximized: true } },
     { name: 'hover', demo: { maximized: false, state: 'hover' } },
     { name: 'pressed', demo: { maximized: false, state: 'active' } },
     { name: 'focused', demo: { maximized: false, state: 'focus' } },
@@ -323,7 +323,7 @@
   onMount(() => {
     const css = getComputedStyle(document.documentElement);
     const v: Record<string, string> = {};
-    for (const [name] of COLOURS) v[name] = css.getPropertyValue(name).trim();
+    for (const [name] of COLORS) v[name] = css.getPropertyValue(name).trim();
     values = v;
     setStatic();
   });
@@ -340,13 +340,13 @@
     </p>
   </header>
 
-  <!-- Colour -->
+  <!-- Color -->
   <section>
-    <h2 class="caption">Colour tokens (2.1)</h2>
+    <h2 class="caption">Color tokens (2.1)</h2>
     <div class="swatches">
-      {#each COLOURS as [name, use] (name)}
+      {#each COLORS as [name, use] (name)}
         <div class="swatch">
-          <span class="chip-colour" style:background="var({name})"></span>
+          <span class="chip-color" style:background="var({name})"></span>
           <span class="num-s">{name}</span>
           <span class="num-s muted">{values[name] ?? ''}</span>
           {#if use}<span class="small muted">{use}</span>{/if}
@@ -389,7 +389,7 @@
       {#each MARK_SIZES as [name, size] (name)}
         <span class="figure"><Mark {size} /><span class="num-s muted">{name}</span></span>
       {/each}
-      <span class="figure"><Mark size="var(--buddy-s)" color="var(--fg-2)" /><span class="num-s muted">tray grey</span></span>
+      <span class="figure"><Mark size="var(--buddy-s)" color="var(--fg-2)" /><span class="num-s muted">tray gray</span></span>
       <span class="figure placeholder"><Mark size="var(--buddy-s)" color="var(--bg-3)" /></span>
       <span class="num-s muted">placeholder</span>
     </div>
@@ -908,8 +908,8 @@
       {/each}
     </div>
     <p class="small muted">
-      The bar above has the live controls (in this preview Maximise only switches to Restore). Here they are
-      drawn on <code class="num">--bg-0</code> and do nothing; the maximised ones have a clickable area that reaches the
+      The bar above has the live controls (in this preview Maximize only switches to Restore). Here they are
+      drawn on <code class="num">--bg-0</code> and do nothing; the maximized ones have a clickable area that reaches the
       top edge of the window (and Close's the right edge).
     </p>
   </section>
@@ -1024,7 +1024,7 @@
     align-items: center;
   }
 
-  .chip-colour {
+  .chip-color {
     grid-row: span 3;
     width: var(--s-32);
     height: var(--s-48);
@@ -1032,7 +1032,7 @@
     border: var(--hairline) solid var(--line-2);
   }
 
-  .swatch > :not(.chip-colour) {
+  .swatch > :not(.chip-color) {
     grid-column: 2;
   }
 
@@ -1273,7 +1273,7 @@
   }
 
   /* A strip of top bar for one group of window controls; the top padding leaves room for the
-     maximised buttons' clickable area above them. */
+     maximized buttons' clickable area above them. */
   .winctl-stage {
     display: flex;
     padding: var(--winctl-reach-top) var(--topbar-pad-r);

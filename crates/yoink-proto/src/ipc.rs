@@ -14,7 +14,7 @@
 //! ```
 //!
 //! Senders that emit often (events, responses) should use [`encode_event`],
-//! [`encode_response_ok`] and [`encode_response_err`], which serialise typed data straight into a
+//! [`encode_response_ok`] and [`encode_response_err`], which serialize typed data straight into a
 //! reused buffer without building a `serde_json::Value`.
 
 use std::fmt;
@@ -298,7 +298,7 @@ impl Request {
         Ok(Request { id, method, params })
     }
 
-    /// Deserialises the params as `T`, or a `bad_request` error.
+    /// Deserializes the params as `T`, or a `bad_request` error.
     pub fn params_as<T: DeserializeOwned>(&self) -> Result<T, IpcError> {
         T::deserialize(&self.params)
             .map_err(|e| IpcError::new(ErrorCode::BadRequest, format!("invalid params: {e}")))
@@ -310,7 +310,7 @@ impl Request {
 pub struct Response {
     /// The request id.
     pub id: u64,
-    /// `Ok(result)` serialises as `"ok": true, "result": ...`; `Err(error)` as
+    /// `Ok(result)` serializes as `"ok": true, "result": ...`; `Err(error)` as
     /// `"ok": false, "error": {...}`.
     pub result: Result<Value, IpcError>,
 }
@@ -332,7 +332,7 @@ impl Response {
         }
     }
 
-    /// Deserialises a successful result as `T`. A failed response returns its error; a result of
+    /// Deserializes a successful result as `T`. A failed response returns its error; a result of
     /// the wrong shape returns an `internal` error.
     pub fn result_as<T: DeserializeOwned>(&self) -> Result<T, IpcError> {
         match &self.result {
@@ -437,7 +437,7 @@ pub struct Event {
 }
 
 impl Event {
-    /// Deserialises the payload as `T`.
+    /// Deserializes the payload as `T`.
     pub fn data_as<T: DeserializeOwned>(&self) -> Result<T, IpcError> {
         T::deserialize(&self.data)
             .map_err(|e| IpcError::new(ErrorCode::Internal, format!("unexpected event data: {e}")))
@@ -517,7 +517,7 @@ pub struct HelloResult {
 /// Params of `settings.set`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SettingsSetParams {
-    /// The new settings (sanitised by the daemon).
+    /// The new settings (sanitized by the daemon).
     pub settings: Settings,
 }
 
@@ -525,7 +525,7 @@ pub struct SettingsSetParams {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SettingsSetResult {
-    /// The sanitised settings now in effect.
+    /// The sanitized settings now in effect.
     pub settings: Settings,
     /// True if the pipeline was restarted.
     pub restarted: bool,
@@ -652,8 +652,8 @@ pub enum FrameError {
     /// A message is larger than [`MAX_MESSAGE_BYTES`].
     #[error("message exceeds {MAX_MESSAGE_BYTES} bytes")]
     TooLong,
-    /// The message could not be serialised.
-    #[error("message could not be serialised: {0}")]
+    /// The message could not be serialized.
+    #[error("message could not be serialized: {0}")]
     Serialize(String),
 }
 

@@ -2,7 +2,7 @@
 // Copyright 2026 Abdeen Industries
 
 //! Hardware tests: a real tray icon, a real toast and a real keyboard hook, each briefly, on a
-//! thread of its own with its own hidden window and message loop. No input is synthesised and
+//! thread of its own with its own hidden window and message loop. No input is synthesized and
 //! nothing takes the foreground. Run with
 //! `cargo test -p yoink-shell --test hardware -- --ignored --nocapture --test-threads=1`.
 
@@ -258,14 +258,14 @@ fn hw_toast_show_and_hide() {
             let hit = SendMessageW(hwnd, WM_NCHITTEST, None, None);
             assert_eq!(hit.0, HTTRANSPARENT as isize);
 
-            // Click-through for other programs: hit-testing the centre finds a window below
+            // Click-through for other programs: hit-testing the center finds a window below
             // (which one is not printed).
-            let centre = POINT {
+            let center = POINT {
                 x: (want.0 + want.2) / 2,
                 y: (want.1 + want.3) / 2,
             };
             assert_ne!(
-                WindowFromPoint(centre),
+                WindowFromPoint(center),
                 hwnd,
                 "the toast must not be hit-testable"
             );

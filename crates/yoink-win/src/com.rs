@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Abdeen Industries
 
-//! RAII guards for COM apartment initialisation and Media Foundation startup.
+//! RAII guards for COM apartment initialization and Media Foundation startup.
 
 use std::marker::PhantomData;
 
@@ -19,7 +19,7 @@ pub struct ComGuard {
 }
 
 impl ComGuard {
-    /// `CoInitializeEx(COINIT_MULTITHREADED)`. `S_FALSE` (already initialised as MTA) is success
+    /// `CoInitializeEx(COINIT_MULTITHREADED)`. `S_FALSE` (already initialized as MTA) is success
     /// and is still balanced by `CoUninitialize` on drop; `RPC_E_CHANGED_MODE` (the thread is an
     /// STA) is an error.
     pub fn init_mta() -> Result<Self> {

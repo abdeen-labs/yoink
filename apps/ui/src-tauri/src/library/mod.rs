@@ -39,7 +39,7 @@ pub mod code {
     pub const OUTSIDE_LIBRARY: &str = "outside_library";
     /// The file (or folder) does not exist.
     pub const NOT_FOUND: &str = "not_found";
-    /// The new name is empty after trimming and sanitising.
+    /// The new name is empty after trimming and sanitizing.
     pub const INVALID_NAME: &str = "invalid_name";
     /// A file with the new name already exists.
     pub const NAME_TAKEN: &str = "name_taken";

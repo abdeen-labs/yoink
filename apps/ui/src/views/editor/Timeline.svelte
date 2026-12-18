@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The lanes block of the timeline card (ui-spec 6.1, 6.2): the lane header column (216 px, on
-     the card's colour) and, to its right, the well: one rounded --bg-0 rectangle holding the
+     the card's color) and, to its right, the well: one rounded --bg-0 rectangle holding the
      ruler, the filmstrip and the waveforms with hairlines between them, the trim and the
      playhead over them, and the zoom scroll bar at its bottom. The time axis is inset by a grip's
      width at both ends, so the trim grips of the clip's ends are inside the well. -->
@@ -305,7 +305,7 @@
     flex: none;
   }
 
-  /* The lane header column, on the card's colour, no lines between headers. */
+  /* The lane header column, on the card's color, no lines between headers. */
   .heads {
     width: var(--ed-head-w);
     flex: none;
@@ -396,7 +396,7 @@
     position: absolute;
     top: var(--ed-tick-label-pad);
     padding-left: var(--ed-tick-label-pad);
-    /* 2.1: --fg-2 is the colour of ruler labels. */
+    /* 2.1: --fg-2 is the color of ruler labels. */
     color: var(--fg-2);
     white-space: nowrap;
     pointer-events: none;
@@ -411,7 +411,7 @@
   }
 
   /* A 2 px line through the ruler and every lane, with a 10 px round head at the top of the
-     ruler, centred on it. Moved by a transform from the frame callback. */
+     ruler, centered on it. Moved by a transform from the frame callback. */
   .playhead {
     position: absolute;
     top: 0;

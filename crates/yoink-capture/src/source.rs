@@ -31,7 +31,7 @@ const CHECK_INTERVAL: Hns = HNS_PER_SEC;
 
 /// Captures a monitor or window and hands out one NV12 texture per frame-clock slot.
 ///
-/// Created on any thread with COM initialised (MTA); `Send`, so it can move to the video thread.
+/// Created on any thread with COM initialized (MTA); `Send`, so it can move to the video thread.
 /// All methods are called from one thread at a time. WGC's own callback thread only stores the
 /// newest frame; conversion happens in [`frame_for_slot`](Self::frame_for_slot).
 pub struct FrameSource {

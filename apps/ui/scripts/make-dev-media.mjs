@@ -5,7 +5,7 @@
 // (git-ignored), using the FFmpeg on PATH. Run with `npm run dev:media`. Served by the dev
 // server at /dev-media/ (vite.config.ts); never part of a build.
 //
-// editor.mp4: 20 s, 1280x720, 60 fps H.264 (`testsrc2` with the time and frame number burnt in)
+// editor.mp4: 20 s, 1280x720, 60 fps H.264 (`testsrc2` with the time and frame number burned in)
 // and three AAC tracks at -30 dBFS: Game, a 220 Hz beep of 100 ms starting exactly on every
 // whole second; Comms, 440 Hz bursts; Mic, silent for 10 s, then 660 Hz.
 // long.mp4: the same idea for 10 minutes at 320x180, 30 fps (ruler and zoom checks).

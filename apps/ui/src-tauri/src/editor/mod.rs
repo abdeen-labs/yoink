@@ -56,7 +56,7 @@ pub struct ClipOpen {
     pub video_codec: String,
     /// Audio tracks in file order.
     pub tracks: Vec<TrackDto>,
-    /// The saved edit state, sanitised; the default when there is none or it cannot be read.
+    /// The saved edit state, sanitized; the default when there is none or it cannot be read.
     pub edit: EditState,
     /// FFmpeg can be used (preview audio, peaks, filmstrip, export).
     pub ffmpeg: bool,

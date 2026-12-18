@@ -19,18 +19,18 @@
 //!   a Hann window, scaled so that a sine of amplitude `A` reads `20 log10 A` (full scale 0 dB).
 //!   Tests read 0.5 s windows ([`WINDOW`] samples at 48 kHz, 2 Hz per DFT bin) in steps of
 //!   0.1 s.
-//! - **Neighbours.** The other sound at the tone's frequency while the tone plays is estimated
-//!   from the same windows at [`NEIGHBOUR_OFFSETS_HZ`] (+-40, +-60, +-80 Hz). The Hann window's
-//!   spectrum at `k` bins from its centre is bounded by `1 / (pi k (k^2 - 1))`; 40 Hz is 20 bins
-//!   of a 0.5 s window, so the tone's own leakage into the nearest neighbour is at least 88 dB
+//! - **Neighbors.** The other sound at the tone's frequency while the tone plays is estimated
+//!   from the same windows at [`NEIGHBOR_OFFSETS_HZ`] (+-40, +-60, +-80 Hz). The Hann window's
+//!   spectrum at `k` bins from its center is bounded by `1 / (pi k (k^2 - 1))`; 40 Hz is 20 bins
+//!   of a 0.5 s window, so the tone's own leakage into the nearest neighbor is at least 88 dB
 //!   below the tone (98 dB at 60 Hz, 105 dB at 80 Hz): under -118 dBFS for a -30 dBFS tone,
-//!   far below any sound worth measuring (the unit test `leakage_of_the_tone_into_neighbours`
-//!   checks it on a synthetic tone). The neighbour estimate is the largest neighbour reading over
+//!   far below any sound worth measuring (the unit test `leakage_of_the_tone_into_neighbors`
+//!   checks it on a synthetic tone). The neighbor estimate is the largest neighbor reading over
 //!   all windows wholly inside the tone: a high quantile of the sound around the tone, which a
 //!   reading at the tone's frequency rarely exceeds.
 //! - **Without the tone.** The level at the tone's frequency in windows wholly before and after
 //!   the tone (its largest value) catches steady sound exactly at the tone's frequency, which the
-//!   neighbours would miss.
+//!   neighbors would miss.
 //! - The **interference estimate** is the larger of the two ([`Interference::level_db`]).
 //!
 //! **Level check** ([`judge_level`]). An interferer of amplitude `i` changes the reading of a
@@ -54,7 +54,7 @@
 //! judgeable when even a leak 10 dB below the tone would hide under the other sound plus the
 //! margin ([`ISOLATION_MIN_LEAK_DB`]).
 //!
-//! **Quiet outputs.** An output is quiet when its neighbour estimate is at least
+//! **Quiet outputs.** An output is quiet when its neighbor estimate is at least
 //! [`QUIET_BELOW_DB`] (40 dB) below the expected tone. A check on a quiet output is never
 //! "not judgeable": sound exactly at the tone's frequency, outside the tone, with nothing around
 //! it, is not someone's music but the tone in the wrong place, and fails.
@@ -66,14 +66,14 @@ pub const WINDOW: usize = 24_000;
 /// Step between windows: 0.1 s.
 pub const STEP: usize = 4_800;
 /// Where the other sound is read around the tone's frequency, in Hz.
-pub const NEIGHBOUR_OFFSETS_HZ: [f64; 6] = [-80.0, -60.0, -40.0, 40.0, 60.0, 80.0];
+pub const NEIGHBOR_OFFSETS_HZ: [f64; 6] = [-80.0, -60.0, -40.0, 40.0, 60.0, 80.0];
 /// The largest tolerance a level check may use before it is not judgeable.
 pub const MAX_LEVEL_TOLERANCE_DB: f64 = 3.0;
 /// How far above its own interference estimate the other output may read and still pass.
 pub const ISOLATION_MARGIN_DB: f64 = 3.0;
 /// An isolation check must be able to see a leak this many dB below the tone.
 pub const ISOLATION_MIN_LEAK_DB: f64 = 10.0;
-/// An output whose neighbour estimate is this far below the expected tone is quiet.
+/// An output whose neighbor estimate is this far below the expected tone is quiet.
 pub const QUIET_BELOW_DB: f64 = 40.0;
 /// Most tries of a test whose checks were not judgeable.
 pub const MAX_TRIES: usize = 3;
@@ -100,9 +100,9 @@ pub fn level_db(n: usize, x: impl Fn(usize) -> f64, freq: f64) -> f64 {
     20.0 * amp.max(1e-10).log10()
 }
 
-/// The largest reading at the neighbours of `freq` in a window.
-pub fn neighbours_db(n: usize, x: impl Fn(usize) -> f64, freq: f64) -> f64 {
-    NEIGHBOUR_OFFSETS_HZ
+/// The largest reading at the neighbors of `freq` in a window.
+pub fn neighbors_db(n: usize, x: impl Fn(usize) -> f64, freq: f64) -> f64 {
+    NEIGHBOR_OFFSETS_HZ
         .iter()
         .map(|d| level_db(n, &x, freq + d))
         .fold(-200.0, f64::max)
@@ -127,8 +127,8 @@ pub fn max(v: &[f64]) -> f64 {
 /// The other sound on an output at the tone's frequency, in dBFS.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Interference {
-    /// Largest reading at the neighbouring frequencies in the windows inside the tone.
-    pub neighbours_db: f64,
+    /// Largest reading at the neighboring frequencies in the windows inside the tone.
+    pub neighbors_db: f64,
     /// Largest reading at the tone's frequency in the windows without the tone.
     pub without_tone_db: f64,
 }
@@ -136,18 +136,18 @@ pub struct Interference {
 impl Interference {
     /// Digital silence.
     pub const QUIET: Interference = Interference {
-        neighbours_db: -200.0,
+        neighbors_db: -200.0,
         without_tone_db: -200.0,
     };
 
     /// The estimate: the larger of the two.
     pub fn level_db(&self) -> f64 {
-        self.neighbours_db.max(self.without_tone_db)
+        self.neighbors_db.max(self.without_tone_db)
     }
 
     /// Whether nothing sounds around the tone's frequency (see the module notes).
     pub fn quiet(&self, expected_db: f64) -> bool {
-        self.neighbours_db <= expected_db - QUIET_BELOW_DB
+        self.neighbors_db <= expected_db - QUIET_BELOW_DB
     }
 }
 
@@ -194,7 +194,7 @@ pub fn judge_level(
             return Verdict::Fail(format!(
                 "{:.1} dBFS at the tone's frequency without the tone and nothing around it \
                  ({:.1} dBFS): the tone is in the wrong place",
-                interference.without_tone_db, interference.neighbours_db
+                interference.without_tone_db, interference.neighbors_db
             ));
         }
         return Verdict::NotJudgeable(format!(
@@ -229,7 +229,7 @@ pub fn judge_isolation(
             return Verdict::Fail(format!(
                 "the other output has {:.1} dBFS at the tone's frequency without the tone and \
                  nothing around it ({:.1} dBFS): the tone is in the wrong place",
-                other.without_tone_db, other.neighbours_db
+                other.without_tone_db, other.neighbors_db
             ));
         }
         return Verdict::NotJudgeable(format!(
@@ -308,7 +308,7 @@ mod tests {
 
     fn sound(db: f64) -> Interference {
         Interference {
-            neighbours_db: db,
+            neighbors_db: db,
             without_tone_db: db,
         }
     }
@@ -390,7 +390,7 @@ mod tests {
     fn never_not_judgeable_on_a_quiet_output() {
         // The tone's frequency is loud outside the tone, nothing around it: a misplaced tone.
         let stray = Interference {
-            neighbours_db: -120.0,
+            neighbors_db: -120.0,
             without_tone_db: -31.0,
         };
         assert!(matches!(
@@ -457,16 +457,16 @@ mod tests {
     }
 
     /// A synthetic -30 dBFS tone at the test frequencies: it reads -30.00 in a 0.5 s window, and
-    /// its leakage into the neighbours stays at least 85 dB below it.
+    /// its leakage into the neighbors stays at least 85 dB below it.
     #[test]
-    fn leakage_of_the_tone_into_neighbours() {
+    fn leakage_of_the_tone_into_neighbors() {
         for f in [1187.0, 1433.0] {
             let a = 10f64.powf(-30.0 / 20.0);
             let x = |i: usize| a * (2.0 * std::f64::consts::PI * f * i as f64 / RATE + 0.3).sin();
             let l = level_db(WINDOW, x, f);
             assert!((l + 30.0).abs() < 0.01, "{l}");
-            let n = neighbours_db(WINDOW, x, f);
-            println!("{f} Hz: tone {l:.3} dBFS, largest neighbour reading {n:.1} dBFS");
+            let n = neighbors_db(WINDOW, x, f);
+            println!("{f} Hz: tone {l:.3} dBFS, largest neighbor reading {n:.1} dBFS");
             assert!(n < -30.0 - 85.0, "leakage {n} dBFS");
         }
     }

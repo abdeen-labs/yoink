@@ -4,7 +4,7 @@
 //! The window's chrome (ui-spec 4, D-49). The window has no native title bar: it is built with
 //! `decorations(false)` and `shadow(true)`, so Windows still draws its shadow, rounds its corners
 //! and resizes it from the edges, and the page's top bar is the title bar. Windows 11 also draws
-//! a 1 px border around such a window; this module gives it the colour `--line-1`.
+//! a 1 px border around such a window; this module gives it the color `--line-1`.
 
 use std::ffi::c_void;
 
@@ -20,14 +20,14 @@ pub fn colorref((r, g, b): (u8, u8, u8)) -> COLORREF {
     COLORREF(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16))
 }
 
-/// Colours the window's 1 px system border (`DWMWA_BORDER_COLOR`). A failure is logged only:
+/// Colors the window's 1 px system border (`DWMWA_BORDER_COLOR`). A failure is logged only:
 /// the window keeps the system's border.
 pub fn set_border_color<R: Runtime>(window: &WebviewWindow<R>) {
     let hwnd = match window.hwnd() {
         // Tauri's handle is from another release of the `windows` crate: same pointer.
         Ok(h) => HWND(h.0),
         Err(e) => {
-            log::warn!("could not colour the window border: {e}");
+            log::warn!("could not color the window border: {e}");
             return;
         }
     };
@@ -43,7 +43,7 @@ pub fn set_border_color<R: Runtime>(window: &WebviewWindow<R>) {
         )
     };
     if let Err(e) = res {
-        log::warn!("could not colour the window border: {e}");
+        log::warn!("could not color the window border: {e}");
     }
 }
 

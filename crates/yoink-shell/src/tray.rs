@@ -181,7 +181,7 @@ impl TrayIcon {
         what: &'static str,
     ) -> Result<(), ShellError> {
         self.calls += 1;
-        // SAFETY: `data` is a fully initialised NOTIFYICONDATAW with cbSize set.
+        // SAFETY: `data` is a fully initialized NOTIFYICONDATAW with cbSize set.
         if unsafe { Shell_NotifyIconW(msg, data) }.as_bool() {
             Ok(())
         } else {

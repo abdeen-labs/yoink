@@ -2,7 +2,7 @@
 // Copyright 2026 Abdeen Industries
 
 //! Test and probe helpers (hidden from the docs): test windows the probe and the hardware tests
-//! create, a frame-clock driver, and colour verification that reads back only pixels inside the
+//! create, a frame-clock driver, and color verification that reads back only pixels inside the
 //! test window's patches.
 //!
 //! Privacy: nothing here reads any pixel outside a test window this process created, and nothing
@@ -75,7 +75,7 @@ pub fn monitor_rect(monitor: isize) -> (i32, i32, i32, i32) {
 pub const PATCHES: [(&str, [u8; 3]); 8] = [
     ("white", [255, 255, 255]),
     ("black", [0, 0, 0]),
-    ("grey128", [128, 128, 128]),
+    ("gray128", [128, 128, 128]),
     ("red", [255, 0, 0]),
     ("green", [0, 255, 0]),
     ("blue", [0, 0, 255]),
@@ -83,7 +83,7 @@ pub const PATCHES: [(&str, [u8; 3]); 8] = [
     ("cyan", [0, 255, 255]),
 ];
 
-/// BT.709 limited-range Y, Cb, Cr of an sRGB-encoded colour, as the video processor computes it
+/// BT.709 limited-range Y, Cb, Cr of an sRGB-encoded color, as the video processor computes it
 /// (no transfer conversion: input and output are both gamma 2.2-ish encoded).
 pub fn expected_yuv(rgb: [u8; 3]) -> [f32; 3] {
     let [r, g, b] = rgb.map(|v| v as f32 / 255.0);
@@ -121,7 +121,7 @@ fn register_class(
         lpszClassName: name,
         ..Default::default()
     };
-    // SAFETY: `wc` is fully initialised; a second registration fails harmlessly.
+    // SAFETY: `wc` is fully initialized; a second registration fails harmlessly.
     let _ = unsafe { RegisterClassExW(&wc) };
 }
 
@@ -226,7 +226,7 @@ impl PatchWindow {
         self.rect
     }
 
-    /// Centre of patch `i` relative to the window's top-left corner.
+    /// Center of patch `i` relative to the window's top-left corner.
     pub fn patch_center(&self, i: usize) -> (i32, i32) {
         let c = patch_cell(i, self.rect.2, self.rect.3);
         ((c.left + c.right) / 2, (c.top + c.bottom) / 2)
@@ -255,8 +255,8 @@ unsafe extern "system" fn plain_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
     unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
 }
 
-/// A borderless topmost window whose colour changes on every vertical blank: a flip-model swap
-/// chain cleared to a new colour and presented with sync interval 1, on its own thread.
+/// A borderless topmost window whose color changes on every vertical blank: a flip-model swap
+/// chain cleared to a new color and presented with sync interval 1, on its own thread.
 pub struct AnimWindow {
     hwnd: isize,
     stop: Arc<AtomicBool>,
@@ -393,7 +393,7 @@ fn animate(hwnd: HWND, w: u32, h: u32, stop: &AtomicBool, presents: &AtomicU64) 
 }
 
 /// Average Y, U, V of a 16 x 16 block of an NV12 texture starting at `(x, y)` (rounded down to
-/// even), sampled from its centre 8 x 8 luma / 4 x 4 chroma pixels. Copies only that block to a
+/// even), sampled from its center 8 x 8 luma / 4 x 4 chroma pixels. Copies only that block to a
 /// staging texture.
 pub fn read_nv12_block(gpu: &GpuDevice, tex: &ID3D11Texture2D, x: u32, y: u32) -> [f32; 3] {
     const B: u32 = 16;
@@ -462,7 +462,7 @@ pub fn read_nv12_block(gpu: &GpuDevice, tex: &ID3D11Texture2D, x: u32, y: u32) -
     ]
 }
 
-/// One row of the colour table.
+/// One row of the color table.
 #[derive(Clone, Debug)]
 pub struct PatchCheck {
     /// Patch name.
@@ -493,7 +493,7 @@ pub struct ColorReport {
 }
 
 impl ColorReport {
-    /// True if every patch and the letterbox are within tolerance. Because the eight colours are
+    /// True if every patch and the letterbox are within tolerance. Because the eight colors are
     /// all different and the 4 x 2 layout has no symmetry, a mirrored or flipped picture fails
     /// here too.
     pub fn passed(&self) -> bool {

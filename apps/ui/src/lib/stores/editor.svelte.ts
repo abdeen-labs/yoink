@@ -25,7 +25,7 @@ export interface StatusMessage {
   transient?: boolean;
 }
 
-/** Autosave delay after the last change (ms; behaviour, not style). */
+/** Autosave delay after the last change (ms; behavior, not style). */
 const SAVE_DELAY_MS = 400;
 /** Undo history length. */
 const HISTORY_MAX = 200;
@@ -70,10 +70,10 @@ function modelFrom(tracks: EditorTrack[], state: EditState, duration: number): E
     const e = state.tracks.find((x) => x.role === t.role);
     return e ? { gain_db: e.gain_db, muted: e.muted, solo: e.solo } : neutralLane();
   });
-  return { trim: normaliseTrim(state.trim, duration), lanes };
+  return { trim: normalizeTrim(state.trim, duration), lanes };
 }
 
-function normaliseTrim(trim: { in_s: number; out_s: number } | null, duration: number) {
+function normalizeTrim(trim: { in_s: number; out_s: number } | null, duration: number) {
   if (!trim) return null;
   const inS = Math.max(0, Math.min(trim.in_s, duration));
   const outS = Math.max(inS, Math.min(trim.out_s, duration));
@@ -306,7 +306,7 @@ class Editor {
     if (own) this.begin();
     const next = clone(this.model);
     fn(next);
-    next.trim = normaliseTrim(next.trim, this.duration);
+    next.trim = normalizeTrim(next.trim, this.duration);
     if (!sameModel(next, this.model)) {
       this.model = next;
       this.scheduleSave();

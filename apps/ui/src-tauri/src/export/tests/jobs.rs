@@ -224,7 +224,7 @@ fn one_job_at_a_time_and_cancel() {
     ex.cancel(s.job);
     let fin = events.wait_finished(1, WAIT);
     assert!(
-        matches!(&fin[0], FinishedEvent::Failed { code, details: None, .. } if code == "cancelled")
+        matches!(&fin[0], FinishedEvent::Failed { code, details: None, .. } if code == "canceled")
     );
     let dir = t.path().join("clips").join("Exports");
     assert!(files_in(&dir).is_empty(), "{:?}", files_in(&dir));

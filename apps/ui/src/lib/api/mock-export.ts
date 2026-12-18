@@ -13,7 +13,7 @@
 //   fail       FFmpeg fails during pass 1, with output for Details
 //   clipboard  done, but the copy to the clipboard fails
 //   collide    a file with the name exists already: Done shows `name (2).mp4`
-// `window.__yoinkMock.pickFolder` is the folder `Change…` returns (null: the dialog is cancelled).
+// `window.__yoinkMock.pickFolder` is the folder `Change…` returns (null: the dialog is canceled).
 // Every exported path is kept in `window.__yoinkMock.exports`.
 
 import { BackendError } from './backend';
@@ -318,7 +318,7 @@ export function createMockExport(opts: {
       if (!r || r.job !== job) return;
       if (r.timer !== null) clearInterval(r.timer);
       r.timer = null;
-      setTimeout(() => r.finish({ job, ok: false, code: 'cancelled', message: 'Export cancelled.', details: null }), 60);
+      setTimeout(() => r.finish({ job, ok: false, code: 'canceled', message: 'Export canceled.', details: null }), 60);
     },
   };
 }

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 /// Everything that can go wrong while finding FFmpeg, planning or running an export.
 ///
-/// The UI shows [`Display`](std::fmt::Display) as a one-sentence message, keys behaviour on
+/// The UI shows [`Display`](std::fmt::Display) as a one-sentence message, keys behavior on
 /// [`code`](ExportError::code) and puts [`details`](ExportError::details) behind a "Details"
 /// disclosure.
 #[derive(Debug, thiserror::Error)]
@@ -55,9 +55,9 @@ pub enum ExportError {
         /// The limit in seconds.
         limit_s: u32,
     },
-    /// The caller cancelled.
-    #[error("Export cancelled.")]
-    Cancelled,
+    /// The caller canceled.
+    #[error("Export canceled.")]
+    Canceled,
     /// A file operation failed.
     #[error("File error: {0}")]
     Io(#[from] std::io::Error),
@@ -75,7 +75,7 @@ impl ExportError {
             ExportError::Ffmpeg { .. } => "ffmpeg_failed",
             ExportError::Stalled => "stalled",
             ExportError::TimedOut { .. } => "timed_out",
-            ExportError::Cancelled => "cancelled",
+            ExportError::Canceled => "canceled",
             ExportError::Io(_) => "io",
         }
     }
@@ -110,7 +110,7 @@ mod tests {
         assert_eq!(e.code(), "too_long");
         assert_eq!(e.details(), None);
         assert!(e.to_string().contains("12.3 s"));
-        assert_eq!(ExportError::Cancelled.code(), "cancelled");
+        assert_eq!(ExportError::Canceled.code(), "canceled");
         assert_eq!(ExportError::Stalled.code(), "stalled");
         assert_eq!(
             ExportError::FfmpegNotFound { searched: vec![] }.code(),

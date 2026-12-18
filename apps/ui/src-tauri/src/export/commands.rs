@@ -70,7 +70,7 @@ pub async fn export_plans(
 
 /// The folder dialog (`settings::dialog`, shared with `pick_folder`), owned by the window,
 /// opened at the current export folder. The folder returned is allowed as an export folder for
-/// the rest of this run; `null` when cancelled.
+/// the rest of this run; `null` when canceled.
 #[tauri::command]
 pub async fn export_pick_folder(
     window: WebviewWindow,
@@ -114,7 +114,7 @@ pub async fn export_start(
         .map_err(join_error)?
 }
 
-/// Asks the job to stop; it then ends with `cancelled`.
+/// Asks the job to stop; it then ends with `canceled`.
 #[tauri::command]
 pub fn export_cancel(exporter: State<'_, Arc<Exporter>>, job: u64) {
     exporter.cancel(job);

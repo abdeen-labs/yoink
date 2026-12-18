@@ -12,7 +12,7 @@
 //! Audio: [`AacEncoder`] turns 48 kHz stereo `i16` PCM into raw AAC-LC frames with timestamps
 //! corrected for the encoder delay ([`AAC_ENCODER_DELAY`]).
 //!
-//! Both need COM initialised (MTA) on the calling thread; Media Foundation is started by the
+//! Both need COM initialized (MTA) on the calling thread; Media Foundation is started by the
 //! encoders themselves.
 
 mod aac;

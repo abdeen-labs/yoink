@@ -169,7 +169,7 @@ fn render_main(
         wBitsPerSample: 32,
         cbSize: 0,
     };
-    // SAFETY: plain COM calls on live objects created here (COM is initialised on this thread);
+    // SAFETY: plain COM calls on live objects created here (COM is initialized on this thread);
     // `fmt` outlives Initialize; every buffer from GetBuffer is written within the requested
     // frame count (2 floats per frame) before ReleaseBuffer.
     unsafe {

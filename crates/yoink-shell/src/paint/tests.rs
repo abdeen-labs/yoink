@@ -110,11 +110,11 @@ fn toast_pixels() {
                 colors::ERR
             };
 
-            // The mark: 28 px, 16 px in, centred vertically; solid in the middle, background
+            // The mark: 28 px, 16 px in, centered vertically; solid in the middle, background
             // in the corners of its box, anti-aliased at its edge.
             let size = scale(MARK_SIZE, dpi);
             let (mx, my) = (scale(MARK_X, dpi), (h - size) / 2);
-            assert_eq!(my, scale(18, dpi), "mark centred at {dpi} dpi");
+            assert_eq!(my, scale(18, dpi), "mark centered at {dpi} dpi");
             assert_eq!(
                 img.at(mx + size / 2, my + size / 2),
                 mark,
@@ -163,7 +163,7 @@ fn toast_pixels() {
                 close(b2, colors::FG_1, 24),
                 "line 2 brightest {b2:06X} at {dpi} dpi"
             );
-            // Nothing brighter than line 2's colour leaks into line 2's box.
+            // Nothing brighter than line 2's color leaks into line 2's box.
             assert!(sum(b2) <= sum(colors::FG_1) + 3 * 24);
         }
     }

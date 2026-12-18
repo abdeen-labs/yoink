@@ -96,7 +96,7 @@ pub struct AuSummary {
     pub sps_pps_before_idr: bool,
 }
 
-/// Summarises the NAL units of one Annex B access unit.
+/// Summarizes the NAL units of one Annex B access unit.
 pub fn summarize(au: &[u8]) -> AuSummary {
     let mut s = AuSummary {
         annex_b: next_start_code(au, 0).is_some_and(|(start, _)| start == 0),
@@ -144,7 +144,7 @@ pub fn insert_sequence_header(au: &[u8], seq_header: &[u8], out: &mut Vec<u8>) {
 }
 
 /// Extracts the SPS and PPS NAL units (with their start codes) from an Annex B buffer into
-/// `out`, normalised to four-byte start codes. Returns `false` (and leaves `out` empty) unless
+/// `out`, normalized to four-byte start codes. Returns `false` (and leaves `out` empty) unless
 /// both are present.
 pub fn extract_sequence_header(data: &[u8], out: &mut Vec<u8>) -> bool {
     out.clear();

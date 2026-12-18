@@ -2,7 +2,7 @@
    Copyright 2026 Abdeen Industries */
 
 /*
- * The settings page's own sizes (docs/ui-spec.md section 8). Colours, type, radii, shadows and
+ * The settings page's own sizes (docs/ui-spec.md section 8). Colors, type, radii, shadows and
  * motion come from tokens.css; this file only adds names starting with --set-, so the two files
  * can load in either order.
  */

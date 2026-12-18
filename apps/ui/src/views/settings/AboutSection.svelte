@@ -42,7 +42,7 @@
   {/snippet}
 </SettingRow>
 
-<SettingRow label="Licence">
+<SettingRow label="License">
   {#snippet children()}
     <span class="body value">Apache-2.0</span>
   {/snippet}

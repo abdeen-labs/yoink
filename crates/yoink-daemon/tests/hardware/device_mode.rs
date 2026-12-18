@@ -7,7 +7,7 @@
 //! shared-mode render client on the default output; no system setting changes. The saved clip
 //! stays in the test's data folder and is deleted once read (the folder at the end); its audio
 //! tracks are decoded by FFmpeg into memory, and only levels at the test tone's frequency and its
-//! neighbours are computed and printed. The Mic track is off.
+//! neighbors are computed and printed. The Mic track is off.
 //!
 //! # Outputs in use
 //!
@@ -15,7 +15,7 @@
 //! there, and the person at the machine may be using them (music, a game, a call) while the test
 //! runs; the test assumes nothing about other sound on them. The tone is found in the Game track
 //! (the 2 s stretch with the most of its frequency) and read as the median over the 0.5 s
-//! windows wholly inside it; the other sound on each track is estimated from neighbouring
+//! windows wholly inside it; the other sound on each track is estimated from neighboring
 //! frequencies in the same windows and from the tone's frequency in windows up to 3 s before
 //! and after it. The level check (1 dB) widens by the largest error sound of that level can
 //! cause; Comms passes isolation when it reads 40 dB below the tone or no more than 3 dB above
@@ -89,7 +89,7 @@ fn play_tone(endpoint: &str, freq: f64, dbfs: f64, secs: f64) {
     );
     let endpoint = endpoint.to_owned();
     std::thread::spawn(move || {
-        // SAFETY: COM is initialised for this thread and uninitialised at the end; every object
+        // SAFETY: COM is initialized for this thread and uninitialized at the end; every object
         // is released before that. `fmt` outlives Initialize; buffers from GetBuffer are written
         // within the requested frame count before ReleaseBuffer.
         unsafe {
@@ -158,7 +158,7 @@ fn play_tone(endpoint: &str, freq: f64, dbfs: f64, secs: f64) {
     .expect("tone thread");
 }
 
-/// Level of `freq` and of its neighbours in every 0.5 s window of `x` (48 kHz mono), in steps of
+/// Level of `freq` and of its neighbors in every 0.5 s window of `x` (48 kHz mono), in steps of
 /// 0.1 s.
 fn series(x: &[i16], freq: f64) -> Vec<(f64, f64)> {
     if x.len() < WIN {
@@ -170,7 +170,7 @@ fn series(x: &[i16], freq: f64) -> Vec<(f64, f64)> {
             let s = |i: usize| w[i] as f64 / 32767.0;
             (
                 tone_check::level_db(WIN, s, freq),
-                tone_check::neighbours_db(WIN, s, freq),
+                tone_check::neighbors_db(WIN, s, freq),
             )
         })
         .collect()
@@ -216,7 +216,7 @@ fn readings(levels: &[(f64, f64)], inside: &[usize], without: &[usize]) -> (f64,
     (
         tone_check::median(&at(inside)),
         Interference {
-            neighbours_db: tone_check::max(&around),
+            neighbors_db: tone_check::max(&around),
             without_tone_db: tone_check::max(&at(without)),
         },
     )
@@ -374,8 +374,8 @@ fn hw_device_mode_tracks() {
         let iso = tone_check::judge_isolation(TONE_DBFS, cm, &ci, 40.0);
         let show = |i: &Interference| {
             format!(
-                "neighbours up to {:.1}, without the tone up to {:.1}, estimate {:.1} dBFS{}",
-                i.neighbours_db,
+                "neighbors up to {:.1}, without the tone up to {:.1}, estimate {:.1} dBFS{}",
+                i.neighbors_db,
                 i.without_tone_db,
                 i.level_db(),
                 if i.quiet(TONE_DBFS) { " (quiet)" } else { "" }

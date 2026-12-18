@@ -2,7 +2,7 @@
      Copyright 2026 Abdeen Industries -->
 <!-- The editor footer (ui-spec 6.2): selection length, shortcut hints, estimated size. The hints
      are secondary: when the footer is narrow (the export panel open at the minimum window size)
-     they drop out, last first, so the centred hints always keep at least 16 px from the
+     they drop out, last first, so the centered hints always keep at least 16 px from the
      selection text and from the size. -->
 <script lang="ts">
   import { onMount } from 'svelte';

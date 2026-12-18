@@ -16,7 +16,7 @@
 //! library's FFmpeg permits; an export has its own slot) and checks again before every deletion.
 //!
 //! Only files inside the profile's cache directory are ever deleted, and only names that
-//! [`parse_cache_name`] recognises; every path is checked by [`remove_in_cache`] first. `edits\`,
+//! [`parse_cache_name`] recognizes; every path is checked by [`remove_in_cache`] first. `edits\`,
 //! `logs\`, `settings.json`, the clips and the exports are outside that directory.
 
 use std::collections::HashSet;

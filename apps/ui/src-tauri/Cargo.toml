@@ -41,7 +41,7 @@ yoink-media.workspace = true
 workspace = true
 features = [
     "Win32_Foundation",
-    # DwmSetWindowAttribute: the frameless window's border colour (chrome.rs).
+    # DwmSetWindowAttribute: the frameless window's border color (chrome.rs).
     "Win32_Graphics_Dwm",
     "Win32_Security",
     "Win32_Storage_FileSystem",

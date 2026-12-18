@@ -28,7 +28,7 @@ thread_local! {
 }
 
 fn count() {
-    // `try_with` cannot fail with a const-initialised Cell, but never panic in an allocator.
+    // `try_with` cannot fail with a const-initialized Cell, but never panic in an allocator.
     let _ = ALLOCS.try_with(|c| c.set(c.get() + 1));
 }
 
