@@ -507,6 +507,9 @@ it.
 - Every `unsafe` block carries a `// SAFETY:` comment.
 - American English everywhere: text in the window, code, comments, identifiers and documents.
   Names that belong to an API or a standard keep their spelling.
+- Text the user sees never says "buffer" or "buffering". The recorder is "recording", and the
+  memory it uses is the "replay memory". The code, the logs and these notes keep the technical
+  terms.
 - When a change alters what the README tells users, update the README in the same change.
 
 ## Subagents

@@ -55,13 +55,13 @@
     const seconds = status?.buffer.seconds ?? 30;
     switch (view) {
       case 'buffering':
-        return `Buffering the last ${seconds} seconds.`;
+        return `Recording the last ${seconds} seconds.`;
       case 'game':
-        return `Buffering the last ${seconds} seconds of ${status?.game?.name ?? 'the game'}.`;
+        return `Recording the last ${seconds} seconds of ${status?.game?.name ?? 'the game'}.`;
       case 'paused':
         return PAUSE_REASONS[status?.paused_reason ?? 'user'];
       case 'waiting':
-        return 'Waiting for a game. Buffering starts when one is detected.';
+        return 'Waiting for a game. Recording starts when one is detected.';
       case 'starting':
         return 'The recorder is starting.';
       case 'error':
@@ -175,7 +175,7 @@
       { label: 'CPU', value: s ? formatPercent(s.cpu_total_percent) : dash },
       { label: 'Memory', value: s ? formatBytes(s.working_set_bytes) : dash },
       {
-        label: 'Buffer',
+        label: 'Replay memory',
         value: buf ? formatBytesOf(s?.ring_bytes ?? buf.bytes, buf.max_bytes) : dash,
       },
       { label: 'GPU encode', value: s ? formatPercent(s.gpu_encode_percent) : dash },

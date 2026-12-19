@@ -105,7 +105,7 @@ export interface QueueDeps {
   changed(): void;
 }
 
-const BUFFER_RESTARTED = 'Buffer restarted';
+const BUFFER_RESTARTED = 'Recording restarted';
 
 function reason(e: unknown): string {
   if (typeof e === 'object' && e !== null && 'message' in e) {

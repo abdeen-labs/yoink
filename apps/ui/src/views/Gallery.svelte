@@ -66,7 +66,7 @@
     ['--accent-lip', 'The lip under accent-filled buttons'],
     ['--accent-ink', 'Text and icons on accent, the buddy\'s face'],
     ['--accent-soft', 'Selected tile, loop and solo when on'],
-    ['--ok', 'Buffering dot, success'],
+    ['--ok', 'Recording dot, success'],
     ['--warn', 'Warnings, mute-on'],
     ['--err', 'Errors, clipping'],
     ['--ok-soft', 'Banner and badge backgrounds'],
@@ -159,7 +159,7 @@
     { label: 'Encoder', value: 'NVIDIA H.264 (NVENC)' },
     { label: 'Capture', value: '1920 x 1080 at 60 fps' },
     { label: 'Dropped frames', value: '0 of 1834' },
-    { label: 'Buffer in memory', value: '214 MB' },
+    { label: 'Replay memory', value: '214 MB' },
   ] as const;
   let hotkey = $state('Alt+S');
   let hotkeyMessage: string | null = $state(null);
@@ -202,8 +202,8 @@
   ] as const;
 
   const RECORDER_STATES: readonly { scenario: MockScenario; name: string }[] = [
-    { scenario: 'buffering', name: 'Buffering' },
-    { scenario: 'game', name: 'Buffering, game known' },
+    { scenario: 'buffering', name: 'Recording' },
+    { scenario: 'game', name: 'Recording, game known' },
     { scenario: 'paused', name: 'Paused' },
     { scenario: 'waiting', name: 'Waiting for a game' },
     { scenario: 'starting', name: 'Starting' },
@@ -506,7 +506,7 @@
     <div class="row">
       <span class="small muted row-label">hover, focused</span>
       <Segmented
-        label="Buffer when"
+        label="When to record"
         bind:value={seg2}
         options={[
           { value: 'always', label: 'Always' },
@@ -515,7 +515,7 @@
         demo={{ index: 1, state: 'hover' }}
       />
       <Segmented
-        label="Buffer when"
+        label="When to record"
         bind:value={seg2}
         options={[
           { value: 'always', label: 'Always' },
@@ -835,9 +835,9 @@
     <div class="row">
       <span class="small muted row-label">inline status</span>
       <InlineStatus message={{ tone: 'ok', text: 'Registered' }} />
-      <InlineStatus message={{ tone: 'warn', text: 'Buffer restarted' }} />
+      <InlineStatus message={{ tone: 'warn', text: 'Recording restarted' }} />
       <InlineStatus message={{ tone: 'err', text: 'In use by another app' }} />
-      <Button onclick={() => (status = { tone: 'ok', text: 'Buffer restarted', transient: true })}>Show for 3 s</Button>
+      <Button onclick={() => (status = { tone: 'ok', text: 'Recording restarted', transient: true })}>Show for 3 s</Button>
       <InlineStatus message={status} />
     </div>
   </section>
@@ -940,7 +940,7 @@
           <HotkeyField value="Ctrl+Shift+F9" defaultValue="Alt+S" check={checkHotkey} onchange={() => {}} disabled aria-labelledby={id} />
         {/snippet}
       </SettingRow>
-      <SettingRow label="Always a game" help="Buffer while one of these runs.">
+      <SettingRow label="Always a game" help="For games Yoink does not recognize.">
         {#snippet children(id)}
           <AppList apps={gameApps} label="Always a game" sessions={demoSessions} onchange={(a) => (gameApps = a)} aria-labelledby={id} />
         {/snippet}

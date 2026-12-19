@@ -33,7 +33,7 @@
   const s = $derived(settingsStore.view);
   const off = $derived(!settingsStore.ready);
 
-  // Buffering is the pause state, not a setting.
+  // Recording on or off is the pause state, not a setting.
   const status = $derived(recorder.status);
   const buffering = $derived(!(status?.state === 'paused' && status.paused_reason === 'user'));
   let pauseStatus: StatusMessage | null = $state(null);
@@ -76,7 +76,7 @@
   // Displays are loaded by Settings.svelte when the recorder connects.
 </script>
 
-<Row label="Buffering" status={pauseStatus}>
+<Row label="Recording" status={pauseStatus}>
   {#snippet children(id)}
     <Toggle
       checked={buffering}
@@ -112,12 +112,12 @@
   {/snippet}
 </Row>
 
-<Row label="Buffer when" help="Only in games waits until a game is in front." paths={['capture.when']}>
+<Row label="When to record" help="Only in games waits until a game is in front." paths={['capture.when']}>
   {#snippet children()}
     <Segmented
       options={whenOptions}
       value={s.capture.when}
-      label="Buffer when"
+      label="When to record"
       disabled={off}
       onchange={(v) => settingsStore.change((x) => (x.capture.when = v))}
     />

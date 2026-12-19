@@ -315,8 +315,8 @@ mod tests {
     #[test]
     fn tooltip_lines_and_cut() {
         assert_eq!(
-            tooltip_text("buffering 30 s · 1080p60", None),
-            "Yoink: buffering 30 s · 1080p60"
+            tooltip_text("recording 30 s · 1080p60", None),
+            "Yoink: recording 30 s · 1080p60"
         );
         assert_eq!(tooltip_text("paused", Some("")), "Yoink: paused");
         assert_eq!(
@@ -428,8 +428,8 @@ mod tests {
         // The last NIM_MODIFY failed: the same state and tooltip are sent again.
         assert!(must_modify(
             true,
-            (a, "Yoink: buffering"),
-            (a, "Yoink: buffering")
+            (a, "Yoink: recording"),
+            (a, "Yoink: recording")
         ));
     }
 

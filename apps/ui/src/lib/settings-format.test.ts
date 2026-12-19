@@ -193,7 +193,7 @@ eq(
   [
     { label: 'CPU', value: '0.2 %' },
     { label: 'Memory', value: '121 MB / 156 MB' },
-    { label: 'Buffer', value: '71 / 142 MB · 30 s' },
+    { label: 'Replay memory', value: '71 / 142 MB · 30 s' },
     { label: 'GPU video encode', value: '15 %' },
     { label: 'GPU 3D', value: '0 %' },
     { label: 'Encode time', value: '1.2 / 3.4 ms' },

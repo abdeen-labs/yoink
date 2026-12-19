@@ -122,7 +122,7 @@
     switch (recorder.view) {
       case 'buffering':
       case 'game':
-        return 'The recorder is buffering.';
+        return 'Yoink is recording.';
       case 'paused':
         return 'The recorder is paused.';
       case 'waiting':

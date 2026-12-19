@@ -34,9 +34,9 @@
   const word = $derived.by(() => {
     switch (view) {
       case 'buffering':
-        return 'Buffering';
+        return 'Recording';
       case 'game':
-        return stat?.game?.name ?? 'Buffering';
+        return stat?.game?.name ?? 'Recording';
       case 'paused':
         return 'Paused';
       case 'waiting':

@@ -2,7 +2,7 @@
      Copyright 2026 Abdeen Industries -->
 <!--
   A settings row bound to the store: its inline status is the store's status for `paths`
-  ("Buffer restarted", "Not applied: …") unless the section gives its own, and while focus is in
+  ("Recording restarted", "Not applied: …") unless the section gives its own, and while focus is in
   its control the recorder's answers do not overwrite what the control shows.
 -->
 <script lang="ts">

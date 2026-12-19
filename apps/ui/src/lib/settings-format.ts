@@ -280,7 +280,7 @@ export function performanceRows(
     { label: 'CPU', value: v((x) => `${x.cpu_total_percent.toFixed(1)} %`) },
     { label: 'Memory', value: v((x) => `${mb(x.working_set_bytes)} MB / ${mb(x.private_bytes)} MB`) },
     {
-      label: 'Buffer',
+      label: 'Replay memory',
       value: v((x) =>
         buffer
           ? `${mb(x.ring_bytes)} / ${mb(buffer.max_bytes)} MB · ${Math.round(buffer.seconds_filled)} s`

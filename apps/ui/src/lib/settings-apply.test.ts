@@ -178,7 +178,7 @@ async function run(): Promise<void> {
     const answer = structuredClone(calls[0]!.settings);
     calls[0]!.resolve({ settings: answer, restarted: true });
     await tick();
-    eq(q.statusFor(['video.fps']), { text: 'Buffer restarted', tone: 'ok', transient: true }, 'Buffer restarted beside the control');
+    eq(q.statusFor(['video.fps']), { text: 'Recording restarted', tone: 'ok', transient: true }, 'Recording restarted beside the control');
     eq(q.statusFor(['capture.cursor']), null, 'no status elsewhere');
     eq(q.recorder?.video.fps, 120, 'recorder copy replaced');
   }

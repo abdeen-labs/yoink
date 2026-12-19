@@ -60,7 +60,7 @@ pub fn tray_view(s: &RecorderStatus) -> (TrayState, String) {
         match s.state {
             RecorderState::Buffering => {
                 let v = video_label(s);
-                let mut l = format!("buffering {} s", s.buffer.seconds);
+                let mut l = format!("recording {} s", s.buffer.seconds);
                 if !v.is_empty() {
                     l.push_str(" · ");
                     l.push_str(&v);
@@ -95,7 +95,7 @@ fn ellipsize(s: &str, max: usize) -> String {
     out
 }
 
-/// The tray menu for `s`; `user_paused` is the user's own pause (the "Buffering" check mark).
+/// The tray menu for `s`; `user_paused` is the user's own pause (the "Recording" check mark).
 /// Pure.
 pub fn menu_model(s: &RecorderStatus, user_paused: bool) -> MenuModel {
     let status_line = if let Some(msg) = error_message(s) {
@@ -180,7 +180,7 @@ mod tests {
     fn tray_every_state() {
         assert_eq!(
             tray_view(&buffering()),
-            (TrayState::Active, "Yoink: buffering 30 s · 1080p60".into())
+            (TrayState::Active, "Yoink: recording 30 s · 1080p60".into())
         );
         let mut p = with_state(RecorderState::Paused);
         p.paused_reason = Some(PausedReason::Locked);
@@ -218,12 +218,12 @@ mod tests {
         s.warnings = vec![warning::HOTKEY_UNREGISTERED.into()];
         assert_eq!(
             tray_view(&s).1,
-            "Yoink: buffering 30 s · 1080p60\nAlt+S is in use by another program"
+            "Yoink: recording 30 s · 1080p60\nAlt+S is in use by another program"
         );
         s.warnings = vec![warning::GAME_ELEVATED.into()];
         assert_eq!(
             tray_view(&s).1,
-            "Yoink: buffering 30 s · 1080p60\nThe game runs as administrator: the hotkey may not \
+            "Yoink: recording 30 s · 1080p60\nThe game runs as administrator: the hotkey may not \
              work"
         );
         s.warnings.push(warning::HOTKEY_UNREGISTERED.into());

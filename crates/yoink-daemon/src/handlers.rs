@@ -173,7 +173,7 @@ impl App {
         if self.sup.state() != RecorderState::Buffering && self.sup.pipeline().is_none() {
             return Err(IpcError::new(
                 ErrorCode::NotBuffering,
-                "the recorder is not buffering",
+                "the recorder is not recording",
             ));
         }
         let game = self.games.state.clip_game(self.games.now_hns());
@@ -185,7 +185,7 @@ impl App {
             )),
             Err(SaveRejected::NotBuffering) => Err(IpcError::new(
                 ErrorCode::NotBuffering,
-                "the recorder is not buffering",
+                "the recorder is not recording",
             )),
         }
     }

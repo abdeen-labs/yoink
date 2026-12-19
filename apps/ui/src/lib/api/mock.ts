@@ -349,7 +349,7 @@ export function createMockBackend(search: string): Backend {
         return {};
       case 'clip.save': {
         if (current.state !== 'buffering') {
-          throw new BackendError('not_buffering', 'The recorder is not buffering.');
+          throw new BackendError('not_buffering', 'The recorder is not recording.');
         }
         await delay(SAVE_MS - LATENCY_MS);
         const game = current.game?.name ?? null;

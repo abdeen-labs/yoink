@@ -213,7 +213,7 @@ impl Saver {
             .snapshot(src.seconds, t_hot)
             .ok_or_else(|| SaveError {
                 code: ErrorCode::BufferEmpty,
-                message: "the replay buffer holds no video yet".into(),
+                message: "nothing has been recorded yet".into(),
             })?;
         let utc = wintime::utc_now();
         let local = wintime::local_now();

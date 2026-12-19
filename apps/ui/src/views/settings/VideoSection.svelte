@@ -103,7 +103,7 @@
   });
 </script>
 
-<Row label="Buffer memory">
+<Row label="Replay memory">
   {#snippet children()}
     <span class="estimate">
       <span class="num">{estimate ? `${approxMb(estimate.typical_bytes)} for ${s.replay.seconds} s` : '–'}</span>

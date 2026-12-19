@@ -125,7 +125,7 @@ class SettingsStore {
     return this.queue.flush();
   }
 
-  /** The inline status ("Buffer restarted", "Not applied: …") of the first of `paths` with one. */
+  /** The inline status ("Recording restarted", "Not applied: …") of the first of `paths` with one. */
   statusFor(paths: readonly string[]): FieldStatus | null {
     void this.statusVersion;
     return this.queue.statusFor(paths);

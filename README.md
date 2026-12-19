@@ -26,7 +26,7 @@ under the Apache License 2.0.
 - **Three audio tracks.** Game, voice chat and microphone are recorded separately, per app or per
   output device, so you can balance or mute them later.
 - **Game detection.** Clips are named after the game in front and sorted into a folder per game.
-  Yoink can also buffer only while a game is running.
+  Yoink can also record only while a game is running.
 - **Light on the game.** The recorder is a small native program that encodes on the GPU, at up
   to your display's resolution and 120 fps. The window exists only while it is open.
 - **Clip library.** Clips by day with thumbnails, search, a filter by game and hover scrubbing.
@@ -79,12 +79,12 @@ tray menu and delete the folder. Clips and exports are never removed for you.
 ## Quick start
 
 1. Start Yoink. The window starts the recorder, which sits in the tray as a yellow sparkle while
-   it buffers.
+   it records.
 2. Press `Alt+S`. A "Yoinked!" notification appears and the clip is saved in
    `%USERPROFILE%\Videos\Yoink\`, in a folder named after the game (or `Desktop`).
 3. Open the window, double-click the clip to edit it, and click `Export…` to make a file small
    enough to share.
-4. Close the window when you are done. The recorder keeps buffering in the tray; choose **Quit
+4. Close the window when you are done. The recorder keeps recording in the tray; choose **Quit
    Yoink** in the tray menu to stop it.
 
 The recorder starts with Windows by default. Turn that off in **Settings, General, Start with
@@ -109,9 +109,9 @@ Over a game in exclusive fullscreen the notification is not shown, because a win
 minimize the game. Choose a sound under **Settings, General, Save sound** for a confirmation
 there: Glint, Bloop or Marimba. Choosing one plays it, and so does the play button beside them.
 
-The tray icon is yellow while buffering, gray while paused, starting or waiting for a game, and
+The tray icon is yellow while recording, gray while paused, starting or waiting for a game, and
 gray with a red dot on an error. Click it to open the window; right-click it to save, pause
-buffering, open the clips folder or quit.
+recording, open the clips folder or quit.
 
 ### Editing
 
@@ -270,7 +270,7 @@ Clips are always SDR. Make sure **Settings, Video, HDR, "Tone-map HDR to SDR"** 
 While you play, only the recorder runs. It encodes on the GPU, keeps the encoded video in RAM,
 runs at below-normal priority and asks Windows for low GPU priority by default.
 
-On the one NVIDIA system it has been measured on, buffering 1080p60 at 20 Mbps cost 1 to 3 % of
+On the one NVIDIA system it has been measured on, recording 1080p60 at 20 Mbps cost 1 to 3 % of
 one CPU core and about 120 MB of memory, plus about 75 MB for 30 seconds of replay. Saving a clip
 took under 0.2 seconds. The effect on a game's frame rate has not been measured yet.
 
@@ -287,7 +287,8 @@ run:
   and no account, and nothing is ever downloaded.
 - The recorder and the window talk through a local named pipe that only your own user account can
   open.
-- The buffer exists only in memory. Nothing is written until you save a clip.
+- The recording exists only in memory, and only its last seconds are kept. Nothing is written to
+  disk until you save a clip.
 - Whatever is on the recorded display is recorded, including notifications and other windows. A
   track set to **An output** records whatever plays on that output.
 - Clips carry a small block of metadata: the app name and version, a random clip id, the time,
@@ -303,7 +304,8 @@ run:
 - The hotkey may not work while a game running as administrator is in front.
 - There is no notification over exclusive-fullscreen games; use the save sound.
 - A clip can be up to one second longer than the replay length.
-- While the PC is locked the recorder pauses, and after sleep it starts with an empty buffer.
+- While the PC is locked the recorder pauses, and after sleep the recording starts
+  over.
 - Size-targeted exports have one mixed audio track.
 - Settings cannot be changed while the recorder is not running.
 - The window has a dark theme only and does not show the Windows 11 snap-layout popup.
