@@ -258,6 +258,28 @@ logs.
 - The recorder is paused, starting, or waiting for a game. The notification gives the reason.
 - It worked, but over exclusive fullscreen no notification is shown. Check the clips folder.
 
+**In a fullscreen game the mouse pointer disappears, or clips show a frozen picture**
+
+Some games in real (exclusive) fullscreen, often OpenGL games such as Geometry Dash, send their
+picture straight to the display, around Windows. Screen recording does not see that picture, and
+while Yoink records the screen such a game can lose its mouse pointer. Clips saved there have
+their sound and a frozen picture. Things to try, in this order; none of them helps with every
+game:
+
+1. In the game's own settings, switch to borderless or windowed fullscreen. In Geometry Dash,
+   turn on both **Borderless** and **Borderless Fix**.
+2. With an NVIDIA card: in NVIDIA Control Panel, open **Manage 3D settings**, then **Program
+   Settings**, choose the game and set **Vulkan/OpenGL present method** to **Prefer layered on
+   DXGI Swapchain**. Then restart the game.
+3. With an AMD card: in AMD Software, open **Gaming**, then the game's graphics settings, and
+   turn on **OpenGL Triple Buffering**. Then restart the game.
+4. If **Disable fullscreen optimizations** is turned on for the game (in the Properties of its
+   `.exe`, under Compatibility), turn it off.
+
+If the game still loses its pointer, turn off **Recording** in the tray menu while you play it.
+Or set **Settings, Recording, When to record** to **Only in games** and add the game to **Never
+a game**: Yoink then leaves the screen alone while that game is in front.
+
 **A game is not recognized, or clips are named "Desktop"**
 
 Add the game to **Always a game** in **Settings, Recording**. A program wrongly taken for a game
@@ -327,6 +349,9 @@ run:
   GPU. Choose that display by name instead.
 - The hotkey may not work while a game running as administrator is in front.
 - There is no notification over exclusive-fullscreen games; use the save sound.
+- A game in exclusive fullscreen that sends its picture straight to the display can lose its
+  mouse pointer while Yoink records, and its clips then show a frozen picture. See
+  [Troubleshooting](#troubleshooting).
 - A clip can be up to one second longer than the replay length.
 - While the PC is locked the recorder pauses, and after sleep the recording starts
   over.
