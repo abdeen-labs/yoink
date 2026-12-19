@@ -242,6 +242,25 @@ async function run(): Promise<void> {
     eq(q.statusFor(['video.fps']), null, 'status cleared by a new edit');
   }
 
+  // A control of two paths (Save sound): an edit that changes one of them clears the status of
+  // both.
+  {
+    const { clock, calls, q } = harness();
+    const row = ['general.save_sound', 'general.save_sound_kind'];
+    const bloop = (s: Settings) => {
+      s.general.save_sound = true;
+      s.general.save_sound_kind = 'bloop';
+    };
+    q.change(bloop, row);
+    clock.advance(150);
+    calls[0]!.reject({ code: 'internal', message: 'no' });
+    await tick();
+    eq(q.statusFor(row)?.tone, 'err', 'refused: a status on the row');
+    // Glint is already the kind, so only the switch changes.
+    eq(q.change((s) => (s.general.save_sound = true), row), ['general.save_sound'], 'one path changes');
+    eq(q.statusFor(row), null, 'status of both paths cleared by a new edit');
+  }
+
   // flush: sends at once and resolves with the outcome (the export panel's preferences).
   {
     const { calls, q } = harness();

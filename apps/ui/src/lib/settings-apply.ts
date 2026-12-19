@@ -169,8 +169,12 @@ export class SettingsQueue {
     return this.inflight || this.dirty.size > 0;
   }
 
-  /** Applies a change to the edited copy; returns the paths it changed. */
-  change(fn: (s: Settings) => void): string[] {
+  /**
+   * Applies a change to the edited copy; returns the paths it changed. `row` names all paths of
+   * the control that made the change, when it has more than one: editing a control clears its
+   * status, also on a path the edit left as it was.
+   */
+  change(fn: (s: Settings) => void, row: readonly string[] = []): string[] {
     const edited = this.edited;
     if (!edited) return [];
     const before = structuredClone(edited);
@@ -180,6 +184,9 @@ export class SettingsQueue {
     for (const p of paths) {
       this.dirty.add(p);
       this.statuses.delete(p);
+    }
+    for (const k of this.statuses.keys()) {
+      if (row.some((p) => k === p || k.startsWith(`${p}.`))) this.statuses.delete(k);
     }
     this.schedule(delayFor(this.dirty));
     this.deps.changed();

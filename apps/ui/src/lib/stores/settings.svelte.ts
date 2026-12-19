@@ -112,9 +112,12 @@ class SettingsStore {
     this.queue.dispose();
   }
 
-  /** Changes the edited copy; it is sent 150 or 600 ms after the last change. */
-  change(fn: (s: Settings) => void): string[] {
-    return this.queue.change(fn);
+  /**
+   * Changes the edited copy; it is sent 150 or 600 ms after the last change. A control of more
+   * than one path gives them all as `row`, so the edit clears its status on each.
+   */
+  change(fn: (s: Settings) => void, row?: readonly string[]): string[] {
+    return this.queue.change(fn, row);
   }
 
   /** Sends pending changes at once; true when the recorder took them. */

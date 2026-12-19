@@ -37,8 +37,12 @@
     });
   }
 
+  /** The two settings of the Save sound row. */
+  const SOUND_PATHS = ['general.save_sound', 'general.save_sound_kind'] as const;
+
   function chooseSound(choice: SaveSoundChoice) {
-    settingsStore.change((x) => setSaveSoundChoice(x.general, choice));
+    // Both paths, so a "Not applied" left on either goes away with the new choice.
+    settingsStore.change((x) => setSaveSoundChoice(x.general, choice), SOUND_PATHS);
     if (choice !== 'off') hear(choice);
   }
 
@@ -111,7 +115,7 @@
 </Row>
 
 <!-- One row for the switch and the choice (D-54): choosing a sound turns it on and plays it. -->
-<Row label="Save sound" paths={['general.save_sound', 'general.save_sound_kind']}>
+<Row label="Save sound" paths={SOUND_PATHS}>
   {#snippet children()}
     <Segmented options={SAVE_SOUNDS} value={sound} label="Save sound" disabled={off} onchange={chooseSound} />
     <Button
