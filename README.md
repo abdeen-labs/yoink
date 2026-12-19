@@ -11,10 +11,12 @@ clip library, an editor and an export that fits a clip into a chosen file size.
 Yoink has no account and no telemetry, and it makes no network connections. It is free software
 under the Apache License 2.0.
 
+![The clip library: clips grouped by day, each with a thumbnail, the game's name, the time and the size](.github/screenshots/library.png)
+
 > [!NOTE]
-> Yoink is at version 0.1 and early. It has been developed and tested on a single PC with an
-> NVIDIA GPU, and much of it has not yet had hands-on testing in real games. AMD and Intel
-> encoders use the same Windows path but are untested. Please report what does not work, with the
+> Yoink is at version 0.1 and early. It has been developed on a single PC with an NVIDIA GPU, and
+> it has been used in only a few real games so far. AMD and Intel encoders use the same Windows
+> path but are untested. Please report what does not work, with the
 > [log files](#where-yoink-keeps-its-files).
 
 ## Features
@@ -88,7 +90,10 @@ tray menu and delete the folder. Clips and exports are never removed for you.
    Yoink** in the tray menu to stop it.
 
 The recorder starts with Windows by default. Turn that off in **Settings, General, Start with
-Windows**.
+Windows**. The replay length, and whether Yoink records always or only while a game is in front,
+are in **Settings, Recording**.
+
+![Settings, Recording: the recording switch, the replay length, when to record, the game lists and the display](.github/screenshots/settings.png)
 
 ## Using Yoink
 
@@ -119,6 +124,8 @@ Double-click a clip in the library to open it in the editor. Each audio track ha
 waveform, a gain slider, `M` (mute) and `S` (solo). Click anywhere in the timeline to move the
 playhead, and drag the grips at the ends of the video strip to trim.
 
+![The editor: the video above a timeline with a trimmed selection and a waveform lane each for Game, Comms and Mic](.github/screenshots/editor.png)
+
 | Key | Action |
 |---|---|
 | Space or K | Play / pause |
@@ -142,6 +149,8 @@ playhead, and drag the grips at the ends of the video strip to trim.
 The **20 MB** tile fits Discord's upload limit without Nitro and **50 MB** fits Nitro Basic, as
 of August 2026. Services change their limits, so check the current one. Sizes are decimal
 megabytes with a 3 % margin.
+
+![The export panel beside the editor, with the 10 MB size chosen and the resolution, frame rate and bitrate it will use](.github/screenshots/export.png)
 
 Every size except **Full quality** mixes the audio into one track, because Discord and most
 players only play the first track of a file. **Full quality** keeps the original video and the
@@ -170,6 +179,8 @@ into three tracks. Choose each track's source in **Settings, Audio**.
 | **Mic** | The Windows default microphone or a device you choose, with a gain of -20 to +20 dB. |
 
 A track that is turned off is written as silence, so every clip has the same three tracks.
+
+![Settings, Audio: the Game, Comms and Mic tracks, each with its source, its app list and a level meter](.github/screenshots/settings-audio.png)
 
 Things to know:
 

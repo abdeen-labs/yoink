@@ -474,7 +474,7 @@ Much of the program is covered by automated tests, including tests that run the 
 against the real GPU and audio devices and a smoke test that drives the real window. These cases
 have not yet been through hands-on testing:
 
-- real game windows, launchers and anti-cheat restarts;
+- launchers and anti-cheat restarts;
 - a live voice call, and a call through an audio router;
 - exclusive fullscreen, elevated games and Compatibility hotkey mode in a game;
 - AMD and Intel hardware encoders;
@@ -483,11 +483,15 @@ have not yet been through hands-on testing:
 - the effect on a game's frame rate;
 - uploads of exports to Discord;
 - dragging and resizing the window, and the look of its border, shadow and corners;
-- uninstalling, and installing on a clean machine;
+- uninstalling;
 - a Windows N edition without the Media Feature Pack.
 
 Do not describe any of these as tested, in the README or anywhere else, until someone has done
 it.
+
+A person has done these by hand: saving clips with the hotkey in three games in borderless
+fullscreen (Deadlock and Ready or Not among them), and installing on a second PC that never had
+Yoink.
 
 ## Rules for a change
 
