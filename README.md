@@ -8,9 +8,8 @@ three separate audio tracks, **Game**, **Comms** (Discord and other voice chat) 
 you can turn your friends down or your own voice off after the fact. A separate window holds the
 clip library, an editor and an export that fits a clip into a chosen file size.
 
-Yoink has no account and no telemetry. The one network connection it makes is the window asking
-GitHub whether a newer version exists, which you can turn off. It is free software under the
-Apache License 2.0.
+Yoink has no account and no telemetry. It checks GitHub once a day for a new version, and you can
+turn that off. It is free software under the Apache License 2.0.
 
 ![The clip library: clips grouped by day, each with a thumbnail, the game's name, the time and the size](.github/screenshots/library.png)
 
@@ -23,7 +22,7 @@ Apache License 2.0.
 ## Features
 
 - **Instant replay.** Keeps the last 5 to 600 seconds (30 by default) as encoded video and audio
-  in RAM. Nothing is written to disk until you save.
+  in RAM.
 - **One hotkey.** `Alt+S` saves a clip, and you can change it. A compatibility mode covers games
   that swallow ordinary hotkeys.
 - **Three audio tracks.** Game, voice chat and microphone are recorded separately, per app or per
@@ -60,9 +59,9 @@ Download the installer or the portable zip from the
 build them yourself, as described in [Building from source](#building-from-source).
 
 **Installer** (`Yoink-<version>-win-x64-setup.exe`). Installs for your user account only, with no
-administrator rights and no network connections. It is not code-signed, so Windows
-SmartScreen warns the first time: choose **More info**, then **Run anyway**. To check the file,
-compare its SHA-256 with its line in `SHA256SUMS.txt`:
+administrator rights. It is not code-signed, so Windows SmartScreen warns the first time: choose
+**More info**, then **Run anyway**. To check the file, compare its SHA-256 with its line in
+`SHA256SUMS.txt`:
 
 ```powershell
 (Get-FileHash .\Yoink-<version>-win-x64-setup.exe -Algorithm SHA256).Hash
@@ -308,24 +307,14 @@ run:
 
 ## Privacy
 
-- There is no telemetry and no account. The recorder never makes a network connection, and
-  neither program listens for one.
-- The window makes one kind of connection, to GitHub: once a day, and when you choose **Check
-  now**, it asks for the small file that names the newest version of Yoink, and when you choose
-  **Update now** it downloads that version's installer. The request says nothing about you, your
-  PC, your clips or the version you have; GitHub sees what any web server sees, your IP address
-  and the time. With **Settings, General, Check for updates** turned off, Yoink connects to
-  nothing unless you choose **Check now**.
-- An update is installed only if it was signed with Yoink's update key, and only if it is newer
-  than the version you have.
-- The recorder and the window talk through a local named pipe that only your own user account can
-  open.
-- The recording exists only in memory, and only its last seconds are kept. Nothing is written to
-  disk until you save a clip.
-- Whatever is on the recorded display is recorded, including notifications and other windows. A
-  track set to **An output** records whatever plays on that output.
-- Clips carry a small block of metadata: the app name and version, a random clip id, the time,
-  the game's name and `.exe` name, and the video settings.
+- Yoink has no account and no telemetry. Your clips and settings stay on your PC.
+- Yoink checks GitHub for a new version once a day, and downloads it when you choose **Update
+  now**. Turn the check off under **Settings, General, Check for updates**. GitHub sees your IP
+  address when Yoink connects.
+- Everything on the recorded display is captured, including notifications and other windows. A
+  track set to **An output** records everything that plays on that output.
+- Each clip file contains the app name and version, a random clip ID, the time, the game's name
+  and `.exe` name, and the video settings. Those details stay in the file when you share it.
 
 ## Known limitations
 
