@@ -13,10 +13,10 @@
   } from '../../lib/settings-format';
   import { recorder } from '../../lib/stores/recorder.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
-  import { fixToggleLabel, SETTINGS_HELP, SETTINGS_KEYWORDS, SETTINGS_LABEL } from '../../lib/fullscreen';
+  import { FIX_ACTION, SETTINGS_HELP, SETTINGS_KEYWORDS, SETTINGS_LABEL } from '../../lib/fullscreen';
+  import { cards } from '../../lib/stores/cards.svelte';
   import AppList from '../../lib/ui/AppList.svelte';
   import Button from '../../lib/ui/Button.svelte';
-  import FullscreenFix from '../../lib/ui/FullscreenFix.svelte';
   import type { StatusMessage } from '../../lib/ui/InlineStatus.svelte';
   import NumberField from '../../lib/ui/NumberField.svelte';
   import Segmented from '../../lib/ui/Segmented.svelte';
@@ -77,10 +77,6 @@
   });
 
   // Displays are loaded by Settings.svelte when the recorder connects.
-
-  // Fullscreen games (D-59): the fix steps, expanded in place.
-  let fixOpen = $state(false);
-  const fixId = $props.id();
 </script>
 
 <Row label="Recording" status={pauseStatus} keywords={['pause', 'resume', 'on', 'off']}>
@@ -188,29 +184,11 @@
 
 <Row label={SETTINGS_LABEL} help={SETTINGS_HELP} keywords={SETTINGS_KEYWORDS}>
   {#snippet children(id)}
-    <Button
-      variant="ghost"
-      icon="chevron-down"
-      aria-describedby={id}
-      aria-expanded={fixOpen}
-      aria-controls="fullscreen-steps-{fixId}"
-      onclick={() => (fixOpen = !fixOpen)}
-    >
-      {fixToggleLabel(fixOpen)}
-    </Button>
-  {/snippet}
-  {#snippet below()}
-    {#if fixOpen}
-      <div class="steps" id="fullscreen-steps-{fixId}"><FullscreenFix bind:open={fixOpen} toggle={false} /></div>
-    {/if}
+    <Button aria-describedby={id} aria-haspopup="dialog" onclick={() => cards.show('fullscreen-fix')}>{FIX_ACTION}</Button>
   {/snippet}
 </Row>
 
 <style>
-  .steps {
-    max-width: var(--set-steps-w);
-  }
-
 
   .number {
     flex: none;

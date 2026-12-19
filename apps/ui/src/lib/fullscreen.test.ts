@@ -5,6 +5,7 @@
 
 import type { RecorderStatus } from './api/types';
 import {
+  FIX_ACTION,
   FIX_CAUTION,
   FIX_STEPS,
   FIX_WHAT,
@@ -15,7 +16,6 @@ import {
   SETTINGS_KEYWORDS,
   SETTINGS_LABEL,
   SOUND_ONLY_WORD,
-  fixToggleLabel,
   pictureHidden,
   showFrozenBadge,
   soundOnlySentence,
@@ -65,9 +65,8 @@ eq(showFrozenBadge({ readable: false, picture_frozen: true }), false, 'an unread
 eq(showFrozenBadge({ readable: true } as never), false, 'a clip listed before the flag existed');
 eq(FROZEN_BADGE, 'Frozen picture', 'the badge');
 
-// The steps control.
-eq(fixToggleLabel(false), 'How to fix', 'closed');
-eq(fixToggleLabel(true), 'Hide steps', 'open');
+// The button that opens the card.
+eq(FIX_ACTION, 'How to fix', 'the action');
 
 // The settings row is found by the words people use for the problem.
 const rowTexts = ['Recording', SETTINGS_LABEL, SETTINGS_HELP, ...SETTINGS_KEYWORDS];

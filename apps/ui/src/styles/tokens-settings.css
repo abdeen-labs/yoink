@@ -65,8 +65,6 @@
   --set-hit-bg: color-mix(in srgb, var(--candy-4) 30%, transparent);
   --set-hit-r: 4px;
   --set-noresults-w: 420px;
-  /* The fullscreen fix steps under the Fullscreen games row: a comfortable line length. */
-  --set-steps-w: 560px;
   --set-noresults-top: 48px;
   --set-noresults-gap-buddy: 12px;
   --set-noresults-gap-action: 8px;

@@ -10,6 +10,7 @@
   import Button from './lib/ui/Button.svelte';
   import NoticeBar from './lib/ui/NoticeBar.svelte';
   import Tooltip from './lib/ui/Tooltip.svelte';
+  import Cards from './shell/Cards.svelte';
   import TopBar from './shell/TopBar.svelte';
   import Clips from './views/Clips.svelte';
   import Editor from './views/Editor.svelte';
@@ -88,6 +89,7 @@
   </div>
 {/if}
 
+<Cards />
 <Tooltip />
 
 <style>

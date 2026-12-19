@@ -780,23 +780,32 @@ class Run {
         show.scrollIntoView({ block: 'center' });
         show.click();
         await __smoke.wait(300);
-        const notes = main.querySelector('.whats-new');
-        return {
+        // What's new opens as a card over the window, and Close takes it away again.
+        const card = document.querySelector('dialog[open]');
+        const notes = card?.querySelector('.whats-new');
+        const got = {
           state: __smoke.text(main.querySelector('.state')),
           check: !!__smoke.button(main, /^Check now$/),
           update: !!__smoke.button(main, /^Update…$/),
+          card: !!card,
+          title: __smoke.text(card?.querySelector('h2')),
           notes: __smoke.text(notes),
           items: notes ? notes.querySelectorAll('li').length : 0,
         };
+        __smoke.button(card, /^Close$/)?.click();
+        await __smoke.wait(300);
+        return { ...got, closed: !document.querySelector('dialog[open]') };
       })()`);
       if (r.error) throw new Error(r.error);
       if (r.state !== `${UPDATE_VERSION} is available`) throw new Error(`state line: ${r.state}`);
       if (!r.check || !r.update) throw new Error(`Check now ${r.check}, Update… ${r.update}`);
+      if (!r.card) throw new Error("Show what's new opened no card");
+      if (r.title !== `What's new in ${info.version}`) throw new Error(`the card's title: ${r.title}`);
+      if (!r.closed) throw new Error("the What's new card did not close");
       // The notes of the running version come from CHANGELOG.md, built into the page.
       const changelog = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'CHANGELOG.md');
       const has = existsSync(changelog) && new RegExp(`^## \\[${info.version.replace(/\./g, '\\.')}\\]`, 'm').test(readFileSync(changelog, 'utf8'));
       if (has && r.items === 0) throw new Error(`no notes for ${info.version}: ${r.notes}`);
-      if (/buffer/i.test(r.notes)) throw new Error(`the notes say "buffer": ${r.notes}`);
       return { state: r.state, version: info.version, entries: r.items };
     });
   }

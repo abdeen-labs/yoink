@@ -27,6 +27,7 @@
   import Badge from '../lib/ui/Badge.svelte';
   import Buddy from '../lib/ui/Buddy.svelte';
   import Button from '../lib/ui/Button.svelte';
+  import { cards } from '../lib/stores/cards.svelte';
   import Checkbox from '../lib/ui/Checkbox.svelte';
   import Chip from '../lib/ui/Chip.svelte';
   import Confetti from '../lib/ui/Confetti.svelte';
@@ -38,7 +39,6 @@
   import Menu from '../lib/ui/Menu.svelte';
   import Meter from '../lib/ui/Meter.svelte';
   import NoticeBar from '../lib/ui/NoticeBar.svelte';
-  import Notes from '../lib/ui/Notes.svelte';
   import NumberField from '../lib/ui/NumberField.svelte';
   import Popover from '../lib/ui/Popover.svelte';
   import Segmented from '../lib/ui/Segmented.svelte';
@@ -945,10 +945,7 @@
       {/each}
       <SettingRow label="What's new">
         {#snippet children()}
-          <Button aria-label="Hide what's new" aria-expanded={true}>Hide</Button>
-        {/snippet}
-        {#snippet below()}
-          <div class="whats-new"><Notes body={updateAvailable.available?.notes ?? ''} empty="No notes for this version." /></div>
+          <Button aria-label="Show what's new" aria-haspopup="dialog" onclick={() => cards.show('whats-new')}>Show</Button>
         {/snippet}
       </SettingRow>
     </div>
@@ -1381,11 +1378,6 @@
 
   .about-err {
     color: var(--err);
-  }
-
-  .whats-new {
-    flex: 1 1 100%;
-    min-width: 0;
   }
 
   .setting-rows {

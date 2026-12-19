@@ -11,8 +11,8 @@
   import { editor } from '../lib/stores/editor.svelte';
   import { exportPanel } from '../lib/stores/export.svelte';
   import { nav } from '../lib/stores/nav.svelte';
-  import { fixToggleLabel, FROZEN_NOTICE } from '../lib/fullscreen';
-  import FullscreenFix from '../lib/ui/FullscreenFix.svelte';
+  import { FIX_ACTION, FROZEN_NOTICE } from '../lib/fullscreen';
+  import { cards } from '../lib/stores/cards.svelte';
   import NoticeBar from '../lib/ui/NoticeBar.svelte';
   import EditorFooter from './editor/EditorFooter.svelte';
   import ExportPanel from './editor/ExportPanel.svelte';
@@ -39,14 +39,8 @@
   });
 
   const open = $derived(editor.open);
-  /** The picture stands still in part of the clip (D-59): a notice with the fix steps. */
+  /** The picture stands still in part of the clip (D-59): a notice that opens the fix steps. */
   const frozen = $derived(open?.clip.picture_frozen === true);
-  let fixOpen = $state(false);
-  // Another clip starts with the steps closed.
-  $effect(() => {
-    void open?.clip.path;
-    untrack(() => (fixOpen = false));
-  });
   const videoUrl = $derived(open ? `${backend.fileUrl(open.clip.path)}?v=${open.clip.bytes}` : null);
   const audioUrls = $derived.by(() => {
     if (!open) return null;
@@ -345,10 +339,7 @@
       <NoticeBar message="Preview is using basic audio: gains above 0 dB are not audible in the preview but are exported." />
     {/if}
     {#if frozen && !editor.error}
-      <div class="frozen">
-        <NoticeBar message={FROZEN_NOTICE} action={fixToggleLabel(fixOpen)} onaction={() => (fixOpen = !fixOpen)} />
-        {#if fixOpen}<div class="frozen-steps"><FullscreenFix bind:open={fixOpen} toggle={false} /></div>{/if}
-      </div>
+      <NoticeBar message={FROZEN_NOTICE} action={FIX_ACTION} onaction={() => cards.show('fullscreen-fix')} />
     {/if}
 
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions:
@@ -395,27 +386,6 @@
     height: 100%;
     min-height: 0;
     padding: 0 var(--ed-pad) var(--ed-pad);
-  }
-
-  .frozen {
-    position: relative;
-    z-index: 1;
-    flex: none;
-  }
-
-  /* The steps float over the preview, so opening them moves nothing in the editor. */
-  .frozen-steps {
-    position: absolute;
-    top: calc(100% + var(--s-4));
-    left: 0;
-    right: 0;
-    max-height: min(60vh, 360px);
-    overflow-y: auto;
-    padding: var(--s-12);
-    border: var(--hairline) solid var(--line-2);
-    border-radius: var(--r-3);
-    background: var(--bg-2);
-    box-shadow: var(--shadow-float);
   }
 
   .main {

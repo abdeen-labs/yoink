@@ -3,7 +3,7 @@
 
 // A game in exclusive fullscreen that keeps its picture from Windows (D-59): the recorder lets go
 // of the screen and records sound only. The text the window shows about it lives here once (the
-// status, the clip badge, the editor notice, the settings row and the fix steps), with the small
+// status, the clip badge, the editor notice, the settings row and the card with the fix steps), with the small
 // decisions around it. Pure, so the unit tests can hold every line.
 
 import type { ClipEntry, RecorderStatus } from './api/types';
@@ -41,10 +41,9 @@ export const FROZEN_BADGE_TIP =
 export const FROZEN_NOTICE =
   'The picture stands still in part of this clip: a game had the screen to itself, so only its sound was recorded.';
 
-/** The words of the control that shows and hides the steps. */
-export function fixToggleLabel(open: boolean): string {
-  return open ? 'Hide steps' : 'How to fix';
-}
+/** The words of the button that opens the card with the steps, and the card's title. */
+export const FIX_ACTION = 'How to fix';
+export const FIX_TITLE = 'Fullscreen games';
 
 /** The settings row. */
 export const SETTINGS_LABEL = 'Fullscreen games';

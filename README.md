@@ -286,8 +286,8 @@ game:
 4. If **Disable fullscreen optimizations** is turned on for the game (in the Properties of its
    `.exe`, under Compatibility), turn it off.
 
-The same steps are under **How to fix** in the window: in the recorder status, on such a clip in
-the editor, and in **Settings, Recording, Fullscreen games**.
+**How to fix** in the window opens a card with the same steps: in the recorder status, on such a
+clip in the editor, and in **Settings, Recording, Fullscreen games**.
 
 **A game is not recognized, or clips are named "Desktop"**
 

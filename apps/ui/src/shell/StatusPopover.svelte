@@ -5,6 +5,7 @@
   meter values go straight to the DOM through Meter.set().
 -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { backend, BackendError } from '../lib/api';
   import type { ConnectionInfo, Meters, RecorderStatus, Stats, TrackRole } from '../lib/api/types';
   import {
@@ -15,11 +16,11 @@
     formatPercent,
     formatSeconds,
   } from '../lib/format';
-  import { pictureHidden, soundOnlySentence } from '../lib/fullscreen';
+  import { FIX_ACTION, pictureHidden, soundOnlySentence } from '../lib/fullscreen';
+  import { cards } from '../lib/stores/cards.svelte';
   import { recorder, recorderView } from '../lib/stores/recorder.svelte';
   import Badge from '../lib/ui/Badge.svelte';
   import Buddy from '../lib/ui/Buddy.svelte';
-  import FullscreenFix from '../lib/ui/FullscreenFix.svelte';
   import Button from '../lib/ui/Button.svelte';
   import InlineStatus, { type StatusMessage } from '../lib/ui/InlineStatus.svelte';
   import Keys from '../lib/ui/Keys.svelte';
@@ -42,7 +43,6 @@
   const paused = $derived(view === 'paused');
   /** A game has the screen to itself: recording sound only (D-59). */
   const soundOnly = $derived(buffering && pictureHidden(status));
-  let fixOpen = $state(false);
 
   const TRACKS: readonly { role: TrackRole; name: string }[] = [
     { role: 'game', name: 'Game' },
@@ -124,9 +124,17 @@
     if (!open) {
       action = null;
       stats = null;
-      fixOpen = false;
     }
   });
+
+  // The fix steps open as a card over the window; the popover makes room for it first, so
+  // focus comes back to the status pill when the card closes.
+  async function showFix() {
+    open = false;
+    if (anchor instanceof HTMLElement) anchor.focus({ preventScroll: true });
+    await tick();
+    cards.show('fullscreen-fix');
+  }
 
   async function run(task: () => Promise<StatusMessage | null>) {
     if (busy) return;
@@ -206,7 +214,9 @@
       {:else}
         <p class="sentence body">{sentence}</p>
       {/if}
-      {#if soundOnly}<FullscreenFix bind:open={fixOpen} />{/if}
+      {#if soundOnly}
+        <div class="fix"><Button variant="ghost" aria-haspopup="dialog" onclick={showFix}>{FIX_ACTION}</Button></div>
+      {/if}
       {#each warnings as w (w)}
         <p class="warning small">{w}</p>
       {/each}
@@ -265,9 +275,12 @@
      buttons at its end stay in reach. */
   .panel {
     width: calc(var(--status-popover-w) - 2 * var(--s-8) - 2 * var(--hairline));
-    max-height: calc(100vh - var(--topbar-h) - 4 * var(--s-8));
-    overflow-y: auto;
-    overscroll-behavior: contain;
+  }
+
+  /* The ghost button's text lines up with the sentence above it. */
+  .fix {
+    display: flex;
+    margin-left: calc(var(--s-8) * -1);
   }
 
   section {

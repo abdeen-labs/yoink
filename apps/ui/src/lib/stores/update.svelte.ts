@@ -8,7 +8,7 @@
 import { backend, BackendError } from '../api';
 import type { UpdateStatus } from '../api/types';
 import { seenDecision } from '../update-format';
-import { nav } from './nav.svelte';
+import { cards } from './cards.svelte';
 
 /** The last version this page has seen (per profile: each profile has its own WebView2 data). */
 export const LAST_SEEN_KEY = 'yoink.lastSeenVersion';
@@ -20,8 +20,6 @@ class Updates {
   refused: string | null = $state(null);
   /** The version Yoink was just updated to, while its one-time notice shows. */
   updatedTo: string | null = $state(null);
-  /** Set by the notice's What's new: Settings, About opens the block when it next shows. */
-  whatsNewRequested = $state(false);
   /** The top bar's Update pill shows. */
   offered: boolean = $derived(this.status !== null && this.status.channel !== 'off' && this.status.available !== null);
   /** A check, download or install is running. */
@@ -72,11 +70,10 @@ class Updates {
     this.updatedTo = null;
   }
 
-  /** The notice's What's new: Settings, About with the What's new block open. */
+  /** The notice's What's new: the card opens where the user is, and the notice has done its part. */
   openWhatsNew(): void {
-    this.whatsNewRequested = true;
-    nav.go('settings', 'about');
-    if (nav.view === 'settings') this.updatedTo = null;
+    cards.show('whats-new');
+    this.updatedTo = null;
   }
 
   private async run(action: () => Promise<void>): Promise<void> {

@@ -241,6 +241,10 @@
   --tooltip-max-w: 320px;
   /* Notice banner: at least 40 high, padding 0 8 0 12. */
   --notice-h: 40px;
+  /* 3 Card: reading matter over the window, 520 wide and at most 640 high, less in a small
+     window. */
+  --card-w: 520px;
+  --card-max-h: 640px;
   /* 2.5 Mark and buddy sizes used by the shell, the views and the gallery. */
   --mark-s: 16px;
   --brand-mark: 24px;

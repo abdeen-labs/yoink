@@ -10,6 +10,11 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Changed
+
+- **What's new** opens as a card over the window, from the notice after an update and from
+  **Settings, About**, and no longer unfolds inside Settings.
+
 ### Fixed
 
 - **Games in real fullscreen.** Some games in exclusive fullscreen take the display for
@@ -17,8 +22,9 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
   mouse pointer disappear there, and their clips showed a frozen picture. Now Yoink lets go of
   the screen by itself while such a game has the display, and records sound only: the status
   reads **Sound only**, and clips saved meanwhile are marked **Frozen picture**. Yoink takes the
-  screen back when the game gives the display up. **How to fix** shows what to try, and the same
-  steps are in **Settings, Recording, Fullscreen games**.
+  screen back when the game gives the display up. **How to fix** opens a card with what to try:
+  from the recorder status, from such a clip in the editor, and from **Settings, Recording,
+  Fullscreen games**.
 
 ## [0.4.0] - 2026-12-19
 
