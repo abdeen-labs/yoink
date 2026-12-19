@@ -6,11 +6,25 @@
 // Web Audio (`source -> track gain -> master gain -> limiter -> destination`, an analyser per
 // track and two on the master for the meters), and a requestVideoFrameCallback loop keeps the
 // audio in step and reports the time and levels for the page to write straight to the DOM.
+//
+// Starting the sound. After play() and after a seek during playback the video's clock runs for
+// a moment, stands still for some tens of milliseconds while its pipeline starts, and only then
+// runs for good. An audio element started at once does not stand still: it gets ahead by that
+// much, and the hard resync then pulls it back, which is heard as a short stretch played twice.
+// So the audio is held (paused at the video's time) through that start and begins once the
+// clock has run without a break for STEADY_MS, at the time the video has then.
 
 /** dB at or below this is silence (the gain slider's bottom). */
 export const SILENT_DB = -60;
 /** Audio further than this from the video is hard-resynced (s). */
 const RESYNC_S = 0.04;
+/** The held audio starts once the video's clock has run without a break for this long (ms).
+ *  Longer than the short run before the clock stands still (20 ms measured). */
+const STEADY_MS = 40;
+/** How often the held audio looks at the video's clock (ms). */
+const HOLD_POLL_MS = 8;
+/** The clock counts as having moved between two looks beyond this (s). */
+const CLOCK_MOVED_S = 0.001;
 /** Gain changes glide with this time constant (s), so they do not click. */
 const GAIN_TIME_CONSTANT_S = 0.01;
 /** The limiter counts as reducing gain beyond this (dB). */
@@ -112,6 +126,13 @@ export class PreviewEngine {
   private destroyed = false;
   private lastSeekFrame: number | null = null;
   private pendingSeekFrame: number | null = null;
+  /** The timer that watches the video's clock while the audio is held; 0 when it is not held. */
+  private holdTimer = 0;
+  /** The clock and the wall time at the last look, and when the clock's present run began (0
+   *  while it stands still). */
+  private heldAt = 0;
+  private heldWall = 0;
+  private runSince = 0;
   private readonly off: (() => void)[] = [];
 
   constructor(video: HTMLVideoElement, opts: { fps: number; duration: number; tracks: EngineTrack[] }, cb: EngineCallbacks) {
@@ -134,12 +155,12 @@ export class PreviewEngine {
     video.muted = true;
     video.playsInline = true;
     this.listen(video, 'play', () => {
-      this.alignAudio();
-      this.playAudio();
+      this.holdAudio();
       this.cb.playing?.(true);
       this.requestFrame();
     });
     this.listen(video, 'pause', () => {
+      this.endHold();
       for (const l of this.lanes) l.el?.pause();
       this.alignAudio();
       this.cb.playing?.(false);
@@ -149,7 +170,7 @@ export class PreviewEngine {
       this.cb.frame?.(this.video.currentTime, this.levels);
     });
     this.listen(video, 'seeking', () => {
-      if (!this.video.paused) this.alignAudio();
+      if (!this.video.paused) this.holdAudio();
       this.cb.frame?.(this.video.currentTime, null);
     });
     this.listen(video, 'seeked', () => {
@@ -275,8 +296,9 @@ export class PreviewEngine {
     this.lastSeekFrame = frame;
     this.video.currentTime = frame / this.fps + 0.25 / this.fps;
     // When paused (scrubbing / trim dragging), skip seeking the 3 audio elements on every move;
-    // the `play` handler aligns all audio tracks before playback starts.
-    if (!this.video.paused) this.alignAudio();
+    // the `play` handler aligns all audio tracks before playback starts. While playing, the
+    // audio waits at the new place until the video runs there.
+    if (!this.video.paused) this.holdAudio();
   }
 
   /** Moves `frames` frames from the one on screen (pauses first). */
@@ -335,8 +357,8 @@ export class PreviewEngine {
     this.left = this.right = null;
     this.levels.left = this.levels.right = -Infinity;
     this.levels.tracks.fill(-Infinity);
-    this.alignAudio();
-    if (!this.video.paused) this.playAudio();
+    if (this.video.paused) this.alignAudio();
+    else this.holdAudio();
     if (this.limiting) {
       this.limiting = false;
       this.cb.limiter?.(false);
@@ -349,6 +371,7 @@ export class PreviewEngine {
     this.destroyed = true;
     if (this.frameHandle !== 0) this.video.cancelVideoFrameCallback(this.frameHandle);
     this.frameHandle = 0;
+    this.endHold();
     this.video.pause();
     for (const f of this.off) f();
     for (const lane of this.lanes) {
@@ -404,6 +427,37 @@ export class PreviewEngine {
     }
   }
 
+  /** Holds the audio at the video's time until the video's clock runs for good (see the top). */
+  private holdAudio(): void {
+    for (const l of this.lanes) l.el?.pause();
+    this.alignAudio();
+    this.runSince = 0;
+    this.heldAt = this.video.currentTime;
+    this.heldWall = performance.now();
+    if (this.holdTimer === 0) this.holdTimer = window.setInterval(this.watchClock, HOLD_POLL_MS);
+  }
+
+  private endHold(): void {
+    if (this.holdTimer === 0) return;
+    window.clearInterval(this.holdTimer);
+    this.holdTimer = 0;
+  }
+
+  private watchClock = (): void => {
+    const now = performance.now();
+    const t = this.video.currentTime;
+    const ran = !this.video.seeking && !this.video.paused && t > this.heldAt + CLOCK_MOVED_S;
+    // A run began at the look before this one.
+    if (!ran) this.runSince = 0;
+    else if (this.runSince === 0) this.runSince = this.heldWall;
+    this.heldAt = t;
+    this.heldWall = now;
+    if (this.runSince === 0 || now - this.runSince < STEADY_MS) return;
+    this.endHold();
+    this.alignAudio();
+    this.playAudio();
+  };
+
   private playAudio(): void {
     for (const l of this.lanes) {
       l.el?.play().catch(() => {
@@ -435,11 +489,11 @@ export class PreviewEngine {
       }
     }
 
-    // Sync.
+    // Sync. Held audio is waiting for the video on purpose.
     let drift = 0;
     for (const l of this.lanes) {
       const el = l.el;
-      if (!el || el.readyState < 2) continue;
+      if (!el || el.readyState < 2 || this.holdTimer !== 0) continue;
       const d = Math.abs(el.currentTime - t);
       if (d > drift) drift = d;
       if (d > RESYNC_S && !el.seeking && !this.video.seeking) {

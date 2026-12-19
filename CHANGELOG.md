@@ -17,6 +17,8 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ### Fixed
 
+- **Editor.** The sound no longer repeats a split second when you jump to another place while a
+  clip is playing, or when you press Play. It now starts together with the picture.
 - **Games in real fullscreen.** Some games in exclusive fullscreen take the display for
   themselves and send their picture straight to it, around Windows. Yoink used to make their
   mouse pointer disappear there, and their clips showed a frozen picture. Now Yoink lets go of
