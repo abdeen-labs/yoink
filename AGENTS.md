@@ -270,7 +270,7 @@ The installer is made by the Tauri bundler with NSIS, using the overlay
 `apps\ui\src-tauri\tauri.installer.conf.json` and the hooks in `apps\ui\src-tauri\installer\`. The
 bundler keeps NSIS in its own cache (`%LOCALAPPDATA%\tauri`) and fetches it the first time on a
 machine that has never built a Tauri installer; the script itself downloads nothing. The
-installer is not code-signed in 0.1.
+installer is not code-signed.
 
 ### Including FFmpeg
 

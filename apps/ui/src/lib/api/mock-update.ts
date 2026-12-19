@@ -2,7 +2,8 @@
 // Copyright 2026 Abdeen Industries
 
 // The update half of the mock backend (D-57, ui-spec 4.3). Part of the mock chunk. An installed
-// copy on 0.1.0 is offered 0.2.0, whose notes are the Unreleased section of the bundled changelog.
+// copy on 0.1.0 is offered 0.2.0, whose notes are what waits under Unreleased in the bundled
+// changelog, or the newest version's section when nothing waits there.
 // A check takes about a second; an install walks through downloading (with progress) and
 // installing, then, as the preview cannot exit, comes back idle as if it were on 0.2.0.
 //
@@ -18,7 +19,7 @@
 import { BackendError } from './backend';
 import type { UpdateAvailable, UpdateStatus } from './types';
 import { BUNDLED_CHANGELOG } from '../changelog-bundled';
-import { notesFor } from '../changelog';
+import { notesFor, parseChangelog } from '../changelog';
 
 export const updateScenarios = ['available', 'portable', 'off', 'uptodate', 'never', 'error', 'busy'] as const;
 export type UpdateScenario = (typeof updateScenarios)[number];
@@ -37,8 +38,16 @@ export function pickUpdateScenario(search: string): UpdateScenario {
   return (updateScenarios as readonly string[]).includes(v ?? '') ? (v as UpdateScenario) : 'available';
 }
 
+/** The notes the mock update shows: what waits under Unreleased, or else the newest version's. */
+function fixtureNotes(): string {
+  const waiting = notesFor(BUNDLED_CHANGELOG, 'Unreleased');
+  if (waiting !== '') return waiting;
+  const newest = parseChangelog(BUNDLED_CHANGELOG)[0];
+  return newest ? notesFor(BUNDLED_CHANGELOG, newest.version) : '';
+}
+
 function availableFixture(): UpdateAvailable {
-  return { version: '0.2.0', notes: notesFor(BUNDLED_CHANGELOG, 'Unreleased'), published: '2027-01-10T12:00:00Z' };
+  return { version: '0.2.0', notes: fixtureNotes(), published: '2027-01-10T12:00:00Z' };
 }
 
 /** The status a scenario starts with. */

@@ -15,8 +15,8 @@ Apache License 2.0.
 ![The clip library: clips grouped by day, each with a thumbnail, the game's name, the time and the size](.github/screenshots/library.png)
 
 > [!NOTE]
-> Yoink is at version 0.1 and early. It has been developed on a single PC with an NVIDIA GPU, and
-> it has been used in only a few real games so far. AMD and Intel encoders use the same Windows
+> Yoink is early. It has been developed on a single PC with an NVIDIA GPU, and it has been used
+> in only a few real games so far. AMD and Intel encoders use the same Windows
 > path but are untested. Please report what does not work, with the
 > [log files](#where-yoink-keeps-its-files).
 
@@ -60,7 +60,7 @@ Download the installer or the portable zip from the
 build them yourself, as described in [Building from source](#building-from-source).
 
 **Installer** (`Yoink-<version>-win-x64-setup.exe`). Installs for your user account only, with no
-administrator rights and no network connections. It is not code-signed in 0.1, so Windows
+administrator rights and no network connections. It is not code-signed, so Windows
 SmartScreen warns the first time: choose **More info**, then **Run anyway**. To check the file,
 compare its SHA-256 with its line in `SHA256SUMS.txt`:
 
