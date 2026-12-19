@@ -19,6 +19,8 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 - **Editor.** The sound no longer repeats a split second when you jump to another place while a
   clip is playing, or when you press Play. It now starts together with the picture.
+- **Game names.** Clips of games built on the LÖVE engine, such as Balatro, are named after the
+  game. They were named after the engine ("LÖVE 11.5").
 - **Games in real fullscreen.** Some games in exclusive fullscreen take the display for
   themselves and send their picture straight to it, around Windows. Yoink used to make their
   mouse pointer disappear there, and their clips showed a frozen picture. Now Yoink lets go of

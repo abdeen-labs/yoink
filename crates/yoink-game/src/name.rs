@@ -10,14 +10,16 @@ pub const MAX_NAME_CHARS: usize = 64;
 pub const UNKNOWN_GAME_NAME: &str = "Game";
 
 /// `FileDescription` values that name a runtime or engine shared by many games rather than the
-/// game (Minecraft Java runs in `javaw.exe`, described as "OpenJDK Platform binary"). Such a
-/// description is treated as absent. Lower-case, sorted (byte order), no duplicates; compared
-/// case-insensitively with the trimmed description.
+/// game (Minecraft Java runs in `javaw.exe`, described as "OpenJDK Platform binary"; Balatro's
+/// program is the LÖVE engine with the game attached, described as "LÖVE 11.5"). Such a
+/// description is treated as absent, with or without a version number after it. Lower-case,
+/// sorted (byte order), no duplicates; compared case-insensitively with the trimmed description.
 pub const GENERIC_DESCRIPTIONS: &[&str] = &[
     "bootstrappackagedgame",
     "electron",
     "godot engine",
     "java(tm) platform se binary",
+    "löve",
     "openjdk platform binary",
     "python",
     "ue4game",
@@ -28,12 +30,22 @@ pub const GENERIC_DESCRIPTIONS: &[&str] = &[
     "unrealgame",
 ];
 
-/// True when `description` (trimmed, any case) is one of [`GENERIC_DESCRIPTIONS`].
+/// True when `description` (trimmed, any case) is one of [`GENERIC_DESCRIPTIONS`], alone or
+/// followed by a version number ("LÖVE 11.5", "Python 3.12").
 pub fn is_generic_description(description: &str) -> bool {
-    let d = description.trim();
-    GENERIC_DESCRIPTIONS
-        .iter()
-        .any(|g| g.eq_ignore_ascii_case(d))
+    let d = description.trim().to_lowercase();
+    GENERIC_DESCRIPTIONS.iter().any(|g| {
+        d.strip_prefix(g)
+            .is_some_and(|rest| rest.is_empty() || is_version(rest))
+    })
+}
+
+/// A space, then a version number: digits and dots, starting with a digit (" 11.5").
+fn is_version(rest: &str) -> bool {
+    rest.strip_prefix(' ').is_some_and(|v| {
+        v.starts_with(|c: char| c.is_ascii_digit())
+            && v.chars().all(|c| c.is_ascii_digit() || c == '.')
+    })
 }
 
 /// Display name rule: FileDescription (unless generic, see [`GENERIC_DESCRIPTIONS`]), else
@@ -139,6 +151,33 @@ mod tests {
             display_name(Some("UnrealGame"), " ", "Hero-Win64-Shipping.exe"),
             "Hero-Win64-Shipping"
         );
+        // An engine's name with its version: Balatro is the LÖVE engine with the game attached.
+        assert_eq!(
+            display_name(Some("LÖVE 11.5"), "Balatro", "Balatro.exe"),
+            "Balatro"
+        );
+        assert_eq!(
+            display_name(Some("löve 12.0"), "", "Balatro.exe"),
+            "Balatro"
+        );
+        assert_eq!(display_name(Some("LÖVE"), "Balatro", "x.exe"), "Balatro");
+        assert_eq!(
+            display_name(Some("Python 3.12"), "My Game", "python.exe"),
+            "My Game"
+        );
+        // Only a version number makes it the engine: a name that goes on is a game's.
+        assert_eq!(
+            display_name(Some("LÖVE Letters"), "title", "x.exe"),
+            "LÖVE Letters"
+        );
+        assert_eq!(
+            display_name(Some("Electron 2 Dash"), "title", "x.exe"),
+            "Electron 2 Dash"
+        );
+        assert_eq!(
+            display_name(Some("Python 3D"), "title", "x.exe"),
+            "Python 3D"
+        );
         // A normal description is unchanged, also one that merely contains a generic word.
         assert_eq!(
             display_name(Some("Hades II"), "title", "hades2.exe"),
@@ -170,6 +209,7 @@ mod tests {
             "bootstrappackagedgame",
             "electron",
             "java(tm) platform se binary",
+            "löve",
             "openjdk platform binary",
             "ue4game",
             "ue5game",
