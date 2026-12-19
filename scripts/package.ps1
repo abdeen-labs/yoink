@@ -336,17 +336,16 @@ $ffmpegLine = 'no'
 if ($ffmpegSource) {
     $ffmpegHash = Get-Sha256 $ffmpegSource
     Copy-Item -LiteralPath $ffmpegSource -Destination (Join-Path $stage 'ffmpeg.exe')
-    $lockFile = Join-Path $root 'scripts\ffmpeg.lock.json'
-    $lockData = Get-Content -LiteralPath $lockFile -Raw -Encoding UTF8 | ConvertFrom-Json
-    # fetch-ffmpeg.ps1 writes ffmpeg.provenance.json next to the ffmpeg.exe it extracts. The origin
-    # is known when that record names the archive hash pinned in the lock file and this exact
-    # ffmpeg.exe.
+    # fetch-ffmpeg.ps1 writes ffmpeg.provenance.json next to the ffmpeg.exe it extracts: the
+    # version, the addresses, the hashes and the license of what it fetched. The origin is known
+    # when that record is complete and names this exact ffmpeg.exe.
     $provFile = Join-Path (Split-Path -Parent $ffmpegSource) 'ffmpeg.provenance.json'
     $known = $false
     $prov = $null
-    if ((Test-Path -LiteralPath $provFile) -and $lockData.sha256) {
+    if (Test-Path -LiteralPath $provFile) {
         $prov = Get-Content -LiteralPath $provFile -Raw -Encoding UTF8 | ConvertFrom-Json
-        $known = ($prov.archive_sha256 -eq $lockData.sha256) -and ($prov.ffmpeg_exe_sha256 -eq $ffmpegHash)
+        $known = ($prov.ffmpeg_exe_sha256 -eq $ffmpegHash) -and $prov.version -and $prov.url -and
+            $prov.archive_sha256 -and $prov.license -and $prov.source_url
     }
     $t = New-Object System.Collections.Generic.List[string]
     $t.Add('FFmpeg (ffmpeg.exe)')
@@ -363,11 +362,11 @@ if ($ffmpegSource) {
     $t.Add('')
     $t.Add("SHA-256 of ffmpeg.exe: $ffmpegHash")
     if ($known) {
-        $t.Add("Version:               $($lockData.version)")
-        $t.Add("License of this build: $($lockData.license)")
-        $t.Add("Binary from:           $($lockData.url)")
-        $t.Add("Archive SHA-256:       $($lockData.sha256)")
-        $t.Add("Source code:           $($lockData.source_url)")
+        $t.Add("Version:               $($prov.version)")
+        $t.Add("License of this build: $($prov.license)")
+        $t.Add("Binary from:           $($prov.url)")
+        $t.Add("Archive SHA-256:       $($prov.archive_sha256)")
+        $t.Add("Source code:           $($prov.source_url)")
         $t.Add("FFmpeg upstream:       https://ffmpeg.org/")
         foreach ($lf in @($prov.files)) {
             $p = Join-Path (Split-Path -Parent $ffmpegSource) $lf
@@ -377,15 +376,15 @@ if ($ffmpegSource) {
                 $t.Add(([System.IO.File]::ReadAllText($p) -replace "`r`n", "`n").TrimEnd())
             }
         }
-        $ffmpegLine = "yes, $($lockData.version) from $($lockData.url) (sha256 $ffmpegHash)"
+        $ffmpegLine = "yes, $($prov.version) from $($prov.url) (sha256 $ffmpegHash)"
     } else {
-        $t.Add('Origin:                not recorded. This ffmpeg.exe was supplied by the packager; it does')
-        $t.Add('                       not match the build pinned in scripts/ffmpeg.lock.json. Run')
+        $t.Add('Origin:                not recorded. This ffmpeg.exe was supplied by the packager; it is')
+        $t.Add('                       not one that scripts/fetch-ffmpeg.ps1 fetched and recorded. Run')
         $t.Add('                       "ffmpeg.exe -L" for its license and "ffmpeg.exe -version" for')
         $t.Add('                       its configuration.')
         $t.Add("FFmpeg upstream:       https://ffmpeg.org/ (source: https://ffmpeg.org/download.html)")
         $ffmpegLine = "yes, supplied by the packager, origin not recorded (sha256 $ffmpegHash)"
-        Write-Warn "ffmpeg.exe does not match the build pinned in scripts/ffmpeg.lock.json; FFMPEG-LICENSE.txt says its origin is not recorded."
+        Write-Warn "ffmpeg.exe has no matching record from scripts/fetch-ffmpeg.ps1 (ffmpeg.provenance.json next to it); FFMPEG-LICENSE.txt says its origin is not recorded."
     }
     Write-Utf8File (Join-Path $stage 'FFMPEG-LICENSE.txt') (($t -join "`n") + "`n")
 }

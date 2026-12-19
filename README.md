@@ -47,13 +47,14 @@ under the Apache License 2.0.
 - **Windows 11 N editions** need the Media Feature Pack (Windows Settings, System, Optional
   features).
 - **The Microsoft Edge WebView2 Runtime**, which ships with Windows 11. Only the window uses it.
-- **FFmpeg** for thumbnails, the editor's audio and export. Recording and saving clips work
-  without it. See [FFmpeg](#ffmpeg).
+- **FFmpeg** for thumbnails, the editor's audio and export. The downloads include it; recording
+  and saving clips work without it. See [FFmpeg](#ffmpeg).
 
 ## Install
 
-There are no prebuilt downloads yet. Build the installer or the portable folder yourself, as
-described in [Building from source](#building-from-source).
+Download the installer or the portable zip from the
+[releases page](https://github.com/abdeen-labs/yoink/releases). Both include FFmpeg. You can also
+build them yourself, as described in [Building from source](#building-from-source).
 
 **Installer** (`Yoink-<version>-win-x64-setup.exe`). Installs for your user account only, with no
 administrator rights and no network connections. It is not code-signed in 0.1, so Windows
@@ -191,8 +192,12 @@ tracks are set to the same output, both hold the same sound; Settings warns abou
 ## FFmpeg
 
 Yoink uses FFmpeg for thumbnails, the editor's audio preview and waveforms, and export. It is a
-separate program under its own license, it is not included by default, and Yoink only ever runs
-it as a separate process. Get it in one of these ways:
+separate program under its own license, and Yoink only ever runs it as a separate process.
+
+The installer and the zip from the releases page include FFmpeg: `ffmpeg.exe` sits next to
+`yoink.exe`, with its license in `FFMPEG-LICENSE.txt`, and nothing more is needed. A package you
+build yourself has it only when you build it in (see
+[Building from source](#building-from-source)). Without it, get FFmpeg in one of these ways:
 
 - Install it, for example with `winget install Gyan.FFmpeg`.
 - Download a Windows build from [ffmpeg.org](https://ffmpeg.org/download.html) and put
@@ -313,6 +318,17 @@ To build both programs and make the portable folder and the installer in `dist\`
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Installer
+```
+
+To include FFmpeg in both, fetch its latest release build first (a download of about 120 MB,
+checked against the hash its author publishes), then name it when packaging:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Installer -Ffmpeg vendor\ffmpeg\ffmpeg.exe
 ```
 
 To build the programs on their own, build the recorder from the repository root:

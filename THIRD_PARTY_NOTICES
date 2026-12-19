@@ -132,8 +132,8 @@ later (LGPL-2.1-or-later) or the GNU General Public License version 2 or later
 include libx264 are licensed under the GPL. A Yoink package that includes
 ffmpeg.exe also contains FFMPEG-LICENSE.txt, which names the license of that
 build, where the binary came from and where to obtain its corresponding source
-code. The pinned build is recorded in scripts/ffmpeg.lock.json (by default the
-gyan.dev "essentials" build, GPL-3.0-or-later; it includes libx264).
+code. scripts/fetch-ffmpeg.ps1 fetches the latest release of the gyan.dev
+"essentials" build for this (GPL-3.0-or-later; it includes libx264).
 
 Upstream: https://ffmpeg.org/
 

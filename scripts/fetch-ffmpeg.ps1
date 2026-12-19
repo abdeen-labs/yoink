@@ -1,97 +1,104 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Abdeen Industries
 
-# Downloads the FFmpeg build pinned in scripts/ffmpeg.lock.json, verifies its SHA-256 and
-# extracts ffmpeg.exe plus the archive's license and readme files into vendor\ffmpeg\
-# (git-ignored), for packagers who want to ship FFmpeg with Yoink:
+# Downloads the latest FFmpeg release build (the gyan.dev "essentials" build), checks its SHA-256
+# against the one its author publishes for that release, and extracts ffmpeg.exe plus the
+# archive's license and readme files into vendor\ffmpeg\ (git-ignored), to ship FFmpeg with
+# Yoink:
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Ffmpeg vendor\ffmpeg\ffmpeg.exe
 #
-#   -Sha256 <hex>       expected SHA-256 of the archive (overrides the lock file's)
-#   -TrustFirstUse      when the lock file has no hash: accept this download and write its hash
-#                       into the lock file (review the change, then commit it)
-#   -LocalArchive <zip> use a file on disk instead of downloading (no network)
-#   -LockFile <path>    lock file to use (default scripts\ffmpeg.lock.json)
+# No version is pinned anywhere: every run asks gyan.dev which release is the latest. What was
+# fetched (version, addresses, hashes, license) is written to vendor\ffmpeg\ffmpeg.provenance.json,
+# and package.ps1 copies it into the package's FFMPEG-LICENSE.txt and BUILD-INFO.txt.
 #
-# Run by a person only; the build never runs it. It never executes what it downloads.
-# Exit codes: 0 extracted; 1 error or hash mismatch (nothing extracted); 2 the lock file has no
-# hash and -TrustFirstUse was not given (nothing extracted). PowerShell 5.1 compatible.
+#   -LocalArchive <zip> use an essentials archive already on disk instead of downloading one
+#   -Sha256 <hex>       expected SHA-256 of the archive, instead of the one gyan.dev publishes for
+#                       the latest release (with -LocalArchive: no network at all)
+#
+# Never run by the build (package.ps1 downloads nothing). It never executes what it downloads.
+# Exit codes: 0 extracted; 1 error or hash mismatch (nothing extracted). PowerShell 5.1 compatible.
 
 param(
     [string]$Sha256 = '',
-    [switch]$TrustFirstUse,
-    [string]$LocalArchive = '',
-    [string]$LockFile = ''
+    [string]$LocalArchive = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# The build's author publishes the latest release at $latest, with its version at "$latest.ver"
+# and the archive's SHA-256 at "$latest.sha256", and mirrors every release on GitHub.
+$latest = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+$mirror = 'https://github.com/GyanD/codexffmpeg/releases/download/{0}/ffmpeg-{0}-essentials_build.zip'
+$source = 'https://ffmpeg.org/releases/ffmpeg-{0}.tar.xz'
+$dest = Join-Path $root 'vendor\ffmpeg'
+
 function Stop-Fetch([string]$message, [int]$code = 1) {
     Write-Host "fetch-ffmpeg: $message"
     exit $code
 }
 
-if (-not $LockFile) { $LockFile = Join-Path $root 'scripts\ffmpeg.lock.json' }
-if (-not (Test-Path -LiteralPath $LockFile -PathType Leaf)) { Stop-Fetch "lock file $LockFile not found" }
-$LockFile = (Resolve-Path -LiteralPath $LockFile).Path
-$lockText = [System.IO.File]::ReadAllText($LockFile)
-$lock = $lockText | ConvertFrom-Json
-foreach ($k in @('version', 'file', 'url', 'license', 'source_url')) {
-    if (-not $lock.$k) { Stop-Fetch "lock file $LockFile has no '$k'" }
+# The first word of a small text file on the author's site.
+function Get-Word([string]$url) {
+    try {
+        $content = (Invoke-WebRequest -Uri $url -UseBasicParsing).Content
+    } catch {
+        Stop-Fetch "cannot read $url ($($_.Exception.Message))"
+    }
+    if ($content -is [byte[]]) { $content = [System.Text.Encoding]::ASCII.GetString($content) }
+    return (("$content").Trim() -split '\s+')[0]
 }
-$dest = Join-Path $root 'vendor\ffmpeg'
+
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+$ProgressPreference = 'SilentlyContinue'
 
 $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ('yoink-fetch-ffmpeg-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmpDir | Out-Null
-$archive = Join-Path $tmpDir $lock.file
+$archive = Join-Path $tmpDir 'ffmpeg-essentials.zip'
 # Returns the exit code.
 function Invoke-Fetch {
+    $announced = ''
     if ($LocalArchive) {
         if (-not (Test-Path -LiteralPath $LocalArchive -PathType Leaf)) { Stop-Fetch "-LocalArchive: $LocalArchive not found" }
         Write-Host "fetch-ffmpeg: using local archive $LocalArchive"
         Copy-Item -LiteralPath $LocalArchive -Destination $archive
         $origin = "local archive $((Resolve-Path -LiteralPath $LocalArchive).Path)"
     } else {
-        Write-Host "fetch-ffmpeg: downloading FFmpeg $($lock.version) from $($lock.url)"
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $ProgressPreference = 'SilentlyContinue'
-        Invoke-WebRequest -Uri $lock.url -OutFile $archive -UseBasicParsing
-        $origin = $lock.url
-    }
-
-    $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    $expected = ''
-    if ($Sha256) { $expected = $Sha256.Trim().ToLowerInvariant() }
-    elseif ($lock.sha256) { $expected = "$($lock.sha256)".Trim().ToLowerInvariant() }
-
-    if ($expected) {
-        if ($actual -ne $expected) {
-            Remove-Item -LiteralPath $archive -Force
-            Write-Host 'fetch-ffmpeg: SHA-256 MISMATCH; the archive was deleted and nothing was extracted.'
-            Write-Host "  expected: $expected"
-            Write-Host "  actual:   $actual"
-            return 1
+        $announced = Get-Word "$latest.ver"
+        if ($announced -notmatch '^\d+(\.\d+){0,3}$') { Stop-Fetch "$latest.ver does not hold a version: '$announced'" }
+        $origin = ''
+        foreach ($url in @(($mirror -f $announced), $latest)) {
+            Write-Host "fetch-ffmpeg: downloading FFmpeg $announced from $url"
+            try {
+                Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing
+                $origin = $url
+                break
+            } catch {
+                Write-Host "fetch-ffmpeg: that download failed ($($_.Exception.Message))"
+            }
         }
-        Write-Host "fetch-ffmpeg: SHA-256 verified: $actual"
-    } elseif ($TrustFirstUse) {
-        $pattern = '("sha256"\s*:\s*)null'
-        if ($lockText -notmatch $pattern) { Stop-Fetch "cannot find `"sha256`": null in $LockFile" }
-        $newText = [regex]::Replace($lockText, $pattern, "`${1}`"$actual`"", 1)
-        [System.IO.File]::WriteAllText($LockFile, $newText, (New-Object System.Text.UTF8Encoding($false)))
-        $lock.sha256 = $actual
-        Write-Host "fetch-ffmpeg: trust on first use: wrote sha256 $actual into $LockFile"
-        Write-Host '  Review this change (compare the hash with one published by the build''s author if you can) and commit it.'
-    } else {
-        Write-Host "fetch-ffmpeg: the lock file pins no SHA-256, so this archive cannot be verified."
-        Write-Host "  SHA-256 of the archive: $actual"
-        Write-Host '  Compare it with a hash published by the build''s author, then run again with'
-        Write-Host "  -Sha256 $actual   (verify once), or -TrustFirstUse (write it into the lock file to commit)."
-        Write-Host '  Nothing was extracted.'
-        return 2
+        if (-not $origin) { Stop-Fetch 'the archive could not be downloaded' }
     }
+
+    $expected = $Sha256.Trim().ToLowerInvariant()
+    $checkedAgainst = 'the -Sha256 argument'
+    if (-not $expected) {
+        $expected = (Get-Word "$latest.sha256").ToLowerInvariant()
+        $checkedAgainst = "$latest.sha256"
+    }
+    if ($expected -notmatch '^[0-9a-f]{64}$') { Stop-Fetch "$checkedAgainst does not hold a SHA-256: '$expected'" }
+    $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $expected) {
+        Remove-Item -LiteralPath $archive -Force
+        Write-Host 'fetch-ffmpeg: SHA-256 MISMATCH; the archive was deleted and nothing was extracted.'
+        Write-Host "  expected: $expected (from $checkedAgainst)"
+        Write-Host "  actual:   $actual"
+        return 1
+    }
+    Write-Host "fetch-ffmpeg: SHA-256 verified against ${checkedAgainst}: $actual"
 
     # Extract ffmpeg.exe (the archive's <folder>\bin\ffmpeg.exe) and the top-level license and
     # readme files. Entries are written under their leaf names only.
@@ -105,6 +112,23 @@ function Invoke-Fetch {
                 (($_.FullName -replace '\\', '/') -match '^[^/]+/[^/]+$') -and ($_.Name -match '^(LICEN[CS]E|COPYING|README)')
             } | Sort-Object Name)
         if ($docEntries.Count -eq 0) { Stop-Fetch 'the archive has no top-level LICENSE, COPYING or README file' }
+
+        # The version is the one in the archive's folder name, ffmpeg-<version>-essentials_build.
+        $folder = (($exeEntries[0].FullName -replace '\\', '/') -split '/')[0]
+        if ($folder -notmatch '^ffmpeg-(.+)-essentials_build$') { Stop-Fetch "the archive's folder is '$folder', not ffmpeg-<version>-essentials_build" }
+        $version = $Matches[1]
+        if ($announced -and ($version -ne $announced)) { Stop-Fetch "the archive holds FFmpeg $version, but the latest release is $announced" }
+
+        # The license this script states is the one the archive's own files give: stop on any other.
+        $docText = ''
+        foreach ($e in $docEntries) {
+            $reader = New-Object System.IO.StreamReader($e.Open())
+            try { $docText += $reader.ReadToEnd() + "`n" } finally { $reader.Dispose() }
+        }
+        if (($docText -notmatch 'GNU GENERAL PUBLIC LICENSE') -or ($docText -notmatch 'Version 3')) {
+            Stop-Fetch "the archive's license files do not hold the GNU General Public License, version 3; nothing was extracted"
+        }
+        $license = 'GPL-3.0-or-later (gyan.dev essentials build; it includes libx264)'
 
         if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
@@ -120,19 +144,20 @@ function Invoke-Fetch {
 
     $exe = Join-Path $dest 'ffmpeg.exe'
     $provenance = [ordered]@{
-        version = $lock.version
-        url = $lock.url
+        version = $version
+        url = ($mirror -f $version)
         obtained_from = $origin
         archive_sha256 = $actual
+        sha256_checked_against = $checkedAgainst
         ffmpeg_exe_sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-        license = $lock.license
-        source_url = $lock.source_url
+        license = $license
+        source_url = ($source -f $version)
         files = $files
     }
     $json = ($provenance | ConvertTo-Json) -replace "`r`n", "`n"
     [System.IO.File]::WriteAllText((Join-Path $dest 'ffmpeg.provenance.json'), $json + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
-    Write-Host "fetch-ffmpeg: extracted to $dest"
+    Write-Host "fetch-ffmpeg: FFmpeg $version extracted to $dest"
     foreach ($f in (Get-ChildItem -LiteralPath $dest -File | Sort-Object Name)) { Write-Host ('  {0,12:N0}  {1}' -f $f.Length, $f.Name) }
     Write-Host ''
     Write-Host 'Package with:'

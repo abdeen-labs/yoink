@@ -255,27 +255,36 @@ installer is not code-signed in 0.1.
 ### Including FFmpeg
 
 FFmpeg is GPL in the builds that have the x264 encoder. Yoink never links it or contains its
-code, and a package includes it only when whoever builds the package chooses to.
+code. A package includes it only when it is built with `-Ffmpeg`, and the packages made for a
+release are built that way:
 
-`scripts\fetch-ffmpeg.ps1` downloads the FFmpeg build pinned in `scripts\ffmpeg.lock.json` (the
-gyan.dev "essentials" build of FFmpeg 9.1), and `scripts\package.ps1 -Ffmpeg <path>` then includes
-it. The fetch script is run by a person, never by the build, and it never runs anything it
-downloads. It checks the archive's SHA-256:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1
+```
 
-- The lock file starts without a hash. The first run downloads the archive, prints its SHA-256,
-  extracts nothing and exits with code 2. Compare that hash with one published by the build's
-  author.
-- Then run it again with `-Sha256 <hash>` (checks once) or `-TrustFirstUse` (writes the hash into
-  the lock file, to review and commit). From then on the pinned hash is checked.
-- On a mismatch it deletes the archive, extracts nothing and exits with code 1.
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Installer -Ffmpeg vendor\ffmpeg\ffmpeg.exe
+```
+
+`scripts\fetch-ffmpeg.ps1` downloads the latest release of the gyan.dev "essentials" build. No
+version is pinned anywhere: run it before building a release, so that the package holds the
+latest FFmpeg. The build never runs it, and it never runs anything it downloads.
+
+- It asks gyan.dev for the version of the latest release and for the SHA-256 that the author
+  publishes for its archive, and downloads the archive from the GitHub releases of
+  `GyanD/codexffmpeg` (or from gyan.dev when that fails).
+- On a hash mismatch it deletes the archive, extracts nothing and exits with code 1.
+- It also stops when the archive's own license files do not hold the GPL, version 3, because
+  that is the license it records.
 - On success it extracts only `ffmpeg.exe` and the archive's top-level license and readme files
-  into `vendor\ffmpeg\` (ignored by git), with a provenance record (`ffmpeg.provenance.json`).
-- `-LocalArchive <zip>` uses an archive already on disk instead of downloading; `-LockFile <path>`
-  uses another lock file.
+  into `vendor\ffmpeg\` (ignored by git), with a record of what it fetched
+  (`ffmpeg.provenance.json`: version, addresses, hashes and license).
+- `-LocalArchive <zip>` uses an archive already on disk instead of downloading; `-Sha256 <hash>`
+  gives the expected hash instead of asking gyan.dev.
 
-When the included `ffmpeg.exe` matches that record and the lock file, the package's
-`FFMPEG-LICENSE.txt` names its version, license, download address and source code address;
-otherwise it says the origin is not recorded.
+When the included `ffmpeg.exe` matches that record, the package's `FFMPEG-LICENSE.txt` names its
+version, license, download address and source code address, and `BUILD-INFO.txt` names the
+version; otherwise both say the origin is not recorded.
 
 ## Recorder commands
 
