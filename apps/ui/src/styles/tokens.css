@@ -61,8 +61,12 @@
   --halo: 18%;
   /* 2.2: selected text, a tint of the accent. */
   --selection: rgba(255, 210, 63, 0.3);
-  /* 2.5: the buddy's cheeks are --candy-1 at this opacity (docs/design/buddy-*.svg). */
+  /* 2.5: the buddy's cheeks are --candy-1 at this opacity; its beam is --fg-0, from this
+     opacity under the saucer to nothing at its end, and the shine on its dome --fg-0 at that
+     one (docs/design/buddy-*.svg). */
   --buddy-cheek-opacity: 0.75;
+  --buddy-beam-opacity: 0.26;
+  --buddy-shine-opacity: 0.6;
 
   /* 2.2 Type */
   --font: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -152,9 +156,13 @@
   --pop-in-from: 0.6;
   /* 3 Slider: the thumb on hover. */
   --thumb-hover-scale: 1.1;
-  /* 2.5 Mark pop: a quarter turn while growing to this size and back. */
-  --mark-pop-scale: 1.35;
-  --mark-pop-turn: 90deg;
+  /* 2.5 The mark's beam is its color at this opacity under the saucer, fading to nothing at
+     its end. Mark pop: the beam shortens to this part of its length while the saucer rises this
+     many units of the mark's 24-unit box and grows to this size; then both settle. */
+  --mark-beam-opacity: 0.7;
+  --mark-pop-beam: 0.1;
+  --mark-pop-rise: 1.5;
+  --mark-pop-scale: 1.2;
 
   /* 2.3 Targets and controls */
   --target-min: 24px;

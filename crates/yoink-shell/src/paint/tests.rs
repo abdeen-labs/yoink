@@ -110,16 +110,25 @@ fn toast_pixels() {
                 colors::ERR
             };
 
-            // The mark: 28 px, 16 px in, centered vertically; solid in the middle, background
-            // in the corners of its box, anti-aliased at its edge.
+            // The mark: 28 px, 16 px in, centered vertically; solid in the middle of its dome
+            // (5 of the box's 24 units down with the beam on, 9.9 with it off), background in
+            // the corners of its box, anti-aliased at its edge.
             let size = scale(MARK_SIZE, dpi);
             let (mx, my) = (scale(MARK_X, dpi), (h - size) / 2);
             assert_eq!(my, scale(18, dpi), "mark centered at {dpi} dpi");
+            let dome = if content.ok { 50 } else { 99 };
             assert_eq!(
-                img.at(mx + size / 2, my + size / 2),
+                img.at(mx + size / 2, my + size * dome / 240),
                 mark,
                 "mark ({dpi} dpi)"
             );
+            // A saved clip has the beam on, a paler blend under the saucer; a failure has none.
+            let under = img.at(mx + size / 2, my + size * 19 / 24);
+            if content.ok {
+                assert!(under != colors::BG_1 && under != mark, "beam ({dpi} dpi)");
+            } else {
+                assert_eq!(under, colors::BG_1, "no beam ({dpi} dpi)");
+            }
             for (x, y) in [
                 (mx, my),
                 (mx + size - 1, my),
@@ -187,6 +196,13 @@ fn own_border_frame() {
             assert_eq!(img.at(x, y), colors::BG_1);
         }
     }
-    assert_eq!(img.at(MARK_X + MARK_SIZE / 2, h / 2), colors::ACCENT);
+    // The middle of the mark's dome.
+    assert_eq!(
+        img.at(
+            MARK_X + MARK_SIZE / 2,
+            (h - MARK_SIZE) / 2 + MARK_SIZE * 5 / 24
+        ),
+        colors::ACCENT
+    );
     assert_eq!(img.h, h);
 }

@@ -15,6 +15,13 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 - **Search in Settings.** Type a word such as "bitrate", "mic" or "Glint" in the new search
   field to see only the settings that match. **Ctrl+F** jumps to it.
 
+### Changed
+
+- **A new look.** Yoink is now a little flying saucer that beams up the moment you just
+  yoinked: the app icon, the character in the window, the mark at the top left, the notification
+  and the tray icon. In the tray the saucer's beam is on while Yoink records, and off, with the
+  saucer gray, while recording is paused.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

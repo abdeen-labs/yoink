@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The export panel's action area (ui-spec 7, 7.1), pinned to the bottom: Export when idle; the
-     stage, percentage, progress bar with the mark riding on it, and Cancel while running (with
+     stage, percentage, progress bar with a sparkle riding on it, and Cancel while running (with
      the "Stop this export?" popover); the buddy, the confetti (once) and the result when done;
      the buddy, the sentence, Details and Try again when failed. The only part of the panel that
      reads the progress. -->
@@ -14,7 +14,7 @@
   import Button from '../../lib/ui/Button.svelte';
   import Confetti from '../../lib/ui/Confetti.svelte';
   import Icon from '../../lib/ui/Icon.svelte';
-  import { MARK_PATH } from '../../lib/ui/Mark.svelte';
+  import { SPARK_PATH } from '../../lib/ui/Spark.svelte';
   import Popover from '../../lib/ui/Popover.svelte';
 
   const DETAIL_LINES = 12;
@@ -75,10 +75,10 @@
         aria-valuenow={Math.floor(exportPanel.fraction * 100)}
       >
         <div class="fill" style:width={fillWidth}>
-          <!-- The mark riding on the leading end of the fill, outlined in the card's color. -->
+          <!-- A sparkle riding on the leading end of the fill, outlined in the card's color. -->
           <svg class="rider" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path class="outline" d={MARK_PATH} />
-            <path class="spark" d={MARK_PATH} />
+            <path class="outline" d={SPARK_PATH} />
+            <path class="spark" d={SPARK_PATH} />
           </svg>
         </div>
       </div>
@@ -204,7 +204,7 @@
     transition: width var(--export-bar-t) linear;
   }
 
-  /* The mark at 18 px, centered on the fill's leading end, with a 2 px --bg-1 outline. */
+  /* The sparkle at 18 px, centered on the fill's leading end, with a 2 px --bg-1 outline. */
   .rider {
     position: absolute;
     top: 50%;

@@ -12,7 +12,7 @@
   import { backend, type ClipEntry, type FilmstripInfo } from '../../lib/api';
   import { bytesWords, durationWords, formatBytes, formatClock, formatDuration } from '../../lib/format';
   import GameDot from '../../lib/ui/GameDot.svelte';
-  import Mark from '../../lib/ui/Mark.svelte';
+  import Spark from '../../lib/ui/Spark.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
   import { tokenMs } from '../../lib/ui/tokens';
 
@@ -22,7 +22,7 @@
     thumb?: string | undefined;
     /** The cached filmstrip; hovering scrubs through it. */
     strip?: FilmstripInfo | undefined;
-    /** No thumbnail can be made (FFmpeg missing): the mark stands in for it. */
+    /** No thumbnail can be made (FFmpeg missing): a sparkle stands in for it. */
     noThumb?: boolean;
     selected?: boolean;
     /** Holds the grid's roving tab stop. */
@@ -75,7 +75,7 @@
   const meta = $derived(
     clip.custom_name ? `${clip.game ?? 'Desktop'} · ${time} · ${size}` : `${time} · ${size}`,
   );
-  /** A clip without a thumbnail shows the mark (5.2); one still loading shows --bg-1 only. */
+  /** A clip without a thumbnail shows a sparkle (5.2); one still loading shows --bg-1 only. */
   const placeholder = $derived(!thumb && (!clip.readable || noThumb));
   const accessibleName = $derived(
     clip.readable
@@ -204,7 +204,7 @@
     onpointermove={onMove}
   >
     {#if placeholder}
-      <span class="placeholder"><Mark size="var(--clips-placeholder-mark)" color="var(--bg-3)" /></span>
+      <span class="placeholder"><Spark size="var(--clips-placeholder-mark)" color="var(--bg-3)" /></span>
     {:else if thumb}
       <img src={thumb} alt="" loading="lazy" decoding="async" draggable="false" />
     {/if}

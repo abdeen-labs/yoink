@@ -41,7 +41,8 @@ use crate::paint;
 /// What the toast says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToastContent {
-    /// The mark in the accent (saved) or in the error color (failed).
+    /// The mark in the accent with its beam on (saved) or in the error color with its beam off
+    /// (failed).
     pub ok: bool,
     /// Line 1, 15 px bold.
     pub line1: String,

@@ -117,12 +117,12 @@
   --export-detail-h: 32px;
   /* 7 Audio rows and track lines: 24 high. */
   --export-row-h: 24px;
-  /* 7 Running: the progress bar (10 px pill), its 200 ms linear transition, the mark riding on
+  /* 7 Running: the progress bar (10 px pill), its 200 ms linear transition, a sparkle riding on
      it at 18 px with a 2 px outline; the gaps above and below the bar. */
   --export-bar-h: 10px;
   --export-bar-t: 200ms;
   --export-mark-outline: 2px;
-  /* The mark's own round stroke, 2.6 units of its 24-unit box (docs/design/mark.svg), at 18 px. */
+  /* The sparkle's own round stroke, 2.6 units of its 24-unit box (docs/design/spark.svg), at 18 px. */
   --export-mark-stroke: calc(var(--progress-mark) * 2.6 / 24);
   --export-bar-gap: 8px;
   --export-action-gap: 12px;

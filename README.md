@@ -1,4 +1,4 @@
-![The Yoink buddy, a smiling yellow sparkle, catching the last few frames of a replay and its three audio tracks](.github/banner.svg)
+![The Yoink buddy, a smiling little flying saucer, beaming up the last few frames of a replay and its three audio tracks](.github/banner.svg)
 
 # Yoink
 
@@ -93,8 +93,8 @@ tray menu and delete the folder. Clips and exports are never removed for you.
 
 ## Quick start
 
-1. Start Yoink. The window starts the recorder, which sits in the tray as a yellow sparkle while
-   it records.
+1. Start Yoink. The window starts the recorder, which sits in the tray as a little yellow flying
+   saucer with its beam on while it records.
 2. Press `Alt+S`. A "Yoinked!" notification appears and the clip is saved in
    `%USERPROFILE%\Videos\Yoink\`, in a folder named after the game (or `Desktop`).
 3. Open the window, double-click the clip to edit it, and click `Export…` to make a file small
@@ -128,8 +128,8 @@ Over a game in exclusive fullscreen the notification is not shown, because a win
 minimize the game. Choose a sound under **Settings, General, Save sound** for a confirmation
 there: Glint, Bloop or Marimba. Choosing one plays it, and so does the play button beside them.
 
-The tray icon is yellow while recording, gray while paused, starting or waiting for a game, and
-gray with a red dot on an error. Click it to open the window; right-click it to save, pause
+The tray icon is a yellow saucer with its beam on while recording, a gray saucer without the
+beam while paused, starting or waiting for a game, and gray with a red dot on an error. Click it to open the window; right-click it to save, pause
 recording, open the clips folder or quit.
 
 ### Editing

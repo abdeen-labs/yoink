@@ -58,7 +58,7 @@
 
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import Mark from './Mark.svelte';
+  import Spark from './Spark.svelte';
   import { reducedMotion, tokenMs, tokenPx, tokenString } from './tokens';
 
   interface Props {
@@ -118,7 +118,7 @@
       {#if p.kind === 'dot'}
         <span class="piece dot" style:background={p.color}></span>
       {:else}
-        <span class="piece spark"><Mark size="var(--confetti-spark)" color={p.color} /></span>
+        <span class="piece spark"><Spark size="var(--confetti-spark)" color={p.color} /></span>
       {/if}
     {/each}
   {/if}

@@ -55,7 +55,7 @@ export const icons = {
   warning: { paths: ['M8 2.75l5.75 10H2.25z', 'M8 6.75v2.5', 'M8 11.5v.01'] },
   more: { paths: ['M3 8h.01', 'M8 8h.01', 'M13 8h.01'] },
   plus: { paths: ['M8 3.25v9.5', 'M3.25 8h9.5'] },
-  // The mark (docs/design/mark.svg) scaled from its 24-unit box to 16 units.
+  // The sparkle (docs/design/spark.svg) scaled from its 24-unit box to 16 units.
   sparkle: { paths: ['M8 1.67Q9.55 6.45 14.33 8Q9.55 9.55 8 14.33Q6.45 9.55 1.67 8Q6.45 6.45 8 1.67Z'], filled: true },
   gamepad: {
     paths: [

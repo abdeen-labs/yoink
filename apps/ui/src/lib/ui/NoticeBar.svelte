@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte';
 
   interface Props {
-    /** `ok`: good news (Yoink was updated), with the mark's sparkle instead of the warning. */
+    /** `ok`: good news (Yoink was updated), with a sparkle instead of the warning. */
     tone?: 'warn' | 'err' | 'ok';
     message: string;
     /** The one text action at the right. */
@@ -74,7 +74,7 @@
     color: var(--err);
   }
 
-  /* The mark's sparkle, in the mark's color. */
+  /* A sparkle, in the mark's color. */
   .ok .icon {
     color: var(--accent);
   }

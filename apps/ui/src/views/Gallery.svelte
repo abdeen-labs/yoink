@@ -44,6 +44,7 @@
   import Segmented from '../lib/ui/Segmented.svelte';
   import Select from '../lib/ui/Select.svelte';
   import Slider, { piecewiseScale } from '../lib/ui/Slider.svelte';
+  import Spark from '../lib/ui/Spark.svelte';
   import Sticker from '../lib/ui/Sticker.svelte';
   import TextField from '../lib/ui/TextField.svelte';
   import Toggle from '../lib/ui/Toggle.svelte';
@@ -429,8 +430,13 @@
       {#each MARK_SIZES as [name, size] (name)}
         <span class="figure"><Mark {size} /><span class="num-s muted">{name}</span></span>
       {/each}
-      <span class="figure"><Mark size="var(--buddy-s)" color="var(--fg-2)" /><span class="num-s muted">tray gray</span></span>
-      <span class="figure placeholder"><Mark size="var(--buddy-s)" color="var(--bg-3)" /></span>
+      <span class="figure"><Mark size="var(--buddy-s)" color="var(--fg-2)" beam={false} /><span class="num-s muted">tray, paused</span></span>
+    </div>
+    <div class="row">
+      <span class="small muted row-label">sparkle</span>
+      <span class="figure"><Spark size="var(--confetti-spark)" color="var(--candy-1)" /><span class="num-s muted">confetti</span></span>
+      <span class="figure"><Spark size="var(--progress-mark)" /><span class="num-s muted">rider</span></span>
+      <span class="figure placeholder"><Spark size="var(--buddy-s)" color="var(--bg-3)" /></span>
       <span class="num-s muted">placeholder</span>
     </div>
     <div class="row">

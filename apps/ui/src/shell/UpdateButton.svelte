@@ -38,8 +38,8 @@
 {#if !demo}<UpdatePopover bind:open anchor={button} />{/if}
 
 <style>
-  /* A pill like the recorder status beside it (4.1): 36 high on --bg-1, hover --bg-2; the mark's
-     sparkle in --accent, then the word. */
+  /* A pill like the recorder status beside it (4.1): 36 high on --bg-1, hover --bg-2; a sparkle
+     in --accent, then the word. */
   .pill {
     display: inline-flex;
     align-items: center;

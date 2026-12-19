@@ -3,7 +3,7 @@
 
 //! Painting the toast with GDI (ui-spec 10). Layout at 96 DPI (300 x 64), scaled to the
 //! monitor's DPI: the mark, 28 px, at x 16..44 and centered vertically (y 18..46), in the accent
-//! or, for a failure, the error color; text from x = 56 to 16 px before the right edge, the two
+//! with its beam on or, for a failure, in the error color with its beam off; text from x = 56 to 16 px before the right edge, the two
 //! lines centered as a pair: line 1 in y 14..34 (Segoe UI Variable Display 15 px bold), line 2 in
 //! y 34..50 (Segoe UI Variable Text 12 px regular). No font or image file is loaded: the mark is
 //! rasterized by `icon::render_mark` and the faces are the system's.
@@ -96,7 +96,7 @@ pub(crate) fn paint(
             FrameRect(hdc, &full, b);
             let _ = DeleteObject(b.into());
         }
-        draw_mark(hdc, mark_x, mark_y, mark_size, mark_rgb);
+        draw_mark(hdc, mark_x, mark_y, mark_size, mark_rgb, content.ok);
         SetBkMode(hdc, TRANSPARENT);
         draw_line(
             hdc,
@@ -117,17 +117,17 @@ pub(crate) fn paint(
     }
 }
 
-/// Draws the mark, `size` x `size` device pixels with its top-left at `(x, y)`, in `rgb`,
-/// blended in software onto the toast's opaque background.
+/// Draws the mark, `size` x `size` device pixels with its top-left at `(x, y)`, in `rgb`, with
+/// its beam on or off, blended in software onto the toast's opaque background.
 ///
 /// # Safety
 /// `hdc` must be a valid DC.
-unsafe fn draw_mark(hdc: HDC, x: i32, y: i32, size: i32, rgb: u32) {
+unsafe fn draw_mark(hdc: HDC, x: i32, y: i32, size: i32, rgb: u32, beam: bool) {
     if size <= 0 {
         return;
     }
     // Premultiplied BGRA; turned into opaque pixels over the background, in place.
-    let mut px = render_mark(size as u32, rgb, None);
+    let mut px = render_mark(size as u32, rgb, beam, None);
     for p in px.as_chunks_mut::<4>().0 {
         let inv = 255 - p[3] as u32;
         for (k, c) in p[..3].iter_mut().enumerate() {
