@@ -362,8 +362,8 @@ it, and as **What's new** in Settings, About (the page gets the whole file at bu
 **Adding an entry.** A change that a user can notice adds a line under `## [Unreleased]`, in
 `### Added`, `### Changed`, `### Fixed` or `### Removed`. Say what changed for the person using
 Yoink, in the words the window uses, and not how the code changed. The rules for text the user
-sees apply, so no "buffer". The window shows `**bold**`, `` `code` ``, list items and `###`
-headings; a link becomes its text, so do not rely on one.
+sees apply: plain words, so "recording" and never "buffering". The window shows `**bold**`,
+`` `code` ``, list items and `###` headings; a link becomes its text, so do not rely on one.
 
 **Making a release.**
 
@@ -669,8 +669,10 @@ Yoink.
 - Every `unsafe` block carries a `// SAFETY:` comment.
 - American English everywhere: text in the window, code, comments, identifiers and documents.
   Names that belong to an API or a standard keep their spelling.
-- Text the user sees never says "buffer" or "buffering". The recorder is "recording", and the
-  memory it uses is the "replay memory". The code, the logs and these notes keep the technical
+- Text the user sees describes what Yoink does in plain words, without technical terms: the
+  recorder is "recording", never "buffering", and the memory it uses is the "replay memory".
+  The rule is about how Yoink describes itself, so the name of another product's setting is
+  written the way that product writes it. The code, the logs and these notes keep the technical
   terms.
 - When a change alters what the README tells users, update the README in the same change.
 - A change that a user can notice adds a line under `## [Unreleased]` in

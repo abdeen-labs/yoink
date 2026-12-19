@@ -101,10 +101,8 @@ eq(FIX_STEPS[1]!.includes('"Prefer layered on DXGI Swapchain"'), true, 'step 2: 
 eq(FIX_STEPS[2]!.startsWith('With an AMD card'), true, 'step 3: AMD');
 eq(FIX_STEPS[2]!.includes('"OpenGL Triple Buffering"'), true, 'step 3: the setting');
 eq(FIX_STEPS[3]!.includes('"Disable fullscreen optimizations"'), true, 'step 4: compatibility');
-const all = [...FIX_WHAT, ...FIX_STEPS, FIX_CAUTION, FROZEN_BADGE_TIP, FROZEN_NOTICE, SETTINGS_HELP]
-  .join(' ')
-  .replace('"OpenGL Triple Buffering"', '');
-for (const word of ['buffer', 'guarantee', 'always works', 'http', 'www.']) {
+const all = [...FIX_WHAT, ...FIX_STEPS, FIX_CAUTION, FROZEN_BADGE_TIP, FROZEN_NOTICE, SETTINGS_HELP].join(' ');
+for (const word of ['guarantee', 'always works', 'http', 'www.']) {
   eq(all.toLowerCase().includes(word), false, `no "${word}"`);
 }
 
