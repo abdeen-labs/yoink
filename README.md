@@ -349,7 +349,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Install
 ```
 
 To include FFmpeg in both, fetch its latest release build first (a download of about 120 MB,
-checked against the hash its author publishes), then name it when packaging:
+checked against the hash its author publishes, and skipped when that release is already there),
+then name it when packaging:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1

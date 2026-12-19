@@ -13,16 +13,23 @@
 # fetched (version, addresses, hashes, license) is written to vendor\ffmpeg\ffmpeg.provenance.json,
 # and package.ps1 copies it into the package's FFMPEG-LICENSE.txt and BUILD-INFO.txt.
 #
+# The archive is downloaded only when it is needed: when vendor\ffmpeg\ already holds the latest
+# release (the recorded version and archive hash are the ones gyan.dev publishes now, and
+# ffmpeg.exe still matches the record), the run says so and downloads nothing.
+#
+#   -Force              download and extract even when vendor\ffmpeg\ holds the latest release
 #   -LocalArchive <zip> use an essentials archive already on disk instead of downloading one
 #   -Sha256 <hex>       expected SHA-256 of the archive, instead of the one gyan.dev publishes for
 #                       the latest release (with -LocalArchive: no network at all)
 #
 # Never run by the build (package.ps1 downloads nothing). It never executes what it downloads.
-# Exit codes: 0 extracted; 1 error or hash mismatch (nothing extracted). PowerShell 5.1 compatible.
+# Exit codes: 0 extracted, or the latest release was already there; 1 error or hash mismatch
+# (nothing extracted). PowerShell 5.1 compatible.
 
 param(
     [string]$Sha256 = '',
-    [string]$LocalArchive = ''
+    [string]$LocalArchive = '',
+    [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,6 +59,23 @@ function Get-Word([string]$url) {
     return (("$content").Trim() -split '\s+')[0]
 }
 
+# What an earlier run left in vendor\ffmpeg\: its record, if ffmpeg.exe is still the file the
+# record describes. Nothing otherwise.
+function Get-Fetched {
+    $record = Join-Path $dest 'ffmpeg.provenance.json'
+    $exe = Join-Path $dest 'ffmpeg.exe'
+    if (-not ((Test-Path -LiteralPath $record -PathType Leaf) -and (Test-Path -LiteralPath $exe -PathType Leaf))) { return $null }
+    try {
+        $have = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+    } catch {
+        return $null
+    }
+    if (-not ($have.version -and $have.archive_sha256 -and $have.ffmpeg_exe_sha256)) { return $null }
+    $actual = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $have.ffmpeg_exe_sha256) { return $null }
+    return $have
+}
+
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $ProgressPreference = 'SilentlyContinue'
 
@@ -69,6 +93,17 @@ function Invoke-Fetch {
     } else {
         $announced = Get-Word "$latest.ver"
         if ($announced -notmatch '^\d+(\.\d+){0,3}$') { Stop-Fetch "$latest.ver does not hold a version: '$announced'" }
+        # Already here? The same version and the same archive (the author can publish a version
+        # again as another archive, and that one is fetched).
+        $have = if ($Force) { $null } else { Get-Fetched }
+        if ($have -and ($have.version -eq $announced)) {
+            $published = $Sha256.Trim().ToLowerInvariant()
+            if (-not $published) { $published = (Get-Word "$latest.sha256").ToLowerInvariant() }
+            if ($have.archive_sha256 -eq $published) {
+                Write-Host "fetch-ffmpeg: $dest holds FFmpeg $announced, the latest release (archive $published). Nothing downloaded."
+                return 0
+            }
+        }
         $origin = ''
         foreach ($url in @(($mirror -f $announced), $latest)) {
             Write-Host "fetch-ffmpeg: downloading FFmpeg $announced from $url"

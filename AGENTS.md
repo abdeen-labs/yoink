@@ -289,10 +289,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Install
 A release adds `-UpdateKey` to the second command, so that installed copies can update to it
 (see [Changelog and releases](#changelog-and-releases)).
 
-`scripts\fetch-ffmpeg.ps1` downloads the latest release of the gyan.dev "essentials" build. No
+`scripts\fetch-ffmpeg.ps1` gets the latest release of the gyan.dev "essentials" build. No
 version is pinned anywhere: run it before building a release, so that the package holds the
-latest FFmpeg. The build never runs it, and it never runs anything it downloads.
+latest FFmpeg. It downloads only when it has to: when `vendor\ffmpeg\` already holds the latest
+release, it says so and downloads nothing. The build never runs it, and it never runs anything
+it downloads.
 
+- `vendor\ffmpeg\` holds the latest release when its record names the version and the archive
+  hash that gyan.dev publishes now, and `ffmpeg.exe` still has the hash in the record. `-Force`
+  downloads and extracts anyway.
 - It asks gyan.dev for the version of the latest release and for the SHA-256 that the author
   publishes for its archive, and downloads the archive from the GitHub releases of
   `GyanD/codexffmpeg` (or from gyan.dev when that fails).
