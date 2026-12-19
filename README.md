@@ -107,7 +107,7 @@ Windows**. The replay length, and whether Yoink records always or only while a g
 are in **Settings, Recording**. To find any other setting, type a word into the search field at
 the top of Settings (**Ctrl+F** jumps to it).
 
-![Settings, Recording: the recording switch, the replay length, when to record, the game lists and the display](.github/screenshots/settings.png)
+![Settings, with the search field above the list of sections, open at Recording: the recording switch, the replay length, when to record, the game lists and the display](.github/screenshots/settings.png)
 
 ## Using Yoink
 
