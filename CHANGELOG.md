@@ -10,6 +10,8 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
 ### Added
 
 - **Search in Settings.** Type a word such as "bitrate", "mic" or "Glint" in the new search
@@ -54,6 +56,7 @@ The first release.
 - Export to a file size, such as 10 MB for Discord.
 - An installer for the current user, and a portable zip. Both include FFmpeg.
 
-[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/abdeen-labs/yoink/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/abdeen-labs/yoink/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/abdeen-labs/yoink/releases/tag/v0.1.0
