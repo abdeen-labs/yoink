@@ -508,3 +508,10 @@ it.
 - American English everywhere: text in the window, code, comments, identifiers and documents.
   Names that belong to an API or a standard keep their spelling.
 - When a change alters what the README tells users, update the README in the same change.
+
+## Subagents
+
+When you delegate work to subagents, choose the model by the kind of work:
+
+- Implementation (writing or changing code, tests, scripts or documents): Opus agents.
+- Research (reading and searching the code base, looking things up, gathering facts): Sonnet agents.
