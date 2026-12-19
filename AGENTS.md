@@ -237,9 +237,12 @@ The install folder holds the same files except `BUILD-INFO.txt`, plus `uninstall
 license texts. The build fails if one has a license outside the allow-list of permissive
 licenses, or if `THIRD_PARTY_NOTICES` does not list a direct dependency with its current version.
 
-The license text of the WebView2 SDK loader inside `yoink.exe` is not yet in the repository
-(`scripts/license-texts/webview2-sdk.txt`). Until it is, the bundle says where the text is
-published and the package's `BUILD-INFO.txt` reads "Licenses: incomplete".
+The WebView2 SDK loader inside `yoink.exe` comes from no package that carries its license text, so
+the text is kept in the repository at `scripts/license-texts/webview2-sdk.txt` (`LICENSE.txt` of
+the `Microsoft.Web.WebView2` NuGet package, version 1.0.3800.47, the SDK that `webview2-com-sys`
+0.39.1 contains). When that crate moves to another SDK, compare the file with the new package's
+`LICENSE.txt`. Without the file, the bundle says where the text is published and the package's
+`BUILD-INFO.txt` reads "Licenses: incomplete".
 
 ### Installer
 
