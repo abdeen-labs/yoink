@@ -278,7 +278,7 @@ pub fn parse_cache_name(kind: CacheKind, file_name: &str) -> Option<CacheName<'_
 }
 
 /// True if `file_name` in the `kind` folder is a cache file of `clip_id` (any size and time).
-/// Used to remove a deleted clip's cache files.
+#[cfg(test)]
 pub fn is_cache_file_of(kind: CacheKind, file_name: &str, clip_id: &str) -> bool {
     parse_cache_name(kind, file_name).is_some_and(|n| n.id == safe_id(clip_id))
 }

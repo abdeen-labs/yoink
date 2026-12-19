@@ -2,7 +2,7 @@
      Copyright 2026 Abdeen Industries -->
 <!-- Settings, Video (ui-spec 8, 8.1). Every row here restarts the buffer. -->
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { backend } from '../../lib/api';
   import type {
     BufferEstimate,
@@ -52,8 +52,14 @@
     (x) => backend.settingsEstimate(x),
     (e) => (estimate = e),
   );
+  // Only request a new buffer estimate when fields that affect the estimate actually change,
+  // avoiding redundant deep clones and IPC round-trips on unrelated edits (e.g. mic gain drags).
+  const estimateKey = $derived(
+    `${s.replay.seconds}|${s.video.resolution}|${s.video.fps}|${s.video.rate_control}|${s.video.bitrate_kbps}|${s.video.encoder}|${s.capture.display}|${s.audio.game.enabled}|${s.audio.comms.enabled}|${s.audio.mic.enabled}`,
+  );
   $effect(() => {
-    estimates.request($state.snapshot(s) as Settings);
+    void estimateKey;
+    estimates.request(untrack(() => $state.snapshot(s) as Settings));
   });
   onDestroy(() => estimates.close());
 

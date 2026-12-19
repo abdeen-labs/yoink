@@ -207,7 +207,7 @@ class Editor {
     this.peaks = open.tracks.map((t) =>
       t.empty ? { state: 'ready', value: { per_second: 100, values: [] } } : { state: 'loading' },
     );
-    this.strip = { state: 'loading' };
+    this.strip = open.clip.strip ? { state: 'ready', value: open.clip.strip } : { state: 'loading' };
     backend.uiLog(
       'info',
       `clip_open ${open.clip.file_name}: ${open.duration_s.toFixed(3)} s, ${open.width}x${open.height} @ ${open.fps}, ` +
@@ -232,6 +232,8 @@ class Editor {
       this.strip = { state: 'none' };
       return;
     }
+    // Dispatch all preview-audio extractions first so playback-critical `.m4a` tracks acquire
+    // FFmpeg permits ahead of waveform peaks and filmstrips.
     open.tracks.forEach((t, i) => {
       if (t.empty) return;
       backend.clipAudio(path, t.index).then(
@@ -242,6 +244,9 @@ class Editor {
           if (gen === this.generation) this.audio[i] = { state: 'error', message: failed(e) };
         },
       );
+    });
+    open.tracks.forEach((t, i) => {
+      if (t.empty) return;
       backend.clipPeaks(path, t.index).then(
         (p) => {
           if (gen === this.generation) this.peaks[i] = { state: 'ready', value: p };
@@ -251,14 +256,16 @@ class Editor {
         },
       );
     });
-    backend.libraryFilmstrip(path).then(
-      (s) => {
-        if (gen === this.generation) this.strip = { state: 'ready', value: s };
-      },
-      (e: unknown) => {
-        if (gen === this.generation) this.strip = { state: 'error', message: failed(e) };
-      },
-    );
+    if (!open.clip.strip) {
+      backend.libraryFilmstrip(path).then(
+        (s) => {
+          if (gen === this.generation) this.strip = { state: 'ready', value: s };
+        },
+        (e: unknown) => {
+          if (gen === this.generation) this.strip = { state: 'error', message: failed(e) };
+        },
+      );
+    }
   }
 
   /** Leaves the clip: pending edits are saved. */

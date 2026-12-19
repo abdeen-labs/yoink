@@ -375,7 +375,7 @@ impl Exporter {
     }
 
     /// The clip's track info, after the checks `clip_open` makes (blocking).
-    fn clip_info(&self, input: &Path) -> Result<ClipInfo, IpcErrorDto> {
+    fn clip_info(&self, input: &Path) -> Result<Arc<ClipInfo>, IpcErrorDto> {
         let src = self.lib.source(input, true)?;
         src.info
             .ok_or_else(|| err(code::INTERNAL, "clip information missing"))
@@ -428,11 +428,38 @@ impl Exporter {
         copier: Option<Copier>,
         events: Arc<dyn ExportEvents>,
     ) -> Result<Started, IpcErrorDto> {
-        // Held until the job is in the slot, so two starts cannot both pass.
-        let mut running = self.slot.running.lock().unwrap_or_else(|e| e.into_inner());
-        if running.is_some() {
-            return Err(err(code::BUSY, "An export is already running."));
+        let id = self.next_job.fetch_add(1, Ordering::Relaxed);
+        let cancel = Arc::new(AtomicBool::new(false));
+        // Reserve the slot before doing disk I/O so concurrent starts are serialized without
+        // blocking `cancel` / `cancel_all` (called from the UI thread on close) behind slow I/O.
+        {
+            let mut running = self.slot.running.lock().unwrap_or_else(|e| e.into_inner());
+            if running.is_some() {
+                return Err(err(code::BUSY, "An export is already running."));
+            }
+            *running = Some(Running {
+                id,
+                cancel: Arc::clone(&cancel),
+            });
         }
+        struct SlotGuard<'a> {
+            slot: &'a Slot,
+            id: u64,
+            armed: bool,
+        }
+        impl Drop for SlotGuard<'_> {
+            fn drop(&mut self) {
+                if self.armed {
+                    self.slot.clear(self.id);
+                }
+            }
+        }
+        let mut guard = SlotGuard {
+            slot: &self.slot,
+            id,
+            armed: true,
+        };
+
         let input = PathBuf::from(&args.input);
         let info = self.clip_info(&input)?;
         let dir = self.resolve_dir(args.dir.as_deref())?;
@@ -444,7 +471,6 @@ impl Exporter {
             )
         })?;
         let output = free_output(&dir, &stem)?;
-        let id = self.next_job.fetch_add(1, Ordering::Relaxed);
         // FFmpeg writes `<stem>.yoink-<job>.part.mp4`, renamed to `<stem>.yoink-<job>.mp4`, which
         // the job then moves to a free name without replacing anything.
         let work_output = dir.join(format!("{stem}.yoink-{id}.mp4"));
@@ -458,10 +484,9 @@ impl Exporter {
         // A plan that cannot work is refused here rather than in a finished event.
         yoink_export::plan(&info, &request, &caps).map_err(|e| export_error(&e))?;
 
-        let cancel = Arc::new(AtomicBool::new(false));
         let spec = job::Job {
             id,
-            info,
+            info: (*info).clone(),
             request,
             caps,
             dir,
@@ -469,11 +494,9 @@ impl Exporter {
             runner,
             copier: if args.copy_to_clipboard { copier } else { None },
             events,
-            cancel: Arc::clone(&cancel),
+            cancel,
             slot: Arc::clone(&self.slot),
         };
-        *running = Some(Running { id, cancel });
-        drop(running);
         log::info!(
             "export {id}: {} -> {} ({:?})",
             spec.request.input.display(),
@@ -484,12 +507,12 @@ impl Exporter {
             .name(format!("yoink-export-{id}"))
             .spawn(move || spec.run())
         {
-            self.slot.clear(id);
             return Err(err(
                 code::INTERNAL,
                 format!("The export could not start: {e}"),
             ));
         }
+        guard.armed = false;
         Ok(Started {
             job: id,
             output: output.to_string_lossy().into_owned(),

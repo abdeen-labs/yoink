@@ -72,18 +72,28 @@ pub fn soft_knee(x: f32) -> f32 {
     }
 }
 
-/// `x` (already through the knee, so within [-1, 1]) to `i16`, rounded.
+/// `x` (already through the knee, so within [-1, 1]) to `i16`, rounded half away from zero.
+///
+/// Uses branchless arithmetic rather than `f32::round()` so baseline x86_64 builds (SSE2 without
+/// `roundss`) vectorize the block-conversion loop instead of calling CRT `roundf` per sample.
 #[inline]
 pub fn to_i16(x: f32) -> i16 {
-    (x * 32767.0).round().clamp(-32767.0, 32767.0) as i16
+    let scaled = (x * 32767.0).clamp(-32767.0, 32767.0);
+    (scaled + 0.5_f32.copysign(scaled)) as i16
 }
 
 static ZERO_BLOCK: [i16; 2 * BLOCK as usize] = [0; 2 * BLOCK as usize];
+/// Number of blocks in the ring (`CAPACITY / BLOCK = 94`, fits in a `u128` bitmask).
+const BLOCK_COUNT: usize = (CAPACITY / BLOCK) as usize;
+const _: () = assert!(BLOCK_COUNT <= 128);
 
 /// One track's ring of stereo frames.
 pub struct Timeline {
     /// Interleaved stereo, `2 * CAPACITY` values; frame `i` lives at `i.rem_euclid(CAPACITY)`.
     ring: Vec<f32>,
+    /// Bit `b` is set if any feed has written into ring block `b` since it was last emitted.
+    /// Untouched blocks are emitted straight from [`ZERO_BLOCK`] without scanning `ring`.
+    dirty: u128,
     /// Next sample index to emit. Always a multiple of [`BLOCK`]. Everything before it has been
     /// emitted and cleared; writes are accepted in `[emitted, emitted + CAPACITY)`.
     emitted: i64,
@@ -98,6 +108,7 @@ impl Timeline {
     pub fn new(start: i64) -> Self {
         Self {
             ring: vec![0.0; 2 * CAPACITY as usize],
+            dirty: 0,
             emitted: start.div_euclid(BLOCK) * BLOCK,
             out: vec![0; 2 * BLOCK as usize],
             gain: 1.0,
@@ -135,6 +146,15 @@ impl Timeline {
             while i < hi {
                 let slot = i.rem_euclid(CAPACITY);
                 let run = (hi - i).min(CAPACITY - slot);
+                let first_block = (slot / BLOCK) as usize;
+                let last_block = ((slot + run - 1) / BLOCK) as usize;
+                let span = last_block - first_block + 1;
+                let mask = if span >= 128 {
+                    u128::MAX
+                } else {
+                    ((1u128 << span) - 1) << first_block
+                };
+                self.dirty |= mask;
                 let dst = &mut self.ring[2 * slot as usize..2 * (slot + run) as usize];
                 let src = &frames[2 * (i - start) as usize..2 * (i - start + run) as usize];
                 for (d, s) in dst.iter_mut().zip(src) {
@@ -170,19 +190,49 @@ impl Timeline {
             } else {
                 // Block-aligned and CAPACITY is a whole number of blocks: no wrap inside a block.
                 let slot = start.rem_euclid(CAPACITY) as usize;
-                let src = &mut self.ring[2 * slot..2 * (slot + BLOCK as usize)];
-                let gain = self.gain;
-                for (k, (v, o)) in src.iter_mut().zip(self.out.iter_mut()).enumerate() {
-                    let y = soft_knee(*v * gain);
-                    *v = 0.0;
-                    let a = y.abs();
-                    let c = k & 1;
-                    if a > peak[c] {
-                        peak[c] = a;
+                let bit = 1u128 << (slot / BLOCK as usize);
+                if self.dirty & bit == 0 {
+                    sink(start, &ZERO_BLOCK);
+                } else {
+                    self.dirty &= !bit;
+                    let src = &mut self.ring[2 * slot..2 * (slot + BLOCK as usize)];
+                    let gain = self.gain;
+                    let mut p0 = peak[0];
+                    let mut p1 = peak[1];
+                    // Fast scan: if every scaled sample stays inside the linear region (|y| <= KNEE),
+                    // convert in a tight SIMD-friendly loop without calling `tanh`.
+                    let mut peak_raw = 0.0f32;
+                    for &v in src.iter() {
+                        let a = (v * gain).abs();
+                        if a > peak_raw {
+                            peak_raw = a;
+                        }
                     }
-                    *o = to_i16(y);
+                    let (src_pairs, _) = src.as_chunks_mut::<2>();
+                    let (out_pairs, _) = self.out.as_chunks_mut::<2>();
+                    if peak_raw <= KNEE {
+                        for (pair_src, pair_out) in src_pairs.iter_mut().zip(out_pairs.iter_mut()) {
+                            let y0 = pair_src[0] * gain;
+                            let y1 = pair_src[1] * gain;
+                            *pair_src = [0.0, 0.0];
+                            p0 = p0.max(y0.abs());
+                            p1 = p1.max(y1.abs());
+                            *pair_out = [to_i16(y0), to_i16(y1)];
+                        }
+                    } else {
+                        for (pair_src, pair_out) in src_pairs.iter_mut().zip(out_pairs.iter_mut()) {
+                            let y0 = soft_knee(pair_src[0] * gain);
+                            let y1 = soft_knee(pair_src[1] * gain);
+                            *pair_src = [0.0, 0.0];
+                            p0 = p0.max(y0.abs());
+                            p1 = p1.max(y1.abs());
+                            *pair_out = [to_i16(y0), to_i16(y1)];
+                        }
+                    }
+                    peak[0] = p0;
+                    peak[1] = p1;
+                    sink(start, &self.out);
                 }
-                sink(start, &self.out);
             }
             self.emitted += BLOCK;
             blocks += 1;
@@ -613,5 +663,29 @@ mod tests {
         println!("uncorrected: fast {fast:?}, slow {slow:?}");
         assert!(fast.overlaps > 0);
         assert!(slow.gaps > 0);
+    }
+
+    #[test]
+    fn to_i16_matches_round_half_away_from_zero() {
+        let cases = [
+            0.0_f32,
+            -0.0,
+            1.0,
+            -1.0,
+            1.5,
+            -1.5,
+            0.5 / 32767.0,
+            -0.5 / 32767.0,
+            0.4999 / 32767.0,
+            -0.4999 / 32767.0,
+            1234.5 / 32767.0,
+            -1234.5 / 32767.0,
+            0.891,
+            -0.891,
+        ];
+        for x in cases {
+            let expected = (x * 32767.0).round().clamp(-32767.0, 32767.0) as i16;
+            assert_eq!(to_i16(x), expected, "mismatch for {x}");
+        }
     }
 }

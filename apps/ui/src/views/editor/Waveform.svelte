@@ -6,6 +6,7 @@
      --line-2 dots. -->
 <script lang="ts">
   import type { PeaksDto, TrackRole } from '../../lib/api';
+  import { tokenPx, tokenString } from '../../lib/ui/tokens';
   import { drawWaveform } from './timeline';
 
   interface Props {
@@ -27,7 +28,7 @@
 
   let canvas: HTMLCanvasElement | undefined = $state();
 
-  const COLOR: Record<TrackRole | 'other', string> = {
+  const COLOR: Record<TrackRole | 'other', `--${string}`> = {
     game: '--track-game',
     comms: '--track-comms',
     mic: '--track-mic',
@@ -35,20 +36,18 @@
   };
 
   // The only redraw: runs when the peaks, gain, audibility, view or size change.
+  // Uses cached token lookups so zooming, scrolling and gain drags never force style recalcs.
   $effect(() => {
     if (!canvas || width <= 0 || height <= 0) return;
-    const css = getComputedStyle(canvas);
-    const v = (name: string) => css.getPropertyValue(name).trim();
-    const px = (name: string) => parseFloat(v(name)) || 0;
     const loading = !empty && !peaks;
-    const color = empty || !audible ? '--fg-3' : loading ? '--line-2' : COLOR[role];
+    const color: `--${string}` = empty || !audible ? '--fg-3' : loading ? '--line-2' : COLOR[role];
     drawWaveform(canvas, width, height, empty ? null : peaks, { start, pps }, gain, {
-      color: v(color),
-      clip: v(audible ? '--err' : '--fg-3'),
-      bar: px('--ed-bar-w'),
-      gap: px('--ed-bar-gap'),
-      min: px('--ed-bar-min'),
-      pad: px('--ed-wave-pad'),
+      color: tokenString(color),
+      clip: tokenString(audible ? '--err' : '--fg-3'),
+      bar: tokenPx('--ed-bar-w'),
+      gap: tokenPx('--ed-bar-gap'),
+      min: tokenPx('--ed-bar-min'),
+      pad: tokenPx('--ed-wave-pad'),
     });
   });
 </script>

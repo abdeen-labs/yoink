@@ -318,13 +318,15 @@ impl DaemonClient {
 
     /// The connection loop. Runs until the runtime shuts down. If the first attempt finds no
     /// pipe, `start` is called once to launch the daemon.
-    pub async fn run(self, start: Option<StartHook>) {
+    pub async fn run(self, mut start: Option<StartHook>) {
         let mut first = true;
         let mut quiet = false;
+        let mut launch_backoff: Option<Duration> = None;
         loop {
             match ClientOptions::new().open(&self.inner.config.pipe_name) {
                 Ok(pipe) => {
                     quiet = false;
+                    launch_backoff = None;
                     match self.session(pipe).await {
                         Ok(()) => log::info!("daemon connection closed"),
                         Err(e) => log::warn!("daemon connection ended: {e}"),
@@ -341,11 +343,17 @@ impl DaemonClient {
                 Err(e) => {
                     if first
                         && e.kind() == io::ErrorKind::NotFound
-                        && let Some(start) = &start
+                        && let Some(starter) = start.take()
                     {
                         log::info!("daemon pipe not found; starting the daemon");
-                        if let Err(e) = start() {
-                            log::warn!("could not start the daemon: {e}");
+                        match tokio::task::spawn_blocking(starter).await {
+                            Ok(Ok(())) => {
+                                // Daemon typically binds its pipe in 50-200 ms; poll quickly at
+                                // first instead of waiting a full retry interval.
+                                launch_backoff = Some(Duration::from_millis(50));
+                            }
+                            Ok(Err(e)) => log::warn!("could not start the daemon: {e}"),
+                            Err(e) => log::warn!("daemon start task failed: {e}"),
                         }
                     }
                     if !quiet {
@@ -360,7 +368,14 @@ impl DaemonClient {
                 }
             }
             first = false;
-            tokio::time::sleep(self.inner.config.retry_interval).await;
+            let wait = if let Some(b) = launch_backoff {
+                let next = (b * 2).min(self.inner.config.retry_interval);
+                launch_backoff = (next < self.inner.config.retry_interval).then_some(next);
+                b.min(self.inner.config.retry_interval)
+            } else {
+                self.inner.config.retry_interval
+            };
+            tokio::time::sleep(wait).await;
         }
     }
 

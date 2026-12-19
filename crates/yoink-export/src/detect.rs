@@ -144,30 +144,41 @@ fn probe(path: PathBuf, source: FfmpegSource) -> Result<FfmpegCaps, ExportError>
         ExportError::FfmpegUnusable(format!("{} ({what}): {e}", path.display()))
     };
     let args = |a: &[&str]| -> Vec<String> { a.iter().map(|s| s.to_string()).collect() };
-    let out = run_ffmpeg(
-        &path,
-        &args(&["-hide_banner", "-version"]),
-        StdoutMode::Capture,
-        limits,
-        None,
-        &mut |_| {},
-    )
-    .map_err(|e| unusable("-version", e))?;
+    let ver_args = args(&["-hide_banner", "-version"]);
+    let enc_args = args(&["-hide_banner", "-encoders"]);
+    // Run `-version` and `-encoders` in parallel to halve cold FFmpeg probe latency.
+    let (ver_out, enc_out) = std::thread::scope(|s| {
+        let enc_task = s.spawn(|| {
+            run_ffmpeg(
+                &path,
+                &enc_args,
+                StdoutMode::Capture,
+                limits,
+                None,
+                &mut |_| {},
+            )
+        });
+        let ver = run_ffmpeg(
+            &path,
+            &ver_args,
+            StdoutMode::Capture,
+            limits,
+            None,
+            &mut |_| {},
+        );
+        let enc = enc_task
+            .join()
+            .unwrap_or_else(|_| Err(ExportError::FfmpegUnusable("encoder probe panicked".into())));
+        (ver, enc)
+    });
+    let out = ver_out.map_err(|e| unusable("-version", e))?;
     let version = parse_version(&String::from_utf8_lossy(&out.stdout)).ok_or_else(|| {
         ExportError::FfmpegUnusable(format!(
             "{} does not report an FFmpeg version",
             path.display()
         ))
     })?;
-    let out = run_ffmpeg(
-        &path,
-        &args(&["-hide_banner", "-encoders"]),
-        StdoutMode::Capture,
-        limits,
-        None,
-        &mut |_| {},
-    )
-    .map_err(|e| unusable("-encoders", e))?;
+    let out = enc_out.map_err(|e| unusable("-encoders", e))?;
     let enc = parse_encoders(&String::from_utf8_lossy(&out.stdout));
     let has = |n: &str| enc.iter().any(|e| e == n);
     if !enc.iter().any(|e| e == "aac") {

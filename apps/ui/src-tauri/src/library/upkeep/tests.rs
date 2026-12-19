@@ -446,3 +446,27 @@ fn use_sets_the_time_and_keeps_the_bytes() {
     // A missing file is not an error.
     mark_used(&t.0.join("missing.jpg"));
 }
+
+#[test]
+fn remove_clips_files_batches_multiple_ids_and_keeps_others() {
+    let t = TempDir::new("delbatch");
+    let cache = t.paths().cache_dir();
+    let keep_id = "keep-clip-999";
+    let del_ids = ["del-clip-1", "del-clip-2"];
+    let mut del_files = Vec::new();
+    for id in del_ids {
+        let stem = cache_stem(id, 100, 1000);
+        del_files.push(format!("thumbs\\{stem}.jpg"));
+        del_files.push(format!("audio\\{stem}-a0.m4a"));
+    }
+    let keep_stem = cache_stem(keep_id, 100, 1000);
+    let keep_file = format!("thumbs\\{keep_stem}.jpg");
+    for rel in del_files.iter().chain(std::iter::once(&keep_file)) {
+        write_aged(&cache.join(rel), b"x", Duration::ZERO);
+    }
+    assert_eq!(remove_clips_files(&cache, &del_ids), del_files.len());
+    for rel in &del_files {
+        assert!(!cache.join(rel).exists(), "{rel} was kept");
+    }
+    assert!(cache.join(&keep_file).is_file(), "other clip was deleted");
+}

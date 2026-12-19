@@ -172,7 +172,7 @@ pub fn thumbnail(
     let first = run_tool(
         caps,
         &thumbnail_args(&input, at_s, width, &url),
-        StdoutMode::Capture,
+        StdoutMode::Null,
     );
     // Past the end FFmpeg gets no frame: it either writes nothing or fails to open the encoder.
     if at_s > 0.0 && !(first.is_ok() && nonempty(&part)) {
@@ -183,7 +183,7 @@ pub fn thumbnail(
         run_tool(
             caps,
             &thumbnail_args(&input, 0.0, width, &url),
-            StdoutMode::Capture,
+            StdoutMode::Null,
         )?;
     } else {
         first?;
@@ -199,7 +199,8 @@ pub fn thumbnail(
     Ok(())
 }
 
-/// Track-extraction arguments.
+/// Track-extraction arguments. Local preview `.m4a` cache files are read straight from disk
+/// (never uploaded), so `-movflags +faststart` is skipped to avoid a second full-file rewrite.
 pub(crate) fn extract_args(input: &str, audio_index: u32, part: &str) -> Vec<String> {
     let mut a = base_args(false);
     a.extend(input_args(None, input));
@@ -208,8 +209,6 @@ pub(crate) fn extract_args(input: &str, audio_index: u32, part: &str) -> Vec<Str
         &format!("0:a:{audio_index}"),
         "-c",
         "copy",
-        "-movflags",
-        "+faststart",
         "-f",
         "mp4",
         part,
@@ -236,7 +235,7 @@ pub fn extract_audio_track(
     run_tool(
         caps,
         &extract_args(&file_url(input)?, audio_index, &file_url(&part)?),
-        StdoutMode::Capture,
+        StdoutMode::Null,
     )?;
     rename_with_retries(&part, output)?;
     guard.disarm();
@@ -386,7 +385,7 @@ pub fn filmstrip(
     run_tool(
         caps,
         &filmstrip_args(&file_url(input)?, &f, k, &file_url(&part)?),
-        StdoutMode::Capture,
+        StdoutMode::Null,
     )?;
     if !nonempty(&part) {
         return Err(ExportError::Ffmpeg {

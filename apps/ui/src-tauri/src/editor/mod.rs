@@ -27,7 +27,7 @@ use yoink_proto::EditState;
 
 use crate::daemon::IpcErrorDto;
 use crate::library::guard::{has_mp4_extension, library_file, relative_to};
-use crate::library::media::{InFlight, Source, export_error, join_error};
+use crate::library::media::{InFlight, export_error, join_error};
 use crate::library::scan::{ClipEntry, is_clip_name};
 use crate::library::upkeep::mark_used;
 use crate::library::{Library, code, err};
@@ -195,8 +195,11 @@ impl Editor {
                 format!("{} cannot be read as a clip.", path.display()),
             ));
         }
-        let info =
-            yoink_mp4::read_clip_info(path).map_err(|e| err(code::INVALID_PATH, e.to_string()))?;
+        let src = self.lib.source(path, true)?;
+        let info = src
+            .info
+            .as_deref()
+            .ok_or_else(|| err(code::INTERNAL, "clip information missing"))?;
         let video_codec = info
             .tracks
             .iter()
@@ -211,7 +214,7 @@ impl Editor {
             width: clip.width,
             height: clip.height,
             video_codec,
-            tracks: tracks::tracks_of(&info),
+            tracks: tracks::tracks_of(info),
             edit,
             ffmpeg: false,
             clip,
@@ -240,23 +243,14 @@ impl Editor {
     }
 
     /// `clip_open(path)`: returns without running FFmpeg (detection is cached after its first
-    /// use).
+    /// use, and runs concurrently with reading the clip on cold start).
     pub async fn open(self: &Arc<Self>, path: PathBuf) -> Result<ClipOpen, IpcErrorDto> {
         let this = Arc::clone(self);
-        let mut open = tokio::task::spawn_blocking(move || this.open_blocking(&path))
-            .await
-            .map_err(join_error)??;
-        open.ffmpeg = self.lib.ffmpeg().await.is_ok();
+        let open_task = tokio::task::spawn_blocking(move || this.open_blocking(&path));
+        let ffmpeg_ok = self.lib.ffmpeg().await.is_ok();
+        let mut open = open_task.await.map_err(join_error)??;
+        open.ffmpeg = ffmpeg_ok;
         Ok(open)
-    }
-
-    /// The clip's cache identity and track info (blocking).
-    async fn source(&self, path: PathBuf) -> Result<Source, IpcErrorDto> {
-        check_clip_path(&path)?;
-        let lib = Arc::clone(&self.lib);
-        tokio::task::spawn_blocking(move || lib.source(&path, true))
-            .await
-            .map_err(join_error)?
     }
 
     /// `cache\audio\<stem>-a<N>.m4a`.
@@ -282,37 +276,43 @@ impl Editor {
         path: PathBuf,
         track: u32,
     ) -> Result<Option<PathBuf>, IpcErrorDto> {
-        let src = self.source(path).await?;
-        let info = src
-            .info
-            .as_ref()
-            .ok_or_else(|| err(code::INTERNAL, "clip information missing"))?;
-        if audio_track(info, track)?.sample_count == 0 {
+        check_clip_path(&path)?;
+        let this = Arc::clone(self);
+        let prep = tokio::task::spawn_blocking(move || {
+            let src = this.lib.source(&path, true)?;
+            let info = src
+                .info
+                .as_deref()
+                .ok_or_else(|| err(code::INTERNAL, "clip information missing"))?;
+            if audio_track(info, track)?.sample_count == 0 {
+                return Ok::<_, IpcErrorDto>(None);
+            }
+            let out = this.audio_file(&src.stem, track);
+            if out.is_file() {
+                mark_used(&out);
+                return Ok(Some((src, out, true)));
+            }
+            Ok(Some((src, out, false)))
+        })
+        .await
+        .map_err(join_error)??;
+        let Some((src, out, hit)) = prep else {
             return Ok(None);
-        }
-        let out = self.audio_file(&src.stem, track);
-        if out.is_file() {
-            mark_used(&out);
+        };
+        if hit {
             return Ok(Some(out));
         }
         let caps = self.lib.ffmpeg().await?;
         let this = Arc::clone(self);
         self.audio
             .run(out.clone(), || async move {
-                let _permit = this
-                    .lib
-                    .media
-                    .permits
-                    .0
-                    .acquire()
-                    .await
-                    .map_err(|e| err(code::INTERNAL, e.to_string()))?;
+                let _permit = this.lib.media.permits.acquire_editor().await?;
                 let this2 = Arc::clone(&this);
                 tokio::task::spawn_blocking(move || {
                     if out.is_file() {
                         return Ok(Some(out));
                     }
-                    let Some(info) = src.info.as_ref() else {
+                    let Some(info) = src.info.as_deref() else {
                         return Err(err(code::INTERNAL, "clip information missing"));
                     };
                     std::fs::create_dir_all(this2.lib.paths.audio_cache_dir())
@@ -334,40 +334,44 @@ impl Editor {
 
     /// `clip_peaks(path, track)`: the cached waveform peaks of one audio track, made if missing.
     pub async fn peaks(self: &Arc<Self>, path: PathBuf, track: u32) -> Result<Peaks, IpcErrorDto> {
-        let src = self.source(path).await?;
-        let info = src
-            .info
-            .as_ref()
-            .ok_or_else(|| err(code::INTERNAL, "clip information missing"))?;
-        if audio_track(info, track)?.sample_count == 0 {
-            return Ok(Peaks {
-                per_second: PEAKS_PER_SECOND,
-                values: Vec::new(),
-            });
-        }
-        let out = self.peaks_file(&src.stem, track);
-        if let Some(p) = read_peaks(&out) {
-            mark_used(&out);
-            return Ok(p);
-        }
+        check_clip_path(&path)?;
+        let this = Arc::clone(self);
+        let prep = tokio::task::spawn_blocking(move || {
+            let src = this.lib.source(&path, true)?;
+            let info = src
+                .info
+                .as_deref()
+                .ok_or_else(|| err(code::INTERNAL, "clip information missing"))?;
+            if audio_track(info, track)?.sample_count == 0 {
+                return Ok::<_, IpcErrorDto>(Err(Peaks {
+                    per_second: PEAKS_PER_SECOND,
+                    values: Vec::new(),
+                }));
+            }
+            let out = this.peaks_file(&src.stem, track);
+            if let Some(p) = read_peaks(&out) {
+                mark_used(&out);
+                return Ok(Err(p));
+            }
+            Ok(Ok((src, out)))
+        })
+        .await
+        .map_err(join_error)??;
+        let (src, out) = match prep {
+            Err(ready) => return Ok(ready),
+            Ok(miss) => miss,
+        };
         let caps = self.lib.ffmpeg().await?;
         let this = Arc::clone(self);
         self.peaks
             .run(out.clone(), || async move {
-                let _permit = this
-                    .lib
-                    .media
-                    .permits
-                    .0
-                    .acquire()
-                    .await
-                    .map_err(|e| err(code::INTERNAL, e.to_string()))?;
+                let _permit = this.lib.media.permits.acquire_editor().await?;
                 let this2 = Arc::clone(&this);
                 tokio::task::spawn_blocking(move || {
                     if let Some(p) = read_peaks(&out) {
                         return Ok(p);
                     }
-                    let Some(info) = src.info.as_ref() else {
+                    let Some(info) = src.info.as_deref() else {
                         return Err(err(code::INTERNAL, "clip information missing"));
                     };
                     this2.runs.fetch_add(1, Ordering::Relaxed);

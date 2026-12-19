@@ -4,6 +4,9 @@
 //! A snapshot of the process tree with PID-reuse-safe parent links.
 
 use std::collections::HashMap;
+use std::ffi::c_void;
+use std::mem::MaybeUninit;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
 use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -18,6 +21,160 @@ use crate::util::from_wide;
 
 /// Maximum number of steps [`ProcessTable::ancestors`] walks.
 const MAX_ANCESTORS: usize = 64;
+/// `SystemProcessInformation` class for `NtQuerySystemInformation`.
+const SYSTEM_PROCESS_INFORMATION_CLASS: u32 = 5;
+/// `STATUS_INFO_LENGTH_MISMATCH`.
+const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
+
+#[repr(C)]
+struct UnicodeString {
+    length: u16,
+    maximum_length: u16,
+    buffer: *const u16,
+}
+
+/// Prefix of Windows' `SYSTEM_PROCESS_INFORMATION` up through `InheritedFromUniqueProcessId`.
+#[repr(C)]
+struct SystemProcessInformation {
+    next_entry_offset: u32,
+    number_of_threads: u32,
+    _reserved1: [i64; 3],
+    create_time: i64,
+    user_time: i64,
+    kernel_time: i64,
+    image_name: UnicodeString,
+    base_priority: i32,
+    unique_process_id: usize,
+    inherited_from_unique_process_id: usize,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(SystemProcessInformation, create_time) == 32);
+    assert!(std::mem::offset_of!(SystemProcessInformation, image_name) == 56);
+    assert!(std::mem::offset_of!(SystemProcessInformation, unique_process_id) == 80);
+    assert!(std::mem::offset_of!(SystemProcessInformation, inherited_from_unique_process_id) == 88);
+};
+
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn NtQuerySystemInformation(
+        system_information_class: u32,
+        system_information: *mut c_void,
+        system_information_length: u32,
+        return_length: *mut u32,
+    ) -> i32;
+}
+
+/// Decodes a UTF-16 slice directly into a lower-case `String` (single allocation for ASCII names).
+fn wide_to_lowercase(w: &[u16]) -> String {
+    if w.iter().all(|&c| c < 0x80) {
+        let mut s = String::with_capacity(w.len());
+        for &c in w {
+            s.push((c as u8).to_ascii_lowercase() as char);
+        }
+        return s;
+    }
+    String::from_utf16_lossy(w).to_lowercase()
+}
+
+/// Cached byte size for `NtQuerySystemInformation` so calls after the first succeed in one
+/// kernel transition instead of retrying after `STATUS_INFO_LENGTH_MISMATCH`.
+static NT_BUF_HINT: AtomicUsize = AtomicUsize::new(512 * 1024);
+
+/// Snapshots all processes in one kernel call via `NtQuerySystemInformation`.
+fn snapshot_nt() -> Option<Vec<ProcessEntry>> {
+    let mut len: usize = NT_BUF_HINT.load(Ordering::Relaxed);
+    let mut buf: Vec<MaybeUninit<u64>> = Vec::new();
+    for _ in 0..8 {
+        let words = len.div_ceil(size_of::<u64>());
+        buf.clear();
+        buf.reserve(words);
+        let byte_cap = (buf.capacity() * size_of::<u64>()).min(u32::MAX as usize) as u32;
+        let mut needed: u32 = 0;
+        // SAFETY: `buf.as_mut_ptr()` is 8-byte aligned and points to `byte_cap` writable bytes;
+        // `needed` is a valid local out-pointer. We only read bytes within `0..total_bytes`
+        // initialized by `NtQuerySystemInformation` upon success.
+        let status = unsafe {
+            NtQuerySystemInformation(
+                SYSTEM_PROCESS_INFORMATION_CLASS,
+                buf.as_mut_ptr().cast(),
+                byte_cap,
+                &mut needed,
+            )
+        };
+        if status >= 0 {
+            let total_bytes = if needed > 0 && (needed as usize) <= byte_cap as usize {
+                needed as usize
+            } else {
+                byte_cap as usize
+            };
+            // Keep 64 KiB of headroom above the observed size for the next call.
+            let next_hint = (total_bytes + 64 * 1024).max(256 * 1024);
+            NT_BUF_HINT.store(next_hint, Ordering::Relaxed);
+            let base = buf.as_ptr().cast::<u8>();
+            let mut entries = Vec::with_capacity(512);
+            let mut offset = 0usize;
+            while offset + size_of::<SystemProcessInformation>() <= total_bytes {
+                // SAFETY: `offset` is bounded within `buf` (which is 8-byte aligned; Windows
+                // aligns every `SYSTEM_PROCESS_INFORMATION` entry to 8 bytes, and `read_unaligned`
+                // handles any alignment safely).
+                let info = unsafe {
+                    base.add(offset)
+                        .cast::<SystemProcessInformation>()
+                        .read_unaligned()
+                };
+                let pid = info.unique_process_id as u32;
+                let parent_pid = info.inherited_from_unique_process_id as u32;
+                let created = if info.create_time > 0 {
+                    info.create_time as u64
+                } else {
+                    0
+                };
+                let exe = if !info.image_name.buffer.is_null() && info.image_name.length >= 2 {
+                    let units = (info.image_name.length / 2) as usize;
+                    let start = info.image_name.buffer as usize;
+                    let buf_start = base as usize;
+                    let buf_end = buf_start + total_bytes;
+                    let byte_len = units * 2;
+                    if start >= buf_start && start.saturating_add(byte_len) <= buf_end {
+                        // SAFETY: verified that `image_name.buffer[..units]` lies entirely within
+                        // `buf[..total_bytes]`, and `UNICODE_STRING.Buffer` is 2-byte aligned.
+                        let slice =
+                            unsafe { std::slice::from_raw_parts(info.image_name.buffer, units) };
+                        wide_to_lowercase(slice)
+                    } else {
+                        String::new()
+                    }
+                } else {
+                    String::new()
+                };
+                entries.push(ProcessEntry {
+                    pid,
+                    parent_pid,
+                    exe,
+                    created,
+                });
+                if info.next_entry_offset == 0 {
+                    break;
+                }
+                let Some(next) = offset.checked_add(info.next_entry_offset as usize) else {
+                    break;
+                };
+                if next <= offset {
+                    break;
+                }
+                offset = next;
+            }
+            return Some(entries);
+        }
+        if status == STATUS_INFO_LENGTH_MISMATCH {
+            len = (needed as usize).max(len.saturating_mul(2)) + 64 * 1024;
+            continue;
+        }
+        return None;
+    }
+    None
+}
 
 /// One process in a [`ProcessTable`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,9 +198,17 @@ pub struct ProcessTable {
 }
 
 impl ProcessTable {
-    /// `CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS)` plus `GetProcessTimes` per process
-    /// (`OpenProcess` with `PROCESS_QUERY_LIMITED_INFORMATION`; failures leave `created` at 0).
+    /// Captures all running processes with their parent PID, executable name and creation time.
+    /// Uses a single `NtQuerySystemInformation(SystemProcessInformation)` call, falling back to
+    /// `CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS)` plus `GetProcessTimes` if unavailable.
     pub fn snapshot() -> Result<Self> {
+        if let Some(entries) = snapshot_nt() {
+            return Ok(Self::from_entries(entries));
+        }
+        Self::snapshot_toolhelp()
+    }
+
+    fn snapshot_toolhelp() -> Result<Self> {
         // SAFETY: plain call; the returned handle is owned by `snap` and closed on drop.
         let snap = OwnedHandle(
             unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }

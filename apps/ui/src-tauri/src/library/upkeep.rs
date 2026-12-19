@@ -22,13 +22,13 @@
 use std::collections::HashSet;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use super::Library;
 use super::guard::{ATTR_REPARSE_POINT, relative_to};
-use super::names::{CacheKind, is_cache_file_of, parse_cache_name};
+use super::names::{CacheKind, parse_cache_name, safe_id};
 use super::scan::DirState;
 
 /// The pass's limits (D-44).
@@ -135,10 +135,12 @@ pub fn decide(
     out
 }
 
-/// Once-per-process state of the pass.
+/// Once-per-process state of the pass, plus stale listed cache paths waiting to be touched off
+/// the `library_list` critical path.
 #[derive(Default)]
 pub struct Upkeep {
     claimed: AtomicBool,
+    pending_touches: Mutex<Vec<PathBuf>>,
 }
 
 impl Upkeep {
@@ -146,6 +148,27 @@ impl Upkeep {
     /// a missing or unreadable folder says nothing about which cache files are orphans.
     pub fn claim(&self, state: DirState) -> bool {
         state == DirState::Ok && !self.claimed.swap(true, Ordering::SeqCst)
+    }
+
+    /// Queues stale cache files seen during `library_list` to have their mtime updated off the
+    /// listing critical path (guaranteed to finish before `upkeep::prune` runs).
+    pub fn queue_touches(&self, paths: Vec<PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
+        let mut q = self
+            .pending_touches
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        q.extend(paths);
+    }
+
+    fn take_touches(&self) -> Vec<PathBuf> {
+        let mut q = self
+            .pending_touches
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        std::mem::take(&mut *q)
     }
 }
 
@@ -160,7 +183,18 @@ pub fn after_listing(
     live: HashSet<String>,
     export_busy: BusyCheck,
 ) -> bool {
+    let touches = lib.upkeep.take_touches();
     if !lib.upkeep.claim(state) {
+        if !touches.is_empty() {
+            let _ = std::thread::Builder::new()
+                .name("yoink-cache-touch".into())
+                .spawn(move || {
+                    background_priority();
+                    for p in touches {
+                        mark_used(&p);
+                    }
+                });
+        }
         return false;
     }
     let lib = Arc::clone(lib);
@@ -172,6 +206,10 @@ pub fn after_listing(
         .name("yoink-cache-upkeep".into())
         .spawn(move || {
             background_priority();
+            // Touch listed cache files before pruning so LRU order reflects the current listing.
+            for p in touches {
+                mark_used(&p);
+            }
             run_pass(&lib.paths.cache_dir(), &live, &busy, BUSY_RETRY);
         });
     if let Err(e) = spawned {
@@ -290,6 +328,30 @@ fn refused(path: &Path, why: &str) -> std::io::Error {
     )
 }
 
+/// Verifies that `dir` is a real directory (not a symlink or reparse point).
+fn verify_real_dir(dir: &Path, target: &Path) -> std::io::Result<()> {
+    let m = std::fs::symlink_metadata(dir)?;
+    if m.file_attributes() & ATTR_REPARSE_POINT != 0 || !m.is_dir() {
+        return Err(refused(target, "a link on the way"));
+    }
+    Ok(())
+}
+
+/// Deletes `file` after checking it is a regular non-reparse file whose canonical path lies under
+/// the already-canonicalized `root`.
+fn remove_verified_file(root: &Path, file: &Path) -> std::io::Result<u64> {
+    let meta = std::fs::symlink_metadata(file)?;
+    if meta.file_attributes() & ATTR_REPARSE_POINT != 0 || !meta.is_file() {
+        return Err(refused(file, "not a regular file"));
+    }
+    let real = std::fs::canonicalize(file)?;
+    if !real.starts_with(root) {
+        return Err(refused(file, "resolves outside the cache"));
+    }
+    std::fs::remove_file(file)?;
+    Ok(meta.len())
+}
+
 /// Deletes one cache file and returns its size, after checking that `path` is
 /// `<cache_dir>\<kind>\<cache file name>` with no `.`/`..`, no link or reparse point on the way
 /// and the same place once resolved. Anything else is refused.
@@ -303,46 +365,59 @@ pub fn remove_in_cache(cache_dir: &Path, path: &Path) -> std::io::Result<u64> {
         return Err(refused(path, "not a cache file name"));
     }
     let kind_dir = cache_dir.join(kind.dir_name());
-    for p in [cache_dir, kind_dir.as_path()] {
-        let m = std::fs::symlink_metadata(p)?;
-        if m.file_attributes() & ATTR_REPARSE_POINT != 0 || !m.is_dir() {
-            return Err(refused(path, "a link on the way"));
-        }
-    }
-    let file = kind_dir.join(name);
-    let meta = std::fs::symlink_metadata(&file)?;
-    if meta.file_attributes() & ATTR_REPARSE_POINT != 0 || !meta.is_file() {
-        return Err(refused(path, "not a regular file"));
-    }
-    let real = std::fs::canonicalize(&file)?;
+    verify_real_dir(cache_dir, path)?;
+    verify_real_dir(&kind_dir, path)?;
     let root = std::fs::canonicalize(cache_dir)?;
-    if !real.starts_with(&root) {
-        return Err(refused(path, "resolves outside the cache"));
-    }
-    std::fs::remove_file(&file)?;
-    Ok(meta.len())
+    remove_verified_file(&root, &kind_dir.join(name))
 }
 
-/// Removes every cache file of `clip_id` (all four kinds, any size and time). Returns the number
-/// removed.
-pub fn remove_clip_files(cache_dir: &Path, clip_id: &str) -> usize {
+/// Removes every cache file belonging to any of `clip_ids` in a single pass over the four cache
+/// folders, hoisting directory and `canonicalize(cache_dir)` checks out of the per-file loop.
+pub fn remove_clips_files<S: AsRef<str>>(cache_dir: &Path, clip_ids: &[S]) -> usize {
+    if clip_ids.is_empty() {
+        return 0;
+    }
+    let wanted: HashSet<String> = clip_ids.iter().map(|id| safe_id(id.as_ref())).collect();
+    if verify_real_dir(cache_dir, cache_dir).is_err() {
+        return 0;
+    }
+    let Ok(root) = std::fs::canonicalize(cache_dir) else {
+        return 0;
+    };
     let mut n = 0;
     for kind in CacheKind::ALL {
-        let Ok(rd) = std::fs::read_dir(cache_dir.join(kind.dir_name())) else {
+        let kind_dir = cache_dir.join(kind.dir_name());
+        if verify_real_dir(&kind_dir, &kind_dir).is_err() {
+            continue;
+        }
+        let Ok(rd) = std::fs::read_dir(&kind_dir) else {
             continue;
         };
         for e in rd.filter_map(Result::ok) {
             let name = e.file_name().to_string_lossy().into_owned();
-            if !is_cache_file_of(kind, &name, clip_id) {
+            if name.contains(':') {
                 continue;
             }
-            match remove_in_cache(cache_dir, &e.path()) {
+            let Some(parsed) = parse_cache_name(kind, &name) else {
+                continue;
+            };
+            if !wanted.contains(parsed.id) {
+                continue;
+            }
+            match remove_verified_file(&root, &kind_dir.join(&name)) {
                 Ok(_) => n += 1,
                 Err(err) => log::debug!("cache file {name} not removed: {err}"),
             }
         }
     }
     n
+}
+
+/// Removes every cache file of `clip_id` (all four kinds, any size and time). Returns the number
+/// removed.
+#[cfg(test)]
+pub fn remove_clip_files(cache_dir: &Path, clip_id: &str) -> usize {
+    remove_clips_files(cache_dir, &[clip_id])
 }
 
 /// Marks a cached file as used now by setting its modification time (the file is opened for

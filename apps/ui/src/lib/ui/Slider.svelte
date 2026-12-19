@@ -135,9 +135,11 @@
     if (final) onchange?.(value);
   }
 
-  function valueAt(clientX: number, alt: boolean): number {
-    if (!track) return value;
-    const r = track.getBoundingClientRect();
+  let dragRect: { left: number; width: number } | null = null;
+
+  function valueAt(clientX: number, alt: boolean, rect?: { left: number; width: number }): number {
+    const r = rect ?? track?.getBoundingClientRect();
+    if (!r || r.width <= 0) return value;
     const f = clamp01((clientX - r.left) / r.width);
     if (!alt) {
       for (const s of snaps) {
@@ -154,18 +156,21 @@
     target.setPointerCapture(e.pointerId);
     target.focus();
     dragging = true;
-    update(valueAt(e.clientX, e.altKey), false);
+    const r = track?.getBoundingClientRect();
+    dragRect = r ? { left: r.left, width: r.width } : null;
+    update(valueAt(e.clientX, e.altKey, dragRect ?? undefined), false);
     e.preventDefault();
   }
 
   function onpointermove(e: PointerEvent) {
     if (!dragging) return;
-    update(valueAt(e.clientX, e.altKey), false);
+    update(valueAt(e.clientX, e.altKey, dragRect ?? undefined), false);
   }
 
   function onpointerup(e: PointerEvent) {
     if (!dragging) return;
     dragging = false;
+    dragRect = null;
     (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
     onchange?.(value);
   }

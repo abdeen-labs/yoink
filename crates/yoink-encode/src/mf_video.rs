@@ -49,7 +49,9 @@ use windows::core::{GUID, IUnknown, Interface, Ref, implement};
 use yoink_media::{HNS_PER_SEC, Hns};
 use yoink_win::{GpuDevice, MfGuard};
 
-use crate::annexb::{extract_sequence_header, insert_sequence_header, summarize};
+use crate::annexb::{
+    extract_sequence_header, insert_sequence_header, inspect_access_unit, write_sequence_header,
+};
 use crate::error::{Ctx, EncodeError};
 use crate::mf::{get_blob, pack2};
 use crate::stats::{LatencyWindow, qpc_freq, qpc_now, ticks_to_us};
@@ -547,19 +549,33 @@ impl MfH264Encoder {
         }
     }
 
-    /// A free pool slot, preferring one whose buffer already wraps `texture`. Grows the pool up
+    /// A free pool slot, preferring one whose buffer already wraps `texture`, then an unused
+    /// slot (avoiding evicting a cached surface buffer), then any free slot. Grows the pool up
     /// to [`MAX_POOL`]; `None` if every slot is held by the MFT.
     fn free_slot(&mut self, texture: &ID3D11Texture2D) -> Result<Option<usize>, EncodeError> {
-        self.drain_returns();
         let raw = texture.as_raw();
+        if let Some(i) = self.pool.iter().position(|s| {
+            s.sample.is_some() && s.texture.as_ref().is_some_and(|t| t.as_raw() == raw)
+        }) {
+            return Ok(Some(i));
+        }
+        self.drain_returns();
+        let mut empty = None;
         let mut any = None;
         for (i, s) in self.pool.iter().enumerate() {
             if s.sample.is_some() {
                 if s.texture.as_ref().is_some_and(|t| t.as_raw() == raw) {
                     return Ok(Some(i));
                 }
-                any.get_or_insert(i);
+                if s.texture.is_none() {
+                    empty.get_or_insert(i);
+                } else {
+                    any.get_or_insert(i);
+                }
             }
+        }
+        if let Some(i) = empty {
+            return Ok(Some(i));
         }
         if any.is_none() && self.pool.len() < MAX_POOL {
             self.add_slot()?;
@@ -789,8 +805,8 @@ impl MfH264Encoder {
             // after the Unlock below.
             unsafe { std::slice::from_raw_parts(ptr, len as usize) }
         };
-        let summary = summarize(data);
-        let keyframe = summary.has_idr;
+        let head = inspect_access_unit(data);
+        let keyframe = head.has_idr;
         if keyframe != clean_point {
             if self.keyframe_flag_mismatch < 5 {
                 log::warn!(
@@ -805,9 +821,12 @@ impl MfH264Encoder {
             self.frames_since_key = 0;
             self.force_key = false;
         }
-        if keyframe && summary.sps_pps_before_idr {
+        if keyframe
+            && head.sps_pps_before_idr
+            && let (Some(sps), Some(pps)) = (head.sps, head.pps)
+        {
             // Keep the newest in-band header for keyframes that might lack one.
-            extract_sequence_header(data, &mut self.au_scratch);
+            write_sequence_header(sps, pps, &mut self.au_scratch);
             if !self.au_scratch.is_empty() && self.au_scratch != self.seq_header {
                 std::mem::swap(&mut self.au_scratch, &mut self.seq_header);
             }

@@ -277,6 +277,7 @@ impl VpPipe {
 
 /// The HDR pass: shaders, sampler, constants, the BGRA8 intermediate and its processor.
 struct HdrPass {
+    size: (u32, u32),
     vs: ID3D11VertexShader,
     ps: ID3D11PixelShader,
     sampler: ID3D11SamplerState,
@@ -357,6 +358,7 @@ impl HdrPass {
         unsafe { device.CreateRenderTargetView(&target, None, Some(&mut rtv)) }
             .ctx("ID3D11Device::CreateRenderTargetView")?;
         Ok(Self {
+            size,
             vs: vs.ok_or(CaptureError::Unsupported("no vertex shader"))?,
             ps: ps.ok_or(CaptureError::Unsupported("no pixel shader"))?,
             sampler: sampler.ok_or(CaptureError::Unsupported("no sampler"))?,
@@ -405,11 +407,14 @@ impl HdrPass {
             MinDepth: 0.0,
             MaxDepth: 1.0,
         };
+        let full_cover = dst.x == 0 && dst.y == 0 && dst.w == self.size.0 && dst.h == self.size.1;
         // SAFETY: every bound object is live and belongs to this device; the arrays passed are
         // stack-local and outlive the calls. Bindings are cleared afterwards so the intermediate
         // can be read by the video processor and the source returned to WGC.
         unsafe {
-            ctx.ClearRenderTargetView(&self.rtv, &[0.0, 0.0, 0.0, 1.0]);
+            if !full_cover {
+                ctx.ClearRenderTargetView(&self.rtv, &[0.0, 0.0, 0.0, 1.0]);
+            }
             ctx.IASetInputLayout(None);
             ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             ctx.VSSetShader(&self.vs, None);

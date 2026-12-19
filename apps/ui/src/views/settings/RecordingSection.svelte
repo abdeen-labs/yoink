@@ -2,7 +2,6 @@
      Copyright 2026 Abdeen Industries -->
 <!-- Settings, Recording (ui-spec 8, 8.1). -->
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { backend, BackendError } from '../../lib/api';
   import type { CaptureWhen, DisplayInfo } from '../../lib/api/types';
   import {
@@ -74,7 +73,7 @@
     return out;
   });
 
-  onMount(() => refreshDisplays());
+  // Displays are loaded by Settings.svelte when the recorder connects.
 </script>
 
 <Row label="Buffering" status={pauseStatus}>

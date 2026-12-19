@@ -80,11 +80,42 @@ fn chunk_start(c: &AudioChunk) -> Hns {
     c.samples.first().map_or(Hns::MAX, |s| s.pts)
 }
 
-/// Shrinks an arena that ended up less than 80 % full, so committed memory tracks stored data.
+/// Shrinks an arena that ended up less than two-thirds full, so committed memory tracks stored
+/// data without reallocating on normal GOP size swings around [`next_capacity`]'s 1.25x headroom.
 #[inline]
 fn shrink_if_sparse(v: &mut Vec<u8>) {
-    if (v.len() as u64) * 5 < (v.capacity() as u64) * 4 {
+    if (v.len() as u64) * 3 < (v.capacity() as u64) * 2 {
         v.shrink_to_fit();
+    }
+}
+
+/// Evicted arenas held until the ring mutex is released, so large deallocations never stall
+/// other threads waiting on the lock. Zero heap allocations in the common case.
+#[derive(Default)]
+struct Dropped {
+    gop: Option<Arc<Gop>>,
+    more_gops: Vec<Arc<Gop>>,
+    audio: [Option<Arc<AudioChunk>>; TRACK_COUNT],
+    more_audio: Vec<Arc<AudioChunk>>,
+}
+
+impl Dropped {
+    #[inline]
+    fn push_gop(&mut self, g: Arc<Gop>) {
+        if self.gop.is_none() {
+            self.gop = Some(g);
+        } else {
+            self.more_gops.push(g);
+        }
+    }
+
+    #[inline]
+    fn push_audio(&mut self, track: usize, c: Arc<AudioChunk>) {
+        if self.audio[track].is_none() {
+            self.audio[track] = Some(c);
+        } else {
+            self.more_audio.push(c);
+        }
     }
 }
 
@@ -198,10 +229,10 @@ impl Inner {
 
     /// The stream is broken (lost or unusable access unit): close the open GOP and drop video
     /// until the next usable IDR, so no stored GOP references a picture that is not stored.
-    fn break_gop(&mut self) {
+    fn break_gop(&mut self, dropped: &mut Dropped) {
         if self.close_open_gop() {
             let newest = self.last_video_pts.unwrap_or(Hns::MIN);
-            self.evict(newest);
+            self.evict(newest, dropped);
         }
     }
 
@@ -213,30 +244,31 @@ impl Inner {
     }
 
     /// Eviction after a GOP close (D-14). `newest` is the newest video pts.
-    fn evict(&mut self, newest: Hns) {
+    fn evict(&mut self, newest: Hns, dropped: &mut Dropped) {
         let window = Hns::from(self.cfg.seconds) * HNS_PER_SEC;
         let cutoff = newest.saturating_sub(window);
         while self.gops.len() >= 2 && self.gops[1].start_pts() <= cutoff {
-            self.pop_gop();
+            self.pop_gop(dropped);
         }
         while self.bytes > self.cfg.max_bytes && self.gops.len() >= 2 {
-            self.pop_gop();
+            self.pop_gop(dropped);
             self.evicted_for_size += 1;
         }
         for t in 0..TRACK_COUNT {
-            self.evict_audio(t);
+            self.evict_audio(t, dropped);
         }
     }
 
-    fn pop_gop(&mut self) {
+    fn pop_gop(&mut self, dropped: &mut Dropped) {
         if let Some(g) = self.gops.pop_front() {
             self.bytes -= g.data.len() as u64;
+            dropped.push_gop(g);
         }
     }
 
     /// Drops closed audio chunks of track `t` that end before `oldest_gop_start - 1 s`, or with
     /// no GOP stored, that end more than `seconds + 2` s before the track's newest frame.
-    fn evict_audio(&mut self, t: usize) {
+    fn evict_audio(&mut self, t: usize, dropped: &mut Dropped) {
         let floor = match self.oldest_gop_start() {
             Some(start) => start.saturating_sub(AUDIO_LEAD),
             None => match self.tracks[t].newest_pts() {
@@ -249,6 +281,7 @@ impl Inner {
         while track.chunks.front().is_some_and(|c| chunk_end(c) < floor) {
             if let Some(c) = track.chunks.pop_front() {
                 self.bytes -= c.data.len() as u64;
+                dropped.push_audio(t, c);
             }
         }
     }
@@ -390,91 +423,99 @@ impl ReplayRing {
     /// following pictures may reference it, video then waits for the next IDR.
     pub fn push_video(&self, pts: Hns, keyframe: bool, annexb: &[u8]) {
         let head = h264::peek_access_unit(annexb);
-        let mut g = self.lock();
-        let inner = &mut *g;
-        if head.has_idr != keyframe {
-            inner.keyframe_hint_mismatches += 1;
-        }
-        if inner.last_video_pts.is_some_and(|last| pts <= last) {
-            inner.dropped_out_of_order += 1;
-            inner.break_gop();
-            return;
-        }
-        let mut closed = false;
-        if head.has_idr {
-            if !inner.accept_params(head.sps, head.pps) {
-                inner.dropped_before_key += 1;
-                inner.break_gop();
+        let mut dropped = Dropped::default();
+        {
+            let mut g = self.lock();
+            let inner = &mut *g;
+            if head.has_idr != keyframe {
+                inner.keyframe_hint_mismatches += 1;
+            }
+            if inner.last_video_pts.is_some_and(|last| pts <= last) {
+                inner.dropped_out_of_order += 1;
+                inner.break_gop(&mut dropped);
                 return;
             }
-            closed = inner.close_open_gop();
-            inner.open = Some(inner.new_gop());
-        }
-        let Some(gop) = inner.open.as_mut() else {
-            inner.dropped_before_key += 1;
-            return;
-        };
-        let before = gop.data.len();
-        h264::annexb_to_avcc(annexb, &mut gop.data);
-        let after = gop.data.len();
-        if after == before || u32::try_from(after).is_err() {
-            // Nothing to store, or the GOP arena would outgrow 32-bit offsets.
-            gop.data.truncate(before);
-            if gop.samples.is_empty() {
-                inner.open = None;
+            let mut closed = false;
+            if head.has_idr {
+                if !inner.accept_params(head.sps, head.pps) {
+                    inner.dropped_before_key += 1;
+                    inner.break_gop(&mut dropped);
+                    return;
+                }
+                closed = inner.close_open_gop();
+                inner.open = Some(inner.new_gop());
             }
-            inner.dropped_before_key += 1;
+            let Some(gop) = inner.open.as_mut() else {
+                inner.dropped_before_key += 1;
+                return;
+            };
+            let before = gop.data.len();
+            h264::annexb_to_avcc(annexb, &mut gop.data);
+            let after = gop.data.len();
+            if after == before || u32::try_from(after).is_err() {
+                // Nothing to store, or the GOP arena would outgrow 32-bit offsets.
+                gop.data.truncate(before);
+                if gop.samples.is_empty() {
+                    inner.open = None;
+                }
+                inner.dropped_before_key += 1;
+                if closed {
+                    inner.evict(pts, &mut dropped);
+                }
+                return;
+            }
+            gop.samples.push(SampleRef {
+                pts,
+                offset: before as u32,
+                len: (after - before) as u32,
+            });
+            inner.bytes += (after - before) as u64;
+            inner.last_video_pts = Some(pts);
             if closed {
-                inner.evict(pts);
+                inner.evict(pts, &mut dropped);
             }
-            return;
         }
-        gop.samples.push(SampleRef {
-            pts,
-            offset: before as u32,
-            len: (after - before) as u32,
-        });
-        inner.bytes += (after - before) as u64;
-        inner.last_video_pts = Some(pts);
-        if closed {
-            inner.evict(pts);
-        }
+        drop(dropped);
     }
 
     /// Stores one raw AAC frame (no ADTS header) of `track`. Dropped when the track has no
     /// parameters yet, when `frame` is empty, or when `pts` is not greater than the track's
     /// previous frame.
     pub fn push_audio(&self, track: TrackId, pts: Hns, frame: &[u8]) {
-        let mut g = self.lock();
-        let inner = &mut *g;
-        let i = track.index();
-        let t = &mut inner.tracks[i];
-        if t.params.is_none() || frame.is_empty() || t.last_pts.is_some_and(|l| pts <= l) {
-            return;
+        let mut dropped = Dropped::default();
+        {
+            let mut g = self.lock();
+            let inner = &mut *g;
+            let i = track.index();
+            let t = &mut inner.tracks[i];
+            if t.params.is_none() || frame.is_empty() || t.last_pts.is_some_and(|l| pts <= l) {
+                return;
+            }
+            let offset = t.open.data.len();
+            let Ok(end) = u32::try_from(offset + frame.len()) else {
+                return;
+            };
+            if t.open.samples.capacity() == 0 {
+                t.open = t.fresh_chunk();
+            }
+            t.open.data.extend_from_slice(frame);
+            t.open.samples.push(SampleRef {
+                pts,
+                offset: offset as u32,
+                len: end - offset as u32,
+            });
+            t.last_pts = Some(pts);
+            inner.bytes += frame.len() as u64;
+            if t.open.samples.len() >= AUDIO_CHUNK_FRAMES {
+                let fresh = t.fresh_chunk();
+                let mut chunk = std::mem::replace(&mut t.open, fresh);
+                shrink_if_sparse(&mut chunk.data);
+                t.last_chunk_bytes = chunk.data.len();
+                t.chunks.push_back(Arc::new(chunk));
+                inner.evict_audio(i, &mut dropped);
+            }
         }
-        let offset = t.open.data.len();
-        let Ok(end) = u32::try_from(offset + frame.len()) else {
-            return;
-        };
-        if t.open.samples.capacity() == 0 {
-            t.open = t.fresh_chunk();
-        }
-        t.open.data.extend_from_slice(frame);
-        t.open.samples.push(SampleRef {
-            pts,
-            offset: offset as u32,
-            len: end - offset as u32,
-        });
-        t.last_pts = Some(pts);
-        inner.bytes += frame.len() as u64;
-        if t.open.samples.len() >= AUDIO_CHUNK_FRAMES {
-            let fresh = t.fresh_chunk();
-            let mut chunk = std::mem::replace(&mut t.open, fresh);
-            shrink_if_sparse(&mut chunk.data);
-            t.last_chunk_bytes = chunk.data.len();
-            t.chunks.push_back(Arc::new(chunk));
-            inner.evict_audio(i);
-        }
+        drop(dropped);
     }
 
     /// Everything needed to write a clip of at least `seconds` ending at `end_pts` (exclusive),

@@ -87,28 +87,55 @@ impl Resampler {
         if self.ratio == 1.0 && self.pos.fract() == 0.0 {
             // Plain copy: output frame = s[pos], up to s[n - 3] (two frames held back).
             let mut k = self.pos as isize;
-            while k + 2 < n && written < cap {
-                let f = s(k);
+            let limit = n - 2;
+            while k < 0 && k < limit && written < cap {
+                let f = hist[(k + 3) as usize];
                 out[2 * written] = f[0];
                 out[2 * written + 1] = f[1];
                 written += 1;
                 k += 1;
             }
+            if k >= 0 && k < limit && written < cap {
+                let count = ((limit - k) as usize).min(cap - written);
+                let src_start = 2 * k as usize;
+                let dst_start = 2 * written;
+                out[dst_start..dst_start + 2 * count]
+                    .copy_from_slice(&input[src_start..src_start + 2 * count]);
+                written += count;
+                k += count as isize;
+            }
             self.pos = k as f64;
         } else {
             let mut pos = self.pos;
-            loop {
+            let limit = n - 2;
+            // Prefix: frames whose 4-point stencil touches `hist` (`pos < 1.0`, at most 3 frames).
+            while pos < 1.0 && written < cap {
                 let i = pos.floor() as isize;
-                if i + 2 >= n || written >= cap {
+                if i >= limit {
                     break;
                 }
                 let t = (pos - i as f64) as f32;
                 let (xm1, x0, x1, x2) = (s(i - 1), s(i), s(i + 1), s(i + 2));
-                for c in 0..2 {
-                    out[2 * written + c] = hermite(xm1[c], x0[c], x1[c], x2[c], t);
-                }
+                out[2 * written] = hermite(xm1[0], x0[0], x1[0], x2[0], t);
+                out[2 * written + 1] = hermite(xm1[1], x0[1], x1[1], x2[1], t);
                 written += 1;
                 pos += self.ratio;
+            }
+            // Main loop: `pos >= 1.0`, so `pos as usize` is exact floor without CRT `floor()` and
+            // all four stencil frames lie directly in `input`.
+            let limit_u = limit.max(0) as usize;
+            let ratio = self.ratio;
+            while written < cap {
+                let i = pos as usize;
+                if i >= limit_u {
+                    break;
+                }
+                let t = (pos - i as f64) as f32;
+                let w = &input[2 * (i - 1)..2 * (i + 3)];
+                out[2 * written] = hermite(w[0], w[2], w[4], w[6], t);
+                out[2 * written + 1] = hermite(w[1], w[3], w[5], w[7], t);
+                written += 1;
+                pos += ratio;
             }
             self.pos = pos;
         }

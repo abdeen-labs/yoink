@@ -4,11 +4,11 @@
 //! Scanning the clips directory: which files are clips, what each one is, and an in-memory cache
 //! keyed by (path, size, modified time) so a rescan only reads new or changed files.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -173,8 +173,12 @@ fn collect(
     Ok(())
 }
 
-/// Reads one clip file into an entry (without `thumb` and `strip`).
-pub fn probe(file: &FoundFile) -> ClipEntry {
+/// Maximum number of parsed [`yoink_mp4::ClipInfo`] objects kept in memory for active clips.
+const INFO_CACHE_CAP: usize = 24;
+
+/// Reads one clip file into an entry (without `thumb` and `strip`) along with its parsed
+/// [`yoink_mp4::ClipInfo`] on success.
+pub(crate) fn probe_with_info(file: &FoundFile) -> (ClipEntry, Option<Arc<yoink_mp4::ClipInfo>>) {
     let path_str = file.path.to_string_lossy().into_owned();
     let file_name = file
         .path
@@ -222,7 +226,7 @@ pub fn probe(file: &FoundFile) -> ClipEntry {
                 })
                 .collect();
             let (title, custom_name) = title_for(&stem, game.as_deref());
-            ClipEntry {
+            let entry = ClipEntry {
                 path: path_str,
                 file_name,
                 clip_id,
@@ -243,7 +247,8 @@ pub fn probe(file: &FoundFile) -> ClipEntry {
                 readable: true,
                 thumb: None,
                 strip: None,
-            }
+            };
+            (entry, Some(Arc::new(info)))
         }
         Err(e) => {
             log::debug!(
@@ -251,26 +256,34 @@ pub fn probe(file: &FoundFile) -> ClipEntry {
                 file.path.display()
             );
             let (_, custom_name) = title_for(&stem, None);
-            ClipEntry {
-                path: path_str,
-                file_name: file_name.clone(),
-                clip_id: hashed(),
-                title: file_name,
-                game: None,
-                custom_name,
-                created_ms: file.mtime_ms,
-                duration_s: 0.0,
-                bytes: file.size,
-                width: 0,
-                height: 0,
-                fps: 0.0,
-                audio_tracks: Vec::new(),
-                readable: false,
-                thumb: None,
-                strip: None,
-            }
+            (
+                ClipEntry {
+                    path: path_str,
+                    file_name: file_name.clone(),
+                    clip_id: hashed(),
+                    title: file_name,
+                    game: None,
+                    custom_name,
+                    created_ms: file.mtime_ms,
+                    duration_s: 0.0,
+                    bytes: file.size,
+                    width: 0,
+                    height: 0,
+                    fps: 0.0,
+                    audio_tracks: Vec::new(),
+                    readable: false,
+                    thumb: None,
+                    strip: None,
+                },
+                None,
+            )
         }
     }
+}
+
+/// Reads one clip file into an entry (without `thumb` and `strip`).
+pub fn probe(file: &FoundFile) -> ClipEntry {
+    probe_with_info(file).0
 }
 
 /// Probes `files` with up to [`READ_THREADS`] threads; results keep the order of `files`.
@@ -309,10 +322,47 @@ struct Cached {
     entry: ClipEntry,
 }
 
-/// Entries of the last scan by path.
+#[derive(Default)]
+struct InfoLru {
+    /// Most-recently-used at the back.
+    order: VecDeque<(PathBuf, u64, i64, Arc<yoink_mp4::ClipInfo>)>,
+}
+
+impl InfoLru {
+    fn get(&mut self, file: &FoundFile) -> Option<Arc<yoink_mp4::ClipInfo>> {
+        let pos = self
+            .order
+            .iter()
+            .position(|(p, s, m, _)| *p == file.path && *s == file.size && *m == file.mtime_ms)?;
+        let item = self.order.remove(pos)?;
+        let info = Arc::clone(&item.3);
+        self.order.push_back(item);
+        Some(info)
+    }
+
+    fn put(&mut self, file: &FoundFile, info: Arc<yoink_mp4::ClipInfo>) {
+        if let Some(pos) = self.order.iter().position(|(p, _, _, _)| *p == file.path) {
+            self.order.remove(pos);
+        }
+        if self.order.len() >= INFO_CACHE_CAP {
+            self.order.pop_front();
+        }
+        self.order
+            .push_back((file.path.clone(), file.size, file.mtime_ms, info));
+    }
+
+    fn forget(&mut self, path: &Path) {
+        if let Some(pos) = self.order.iter().position(|(p, _, _, _)| p == path) {
+            self.order.remove(pos);
+        }
+    }
+}
+
+/// Entries of the last scan by path, plus a bounded LRU of parsed [`yoink_mp4::ClipInfo`].
 #[derive(Default)]
 pub struct ScanCache {
     entries: Mutex<HashMap<PathBuf, Cached>>,
+    infos: Mutex<InfoLru>,
     /// Serializes scans (focus, `clip.saved` and an explicit refresh can arrive together).
     pub(super) running: tokio::sync::Mutex<()>,
     /// Files read by `read_clip_info` since start (tests check that a rescan reads nothing).
@@ -328,6 +378,22 @@ impl ScanCache {
             .map(|c| c.entry.clone())
     }
 
+    /// Cached parsed [`yoink_mp4::ClipInfo`] of `file` if size and time still match.
+    pub fn get_info(&self, file: &FoundFile) -> Option<Arc<yoink_mp4::ClipInfo>> {
+        self.infos
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(file)
+    }
+
+    /// Stores parsed [`yoink_mp4::ClipInfo`] for `file` in the bounded LRU cache.
+    pub fn put_info(&self, file: &FoundFile, info: Arc<yoink_mp4::ClipInfo>) {
+        self.infos
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .put(file, info);
+    }
+
     /// Files read since start.
     #[cfg(test)]
     pub fn probes(&self) -> usize {
@@ -337,7 +403,17 @@ impl ScanCache {
     /// Entries for `files`, reading only those that are new or changed, and forgetting every
     /// path not in `files` when `complete` (a full scan).
     pub fn resolve(&self, files: &[FoundFile], complete: bool) -> Vec<ClipEntry> {
-        let mut out: Vec<Option<ClipEntry>> = files.iter().map(|f| self.get(f)).collect();
+        let mut out: Vec<Option<ClipEntry>> = {
+            let map = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            files
+                .iter()
+                .map(|f| {
+                    map.get(&f.path)
+                        .filter(|c| c.size == f.size && c.mtime_ms == f.mtime_ms)
+                        .map(|c| c.entry.clone())
+                })
+                .collect()
+        };
         let misses: Vec<FoundFile> = files
             .iter()
             .zip(&out)
@@ -377,12 +453,29 @@ impl ScanCache {
         }
     }
 
+    /// Remembers multiple filmstrips under one mutex acquisition.
+    fn set_strips(&self, updates: Vec<(PathBuf, FilmstripInfo)>) {
+        if updates.is_empty() {
+            return;
+        }
+        let mut map = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        for (path, strip) in updates {
+            if let Some(c) = map.get_mut(&path) {
+                c.entry.strip = Some(strip);
+            }
+        }
+    }
+
     /// Forgets one path (after a delete or rename).
     pub fn forget(&self, path: &Path) {
         self.entries
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(path);
+        self.infos
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .forget(path);
     }
 }
 
@@ -400,17 +493,22 @@ fn names_in(dir: &Path) -> HashMap<String, Option<SystemTime>> {
         .unwrap_or_default()
 }
 
-/// Reads a cached filmstrip description, if its sprite and JSON both exist.
-pub fn read_strip(strips_dir: &Path, stem: &str) -> Option<FilmstripInfo> {
+/// Reads a cached filmstrip JSON when its sprite is already known to exist.
+fn read_strip_json(strips_dir: &Path, stem: &str, jpg: PathBuf) -> Option<FilmstripInfo> {
     let json = strips_dir.join(format!("{stem}.json"));
-    let jpg = strips_dir.join(format!("{stem}.jpg"));
-    if !jpg.is_file() {
-        return None;
-    }
     let bytes = std::fs::read(&json).ok()?;
     let mut info: FilmstripInfo = serde_json::from_slice(&bytes).ok()?;
     info.path = jpg.to_string_lossy().into_owned();
     (info.tiles > 0 && info.tile_width > 0 && info.tile_height > 0).then_some(info)
+}
+
+/// Reads a cached filmstrip description, if its sprite and JSON both exist.
+pub fn read_strip(strips_dir: &Path, stem: &str) -> Option<FilmstripInfo> {
+    let jpg = strips_dir.join(format!("{stem}.jpg"));
+    if !jpg.is_file() {
+        return None;
+    }
+    read_strip_json(strips_dir, stem, jpg)
 }
 
 impl Library {
@@ -471,16 +569,7 @@ impl Library {
             }
         };
         let mut clips = self.scan.resolve(&files, true);
-        self.attach_cache_files(&mut clips, &files);
-        let by_path: HashMap<&str, &FoundFile> = files
-            .iter()
-            .filter_map(|f| f.path.to_str().map(|p| (p, f)))
-            .collect();
-        keys.extend(clips.iter().filter_map(|c| {
-            by_path
-                .get(c.path.as_str())
-                .map(|f| cache_stem(&c.clip_id, f.size, f.mtime_ms))
-        }));
+        self.attach_cache_files(&mut clips, &files, keys);
         clips.sort_by(|a, b| {
             b.created_ms
                 .cmp(&a.created_ms)
@@ -491,8 +580,15 @@ impl Library {
         listing
     }
 
-    /// Fills `thumb` and `strip` from the cache folders (one directory listing each).
-    fn attach_cache_files(&self, clips: &mut [ClipEntry], files: &[FoundFile]) {
+    /// Fills `thumb` and `strip` from the cache folders (one directory listing each) and populates
+    /// `keys` with the cache stems of listed clips. Stale cache-file mtime touches are queued for
+    /// background execution (before `upkeep::prune`) rather than blocking the listing.
+    fn attach_cache_files(
+        &self,
+        clips: &mut [ClipEntry],
+        files: &[FoundFile],
+        keys: &mut HashSet<String>,
+    ) {
         let thumbs_dir = self.paths.thumbs_dir();
         let strips_dir = self.paths.strips_dir();
         let thumbs = names_in(&thumbs_dir);
@@ -501,25 +597,35 @@ impl Library {
             .iter()
             .filter_map(|f| f.path.to_str().map(|p| (p, f)))
             .collect();
+        let now = SystemTime::now();
+        let mut stale_touches: Vec<PathBuf> = Vec::new();
+        let mut strip_updates: Vec<(PathBuf, FilmstripInfo)> = Vec::new();
+        keys.reserve(clips.len());
         for c in clips.iter_mut() {
             let Some(f) = by_path.get(c.path.as_str()) else {
                 continue;
             };
+            let stem = cache_stem(&c.clip_id, f.size, f.mtime_ms);
+            keys.insert(stem.clone());
             if !c.readable {
                 continue;
             }
-            let stem = cache_stem(&c.clip_id, f.size, f.mtime_ms);
             let jpg = format!("{stem}.jpg");
             let json = format!("{stem}.json");
             // The page shows these files straight from the listing, so being listed is a use
-            // (D-44); the time is set at most once per `LISTED_TOUCH_AGE`.
+            // (D-44); touches older than `LISTED_TOUCH_AGE` are deferred to the upkeep thread
+            // before pruning runs.
             for (dir, names, name) in [
                 (&thumbs_dir, &thumbs, &jpg),
                 (&strips_dir, &strips, &jpg),
                 (&strips_dir, &strips, &json),
             ] {
                 if let Some(modified) = names.get(name) {
-                    mark_used_if_older(&dir.join(name), *modified, LISTED_TOUCH_AGE);
+                    let stale = modified
+                        .is_none_or(|m| now.duration_since(m).is_ok_and(|d| d > LISTED_TOUCH_AGE));
+                    if stale {
+                        stale_touches.push(dir.join(name));
+                    }
                 }
             }
             c.thumb = thumbs
@@ -527,18 +633,59 @@ impl Library {
                 .then(|| thumbs_dir.join(&jpg).to_string_lossy().into_owned());
             if strips.contains_key(&jpg) && strips.contains_key(&json) {
                 if c.strip.is_none() {
-                    c.strip = read_strip(&strips_dir, &stem);
+                    c.strip = read_strip_json(&strips_dir, &stem, strips_dir.join(&jpg));
                     if let Some(s) = &c.strip {
-                        self.scan.set_strip(&f.path, s);
+                        strip_updates.push((f.path.clone(), s.clone()));
                     }
                 }
             } else {
                 c.strip = None;
             }
         }
+        self.scan.set_strips(strip_updates);
+        self.upkeep.queue_touches(stale_touches);
     }
 
-    /// The entry of one file now (after a rename), with its cache files.
+    /// Direct O(1) cache lookup for one clip (used by `clip_open` and `clip_rename`), avoiding
+    /// scanning the entire `thumbs/` and `strips/` directories.
+    fn attach_cache_for_one(&self, c: &mut ClipEntry, f: &FoundFile) {
+        if !c.readable {
+            return;
+        }
+        let thumbs_dir = self.paths.thumbs_dir();
+        let strips_dir = self.paths.strips_dir();
+        let stem = cache_stem(&c.clip_id, f.size, f.mtime_ms);
+        let thumb = thumbs_dir.join(format!("{stem}.jpg"));
+        if let Ok(m) = std::fs::metadata(&thumb)
+            && m.is_file()
+        {
+            mark_used_if_older(&thumb, m.modified().ok(), LISTED_TOUCH_AGE);
+            c.thumb = Some(thumb.to_string_lossy().into_owned());
+        } else {
+            c.thumb = None;
+        }
+        let strip_jpg = strips_dir.join(format!("{stem}.jpg"));
+        let strip_json = strips_dir.join(format!("{stem}.json"));
+        if let (Ok(mj), Ok(mjson)) = (
+            std::fs::metadata(&strip_jpg),
+            std::fs::metadata(&strip_json),
+        ) && mj.is_file()
+            && mjson.is_file()
+        {
+            mark_used_if_older(&strip_jpg, mj.modified().ok(), LISTED_TOUCH_AGE);
+            mark_used_if_older(&strip_json, mjson.modified().ok(), LISTED_TOUCH_AGE);
+            if c.strip.is_none() {
+                c.strip = read_strip_json(&strips_dir, &stem, strip_jpg);
+                if let Some(s) = &c.strip {
+                    self.scan.set_strip(&f.path, s);
+                }
+            }
+        } else {
+            c.strip = None;
+        }
+    }
+
+    /// The entry of one file now (after a rename or on `clip_open`), with its cache files.
     pub fn entry_for(&self, path: &Path) -> std::io::Result<ClipEntry> {
         let meta = std::fs::metadata(path)?;
         let file = FoundFile {
@@ -546,9 +693,30 @@ impl Library {
             size: meta.len(),
             mtime_ms: mtime_ms(&meta),
         };
-        let mut v = self.scan.resolve(std::slice::from_ref(&file), false);
-        self.attach_cache_files(&mut v, std::slice::from_ref(&file));
-        v.pop()
-            .ok_or_else(|| std::io::Error::other("the file could not be read"))
+        let mut entry = match self.scan.get(&file) {
+            Some(e) => e,
+            None => {
+                let (e, info) = probe_with_info(&file);
+                self.scan.probes.fetch_add(1, Ordering::Relaxed);
+                if let Some(info) = info {
+                    self.scan.put_info(&file, info);
+                }
+                self.scan
+                    .entries
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .insert(
+                        file.path.clone(),
+                        Cached {
+                            size: file.size,
+                            mtime_ms: file.mtime_ms,
+                            entry: e.clone(),
+                        },
+                    );
+                e
+            }
+        };
+        self.attach_cache_for_one(&mut entry, &file);
+        Ok(entry)
     }
 }

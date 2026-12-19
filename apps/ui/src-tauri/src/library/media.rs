@@ -11,22 +11,25 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use tokio::sync::{OnceCell, Semaphore};
+use tokio::sync::{OnceCell, Semaphore, SemaphorePermit};
 use yoink_export::{ExportError, FfmpegCaps, FfmpegSource};
 
 use super::guard::has_mp4_extension;
 use super::names::cache_stem;
-use super::scan::{FoundFile, mtime_ms, read_strip};
+use super::scan::{FoundFile, mtime_ms, probe_with_info, read_strip};
 use super::upkeep::mark_used;
 use super::{FilmstripInfo, Library, code, err};
 use crate::daemon::IpcErrorDto;
 
-/// FFmpeg children at a time (thumbnails and filmstrips together).
-const MAX_FFMPEG: usize = 2;
+/// Maximum FFmpeg children across all media tools (editor audio/peaks/filmstrip + thumbnails).
+const MAX_FFMPEG: usize = 4;
+/// Maximum concurrent FFmpeg children for background library thumbnails, keeping at least two
+/// uncontended slots immediately available for interactive editor operations.
+const MAX_THUMB_FFMPEG: usize = 2;
 /// Thumbnail: the frame at 1 s, 480 px wide (architecture 14).
 const THUMB_AT_S: f64 = 1.0;
 const THUMB_WIDTH: u32 = 480;
@@ -138,11 +141,69 @@ pub struct Media {
     runs: AtomicU64,
 }
 
-pub(crate) struct FfmpegPermits(pub(crate) Semaphore);
+pub(crate) struct FfmpegPermits {
+    all: Semaphore,
+    thumbs: Semaphore,
+    active: AtomicUsize,
+}
 
 impl Default for FfmpegPermits {
     fn default() -> Self {
-        FfmpegPermits(Semaphore::new(MAX_FFMPEG))
+        FfmpegPermits {
+            all: Semaphore::new(MAX_FFMPEG),
+            thumbs: Semaphore::new(MAX_THUMB_FFMPEG),
+            active: AtomicUsize::new(0),
+        }
+    }
+}
+
+pub(crate) struct FfmpegPermit<'a> {
+    _all: SemaphorePermit<'a>,
+    _thumb: Option<SemaphorePermit<'a>>,
+    active: &'a AtomicUsize,
+}
+
+impl Drop for FfmpegPermit<'_> {
+    fn drop(&mut self) {
+        self.active.fetch_sub(1, Ordering::Release);
+    }
+}
+
+impl FfmpegPermits {
+    /// Acquires a permit for an interactive editor/filmstrip job (up to `MAX_FFMPEG` concurrent).
+    pub(crate) async fn acquire_editor(&self) -> Result<FfmpegPermit<'_>, IpcErrorDto> {
+        let all = self
+            .all
+            .acquire()
+            .await
+            .map_err(|e| err(code::INTERNAL, e.to_string()))?;
+        self.active.fetch_add(1, Ordering::AcqRel);
+        Ok(FfmpegPermit {
+            _all: all,
+            _thumb: None,
+            active: &self.active,
+        })
+    }
+
+    /// Acquires a permit for a background thumbnail job (capped at `MAX_THUMB_FFMPEG` so editor
+    /// work always has immediate permits).
+    pub(crate) async fn acquire_thumb(&self) -> Result<FfmpegPermit<'_>, IpcErrorDto> {
+        let thumb = self
+            .thumbs
+            .acquire()
+            .await
+            .map_err(|e| err(code::INTERNAL, e.to_string()))?;
+        let all = self
+            .all
+            .acquire()
+            .await
+            .map_err(|e| err(code::INTERNAL, e.to_string()))?;
+        self.active.fetch_add(1, Ordering::AcqRel);
+        Ok(FfmpegPermit {
+            _all: all,
+            _thumb: Some(thumb),
+            active: &self.active,
+        })
     }
 }
 
@@ -158,14 +219,15 @@ pub(crate) fn join_error(e: tokio::task::JoinError) -> IpcErrorDto {
 pub(crate) struct Source {
     pub(crate) path: PathBuf,
     pub(crate) stem: String,
-    pub(crate) info: Option<yoink_mp4::ClipInfo>,
+    pub(crate) duration_s: f64,
+    pub(crate) info: Option<Arc<yoink_mp4::ClipInfo>>,
 }
 
 impl Media {
     /// True while a thumbnail, filmstrip, preview-audio or peaks job holds an FFmpeg permit
     /// (the cache pass waits for these).
     pub(crate) fn ffmpeg_jobs_running(&self) -> bool {
-        self.permits.0.available_permits() < MAX_FFMPEG
+        self.permits.active.load(Ordering::Acquire) > 0
     }
 
     /// FFmpeg tool runs since start.
@@ -286,9 +348,15 @@ impl Library {
             size: meta.len(),
             mtime_ms: mtime_ms(&meta),
         };
-        let entry = match self.scan.get(&file) {
-            Some(e) => e,
-            None => super::scan::probe(&file),
+        let (entry, mut probed_info) = match self.scan.get(&file) {
+            Some(e) => (e, None),
+            None => {
+                let (e, info) = probe_with_info(&file);
+                if let Some(ref i) = info {
+                    self.scan.put_info(&file, Arc::clone(i));
+                }
+                (e, info)
+            }
         };
         if !entry.readable {
             return Err(err(
@@ -297,16 +365,26 @@ impl Library {
             ));
         }
         let info = if need_info {
-            Some(
-                yoink_mp4::read_clip_info(path)
-                    .map_err(|e| err(code::INVALID_PATH, e.to_string()))?,
-            )
+            let cached = probed_info.take().or_else(|| self.scan.get_info(&file));
+            let info = match cached {
+                Some(i) => i,
+                None => {
+                    let parsed = Arc::new(
+                        yoink_mp4::read_clip_info(path)
+                            .map_err(|e| err(code::INVALID_PATH, e.to_string()))?,
+                    );
+                    self.scan.put_info(&file, Arc::clone(&parsed));
+                    parsed
+                }
+            };
+            Some(info)
         } else {
             None
         };
         Ok(Source {
             path: file.path,
             stem: cache_stem(&entry.clip_id, file.size, file.mtime_ms),
+            duration_s: entry.duration_s,
             info,
         })
     }
@@ -314,12 +392,18 @@ impl Library {
     /// `library_thumbnail(path)`: the cached JPEG, made if missing.
     pub async fn thumbnail(self: &Arc<Self>, path: PathBuf) -> Result<PathBuf, IpcErrorDto> {
         let this = Arc::clone(self);
-        let src = tokio::task::spawn_blocking(move || this.source(&path, false))
-            .await
-            .map_err(join_error)??;
-        let out = self.paths.thumbs_dir().join(format!("{}.jpg", src.stem));
-        if out.is_file() {
-            mark_used(&out);
+        let (src, out, hit) = tokio::task::spawn_blocking(move || {
+            let src = this.source(&path, false)?;
+            let out = this.paths.thumbs_dir().join(format!("{}.jpg", src.stem));
+            let hit = out.is_file();
+            if hit {
+                mark_used(&out);
+            }
+            Ok::<_, IpcErrorDto>((src, out, hit))
+        })
+        .await
+        .map_err(join_error)??;
+        if hit {
             return Ok(out);
         }
         let caps = self.ffmpeg().await?;
@@ -327,13 +411,7 @@ impl Library {
         self.media
             .thumbs
             .run(out.clone(), || async move {
-                let _permit = this
-                    .media
-                    .permits
-                    .0
-                    .acquire()
-                    .await
-                    .map_err(|e| err(code::INTERNAL, e.to_string()))?;
+                let _permit = this.media.permits.acquire_thumb().await?;
                 let this2 = Arc::clone(&this);
                 tokio::task::spawn_blocking(move || {
                     if out.is_file() {
@@ -342,11 +420,18 @@ impl Library {
                     let dir = this2.paths.thumbs_dir();
                     std::fs::create_dir_all(&dir).map_err(|e| err(code::IO, e.to_string()))?;
                     this2.media.runs.fetch_add(1, Ordering::Relaxed);
-                    yoink_export::thumbnail(&caps, &src.path, THUMB_AT_S, THUMB_WIDTH, &out)
-                        .map_err(|e| {
+                    // Avoid a guaranteed failed-and-retried FFmpeg spawn on clips <= 1 s.
+                    let at_s = if src.duration_s > 0.0 && src.duration_s <= THUMB_AT_S {
+                        0.0
+                    } else {
+                        THUMB_AT_S
+                    };
+                    yoink_export::thumbnail(&caps, &src.path, at_s, THUMB_WIDTH, &out).map_err(
+                        |e| {
                             log::warn!("thumbnail of {}: {e}", src.path.display());
                             export_error(&e)
-                        })?;
+                        },
+                    )?;
                     Ok(out)
                 })
                 .await
@@ -359,30 +444,30 @@ impl Library {
     pub async fn filmstrip(self: &Arc<Self>, path: PathBuf) -> Result<FilmstripInfo, IpcErrorDto> {
         let this = Arc::clone(self);
         let probe_path = path.clone();
-        let src = tokio::task::spawn_blocking(move || this.source(&probe_path, false))
-            .await
-            .map_err(join_error)??;
-        let strips_dir = self.paths.strips_dir();
-        if let Some(info) = read_strip(&strips_dir, &src.stem) {
-            mark_used(Path::new(&info.path));
-            mark_used(&strips_dir.join(format!("{}.json", src.stem)));
+        let (src, cached) = tokio::task::spawn_blocking(move || {
+            let src = this.source(&probe_path, false)?;
+            let strips_dir = this.paths.strips_dir();
+            if let Some(info) = read_strip(&strips_dir, &src.stem) {
+                mark_used(Path::new(&info.path));
+                mark_used(&strips_dir.join(format!("{}.json", src.stem)));
+                return Ok::<_, IpcErrorDto>((src, Some(info)));
+            }
+            Ok((src, None))
+        })
+        .await
+        .map_err(join_error)??;
+        if let Some(info) = cached {
             return Ok(info);
         }
         let caps = self.ffmpeg().await?;
         let this = Arc::clone(self);
-        let key = strips_dir.join(format!("{}.jpg", src.stem));
+        let key = self.paths.strips_dir().join(format!("{}.jpg", src.stem));
         let stem = src.stem.clone();
         let result = self
             .media
             .strips
             .run(key, || async move {
-                let _permit = this
-                    .media
-                    .permits
-                    .0
-                    .acquire()
-                    .await
-                    .map_err(|e| err(code::INTERNAL, e.to_string()))?;
+                let _permit = this.media.permits.acquire_editor().await?;
                 let this2 = Arc::clone(&this);
                 tokio::task::spawn_blocking(move || {
                     let dir = this2.paths.strips_dir();
@@ -390,7 +475,7 @@ impl Library {
                         return Ok(info);
                     }
                     let src = this2.source(&path, true)?;
-                    let Some(info) = src.info.as_ref() else {
+                    let Some(info) = src.info.as_deref() else {
                         return Err(err(code::INTERNAL, "clip information missing"));
                     };
                     std::fs::create_dir_all(&dir).map_err(|e| err(code::IO, e.to_string()))?;

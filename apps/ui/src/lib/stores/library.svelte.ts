@@ -203,15 +203,19 @@ export function matchesGame(c: ClipEntry, game: GameFilter): boolean {
   return c.game === game.slice('game:'.length);
 }
 
-/** Whether a clip matches the search text (title, file name or game, any letter case). */
-export function matchesQuery(c: ClipEntry, query: string): boolean {
-  const q = query.trim().toLowerCase();
+/** Whether a clip matches an already trimmed, lower-cased query string. */
+export function matchesNormalizedQuery(c: ClipEntry, q: string): boolean {
   if (q === '') return true;
   return (
     c.title.toLowerCase().includes(q) ||
     c.file_name.toLowerCase().includes(q) ||
-    (c.game?.toLowerCase().includes(q) ?? false)
+    (c.game !== null && c.game.toLowerCase().includes(q))
   );
+}
+
+/** Whether a clip matches the search text (title, file name or game, any letter case). */
+export function matchesQuery(c: ClipEntry, query: string): boolean {
+  return matchesNormalizedQuery(c, query.trim().toLowerCase());
 }
 
 export const library = new Library();

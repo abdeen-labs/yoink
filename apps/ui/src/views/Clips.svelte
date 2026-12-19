@@ -9,8 +9,8 @@
   import '../styles/tokens-clips.css';
   import { onMount, tick } from 'svelte';
   import { backend, BackendError, type ClipEntry } from '../lib/api';
-  import { dayStart, formatBytes, formatCount, formatDayHeader } from '../lib/format';
-  import { library, matchesGame, matchesQuery, type GameFilter } from '../lib/stores/library.svelte';
+  import { formatBytes, formatCount, formatDayHeader } from '../lib/format';
+  import { library, matchesGame, matchesNormalizedQuery, type GameFilter } from '../lib/stores/library.svelte';
   import { nav } from '../lib/stores/nav.svelte';
   import { recorder } from '../lib/stores/recorder.svelte';
   import Buddy from '../lib/ui/Buddy.svelte';
@@ -50,8 +50,13 @@
     return options;
   });
 
-  /** The clips shown, newest first. */
-  const shown = $derived(all.filter((c) => matchesGame(c, library.game) && matchesQuery(c, library.query)));
+  /** The clips shown, newest first. Query normalization is hoisted outside the per-clip loop. */
+  const shown = $derived.by(() => {
+    const game = library.game;
+    const q = library.query.trim().toLowerCase();
+    if (game === 'all' && q === '') return all;
+    return all.filter((c) => matchesGame(c, game) && matchesNormalizedQuery(c, q));
+  });
   const indexOf = $derived(new Map(shown.map((c, i) => [c.path, i])));
 
   interface Group {
@@ -63,14 +68,24 @@
   const groups = $derived.by((): Group[] => {
     const now = Date.now();
     const out: Group[] = [];
+    let curDay = Number.NaN;
+    let curDayEnd = Number.NaN;
+    let curGroup: Group | null = null;
     for (const c of shown) {
-      const day = dayStart(c.created_ms);
-      let g = out[out.length - 1];
-      if (!g || g.day !== day) {
-        g = { day, label: formatDayHeader(day, now), clips: [] };
-        out.push(g);
+      const ms = c.created_ms;
+      if (curGroup && ms >= curDay && ms < curDayEnd) {
+        curGroup.clips.push(c);
+        continue;
       }
-      g.clips.push(c);
+      const d = new Date(ms);
+      const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      curDayEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+      curDay = day;
+      if (!curGroup || curGroup.day !== day) {
+        curGroup = { day, label: formatDayHeader(day, now), clips: [] };
+        out.push(curGroup);
+      }
+      curGroup.clips.push(c);
     }
     return out;
   });
@@ -139,7 +154,8 @@
   let listbox: HTMLDivElement | undefined = $state();
   let searchEl: HTMLInputElement | undefined = $state();
   let areaWidth = $state(0);
-  let loader: ThumbLoader | null = null;
+  // Reactive so child ClipCell `$effect`s register immediately even when mounted before onMount.
+  let loader = $state.raw<ThumbLoader | null>(null);
 
   function cellEl(path: string): HTMLElement | null {
     return listbox?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`) ?? null;
@@ -506,9 +522,10 @@
   // Lazy images and refresh
 
   function onNear(path: string) {
+    const current = loader;
     return (el: HTMLElement) => {
-      loader?.watch(el, () => library.loadThumb(path));
-      return () => loader?.unwatch(el);
+      current?.watch(el, () => library.loadThumb(path));
+      return () => current?.unwatch(el);
     };
   }
 

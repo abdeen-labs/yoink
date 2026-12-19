@@ -383,60 +383,80 @@ impl<'a> Plan<'a> {
 
     /// Builds everything before the `mdat` payload: `ftyp`, `moov`, `uuid` and the `mdat`
     /// header. Sets `header_len`.
+    ///
+    /// Writes `moov` once into a single pre-sized buffer and patches the chunk-offset entries
+    /// (`stco` / `co64`) in place once `header_len` is known, only rebuilding if the file crosses
+    /// `large_threshold` into 64-bit offsets.
     fn header(&mut self, meta_json: &str, large_threshold: u64) -> Result<Vec<u8>, Mp4Error> {
         if meta_json.len() > (u32::MAX as usize) - 64 {
             return Err(invalid("metadata JSON too large"));
         }
-        let ftyp = ftyp();
-        let uuid_len = 8 + 16 + meta_json.len() as u64;
-        // The moov size does not depend on the offsets' values, only on their width.
+        let est_samples =
+            self.video.sizes.len() + self.audio.iter().map(|t| t.frames.len()).sum::<usize>();
+        let est_chunks = self.video.chunk_offsets.len()
+            + self
+                .audio
+                .iter()
+                .map(|t| t.chunk_offsets.len())
+                .sum::<usize>();
+        let est_cap = 2048 + meta_json.len() + est_samples * 4 + est_chunks * 8;
+
         let mut large = false;
-        let header_len = loop {
-            let moov_len = self.moov(large, 0).len() as u64;
-            let mdat_header = if large { 16 } else { 8 };
-            let header_len = ftyp.len() as u64 + moov_len + uuid_len + mdat_header;
+        loop {
+            let mut w = BoxWriter::with_capacity(est_cap);
+            write_ftyp(&mut w);
+            let mut patches = [(0usize, 0usize); 1 + AUDIO_TRACK_COUNT];
+            w.bx(b"moov", |w| {
+                mvhd(w, self.movie_duration);
+                patches[0] = self.video_trak(w, large);
+                for (k, t) in self.audio.iter().enumerate() {
+                    patches[1 + k] = self.audio_trak(w, k, t, large);
+                }
+            });
+            w.bx(b"uuid", |w| {
+                w.bytes(&YOINK_META_UUID);
+                w.bytes(meta_json.as_bytes());
+            });
+            let mdat_header = if large { 16u64 } else { 8u64 };
+            let header_len = w.buf.len() as u64 + mdat_header;
             if !large && header_len + self.payload_len > large_threshold {
                 large = true;
                 continue;
             }
-            break header_len;
-        };
-        self.header_len = header_len;
-
-        let mut w = BoxWriter::new();
-        w.bytes(&ftyp);
-        w.bytes(&self.moov(large, header_len));
-        w.bx(b"uuid", |w| {
-            w.bytes(&YOINK_META_UUID);
-            w.bytes(meta_json.as_bytes());
-        });
-        if large {
-            w.u32(1);
-            w.bytes(b"mdat");
-            w.u64(16 + self.payload_len);
-        } else {
-            w.u32((8 + self.payload_len) as u32);
-            w.bytes(b"mdat");
-        }
-        debug_assert_eq!(w.buf.len() as u64, header_len);
-        Ok(w.buf)
-    }
-
-    fn moov(&self, large: bool, base: u64) -> Vec<u8> {
-        let mut w = BoxWriter::new();
-        w.bx(b"moov", |w| {
-            mvhd(w, self.movie_duration);
-            self.video_trak(w, large, base);
-            for (k, t) in self.audio.iter().enumerate() {
-                self.audio_trak(w, k, t, large, base);
+            if large {
+                w.u32(1);
+                w.bytes(b"mdat");
+                w.u64(16 + self.payload_len);
+            } else {
+                w.u32((8 + self.payload_len) as u32);
+                w.bytes(b"mdat");
             }
-        });
-        w.buf
+            debug_assert_eq!(w.buf.len() as u64, header_len);
+            patch_chunk_offsets(
+                &mut w.buf,
+                patches[0],
+                &self.video.chunk_offsets,
+                header_len,
+                large,
+            );
+            for (k, t) in self.audio.iter().enumerate() {
+                patch_chunk_offsets(
+                    &mut w.buf,
+                    patches[1 + k],
+                    &t.chunk_offsets,
+                    header_len,
+                    large,
+                );
+            }
+            self.header_len = header_len;
+            return Ok(w.buf);
+        }
     }
 
-    fn video_trak(&self, w: &mut BoxWriter, large: bool, base: u64) {
+    fn video_trak(&self, w: &mut BoxWriter, large: bool) -> (usize, usize) {
         let v = &self.video;
         let p = &self.snap.video;
+        let mut patch = (0, 0);
         w.bx(b"trak", |w| {
             tkhd(w, 3, 1, v.presentation, 0, 0, p.width, p.height);
             w.bx(b"mdia", |w| {
@@ -459,16 +479,24 @@ impl<'a> Plan<'a> {
                         });
                         stsc(w, &v.chunk_counts);
                         stsz(w, v.sizes.iter().copied(), v.sizes.len());
-                        chunk_offsets(w, &v.chunk_offsets, base, large);
+                        patch = chunk_offsets_placeholder(w, v.chunk_offsets.len(), large);
                     });
                 });
             });
         });
+        patch
     }
 
-    fn audio_trak(&self, w: &mut BoxWriter, k: usize, t: &AudioTrack, large: bool, base: u64) {
+    fn audio_trak(
+        &self,
+        w: &mut BoxWriter,
+        k: usize,
+        t: &AudioTrack,
+        large: bool,
+    ) -> (usize, usize) {
         let params = &self.snap.audio[k].params;
         let flags = if k == 0 { 3 } else { 2 };
+        let mut patch = (0, 0);
         w.bx(b"trak", |w| {
             tkhd(w, flags, 2 + k as u32, t.presentation, 1, 0x0100, 0, 0);
             let edits = t.edits();
@@ -494,27 +522,72 @@ impl<'a> Plan<'a> {
                         stts(w, &runs);
                         stsc(w, &t.chunk_counts);
                         stsz(w, t.frames.iter().map(|(_, s)| s.len), t.frames.len());
-                        chunk_offsets(w, &t.chunk_offsets, base, large);
+                        patch = chunk_offsets_placeholder(w, t.chunk_offsets.len(), large);
                     });
                 });
             });
             w.bx(b"udta", |w| w.bx(b"name", |w| w.bytes(t.name.as_bytes())));
         });
+        patch
     }
 
-    /// Streams the sample bytes in chunk order straight from the snapshot's arenas.
+    /// Streams the sample bytes in chunk order straight from the snapshot's arenas, coalescing
+    /// contiguous samples within each arena into a single `write_all` call.
     fn write_payload<W: Write>(&self, w: &mut W) -> Result<(), Mp4Error> {
         for seg in &self.segments {
             match *seg {
                 Segment::Video { gop, count } => {
                     let gop = &self.snap.gops[gop];
-                    for s in &gop.samples[..count] {
-                        w.write_all(sample_bytes(&gop.data, s)?)?;
+                    let samples = &gop.samples[..count];
+                    let mut i = 0;
+                    while i < samples.len() {
+                        let first = &samples[i];
+                        let run_start = first.offset as usize;
+                        let mut run_end = run_start
+                            .checked_add(first.len as usize)
+                            .ok_or_else(|| invalid("sample offset overflow"))?;
+                        i += 1;
+                        while i < samples.len() && samples[i].offset as usize == run_end {
+                            run_end = run_end
+                                .checked_add(samples[i].len as usize)
+                                .ok_or_else(|| invalid("sample offset overflow"))?;
+                            i += 1;
+                        }
+                        let bytes = gop.data.get(run_start..run_end).ok_or_else(|| {
+                            Mp4Error::InvalidSnapshot(format!(
+                                "sample run {run_start}..{run_end} lies outside its {}-byte arena",
+                                gop.data.len()
+                            ))
+                        })?;
+                        w.write_all(bytes)?;
                     }
                 }
                 Segment::Audio { track, start, end } => {
-                    for (chunk, s) in &self.audio[track].frames[start..end] {
-                        w.write_all(sample_bytes(&chunk.data, s)?)?;
+                    let frames = &self.audio[track].frames[start..end];
+                    let mut i = 0;
+                    while i < frames.len() {
+                        let (chunk, first) = &frames[i];
+                        let run_start = first.offset as usize;
+                        let mut run_end = run_start
+                            .checked_add(first.len as usize)
+                            .ok_or_else(|| invalid("sample offset overflow"))?;
+                        i += 1;
+                        while i < frames.len()
+                            && std::ptr::eq(frames[i].0, *chunk)
+                            && frames[i].1.offset as usize == run_end
+                        {
+                            run_end = run_end
+                                .checked_add(frames[i].1.len as usize)
+                                .ok_or_else(|| invalid("sample offset overflow"))?;
+                            i += 1;
+                        }
+                        let bytes = chunk.data.get(run_start..run_end).ok_or_else(|| {
+                            Mp4Error::InvalidSnapshot(format!(
+                                "sample run {run_start}..{run_end} lies outside its {}-byte arena",
+                                chunk.data.len()
+                            ))
+                        })?;
+                        w.write_all(bytes)?;
                     }
                 }
             }
@@ -523,8 +596,7 @@ impl<'a> Plan<'a> {
     }
 }
 
-fn ftyp() -> Vec<u8> {
-    let mut w = BoxWriter::new();
+fn write_ftyp(w: &mut BoxWriter) {
     w.bx(b"ftyp", |w| {
         w.bytes(b"isom");
         w.u32(512);
@@ -532,7 +604,6 @@ fn ftyp() -> Vec<u8> {
             w.bytes(b);
         }
     });
-    w.buf
 }
 
 fn matrix(w: &mut BoxWriter) {
@@ -750,21 +821,36 @@ fn stsz(w: &mut BoxWriter, sizes: impl Iterator<Item = u32>, count: usize) {
     });
 }
 
-fn chunk_offsets(w: &mut BoxWriter, offsets: &[u64], base: u64, large: bool) {
+fn chunk_offsets_placeholder(w: &mut BoxWriter, count: usize, large: bool) -> (usize, usize) {
+    let mut start = 0usize;
+    let tag = if large { b"co64" } else { b"stco" };
+    let entry_bytes = if large { 8 } else { 4 };
+    w.full(tag, 0, 0, |w| {
+        w.u32(count as u32);
+        start = w.buf.len();
+        w.zeros(count * entry_bytes);
+    });
+    (start, count)
+}
+
+fn patch_chunk_offsets(
+    buf: &mut [u8],
+    (start, count): (usize, usize),
+    offsets: &[u64],
+    base: u64,
+    large: bool,
+) {
+    debug_assert_eq!(count, offsets.len());
     if large {
-        w.full(b"co64", 0, 0, |w| {
-            w.u32(offsets.len() as u32);
-            for &o in offsets {
-                w.u64(base + o);
-            }
-        });
+        for (i, &o) in offsets.iter().enumerate() {
+            let p = start + i * 8;
+            buf[p..p + 8].copy_from_slice(&(base + o).to_be_bytes());
+        }
     } else {
-        w.full(b"stco", 0, 0, |w| {
-            w.u32(offsets.len() as u32);
-            for &o in offsets {
-                w.u32((base + o) as u32);
-            }
-        });
+        for (i, &o) in offsets.iter().enumerate() {
+            let p = start + i * 4;
+            buf[p..p + 4].copy_from_slice(&((base + o) as u32).to_be_bytes());
+        }
     }
 }
 

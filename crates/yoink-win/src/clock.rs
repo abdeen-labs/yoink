@@ -98,6 +98,11 @@ fn qpc_frequency() -> i64 {
 /// `ticks * HNS_PER_SEC / freq`, rounded towards negative infinity, in 128-bit maths.
 #[inline]
 pub(crate) fn ticks_to_hns(ticks: i64, freq: i64) -> i64 {
+    // On Windows 11 QPC frequency is almost always 10 MHz (identical to HNS_PER_SEC), so skip the
+    // 128-bit software division in the common case.
+    if freq == HNS_PER_SEC {
+        return ticks;
+    }
     (ticks as i128 * HNS_PER_SEC as i128).div_euclid(freq as i128) as i64
 }
 

@@ -129,6 +129,7 @@
   // Only a hovered cell turns its filmstrip into a URL.
   const stripUrl = $derived(scrubbing && strip ? backend.fileUrl(strip.path) : undefined);
   let restTimer: ReturnType<typeof setTimeout> | null = null;
+  let hoverRect: { left: number; width: number; height: number } | null = null;
 
   function clearRest() {
     if (restTimer !== null) clearTimeout(restTimer);
@@ -138,6 +139,8 @@
   function onEnter(e: PointerEvent) {
     if (strip) {
       scrubbing = true;
+      const r = thumbEl?.getBoundingClientRect();
+      hoverRect = r ? { left: r.left, width: r.width, height: r.height } : null;
       // Position the strip before it paints, not at the first move.
       void tick().then(() => onMove(e));
     } else if (clip.readable && onrest) {
@@ -152,11 +155,12 @@
   function onLeave() {
     clearRest();
     scrubbing = false;
+    hoverRect = null;
   }
 
   function onMove(e: PointerEvent) {
     if (!scrubbing || !strip || !thumbEl || !stripEl || !lineEl) return;
-    const r = thumbEl.getBoundingClientRect();
+    const r = hoverRect ?? thumbEl.getBoundingClientRect();
     if (r.width <= 0) return;
     const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
     const i = Math.min(strip.tiles - 1, Math.floor(f * strip.tiles));
@@ -166,7 +170,7 @@
     const th = strip.tile_height * scale;
     stripEl.style.backgroundSize = `${tw * strip.tiles}px ${th}px`;
     stripEl.style.backgroundPosition = `${-i * tw + (r.width - tw) / 2}px ${(r.height - th) / 2}px`;
-    lineEl.style.width = `${f * 100}%`;
+    lineEl.style.transform = `scaleX(${f})`;
   }
 
   onDestroy(clearRest);
@@ -316,9 +320,12 @@
     position: absolute;
     left: 0;
     bottom: 0;
-    width: 0;
+    width: 100%;
     height: var(--clips-scrub-line);
     background: var(--accent);
+    transform-origin: left center;
+    transform: scaleX(0);
+    will-change: transform;
   }
 
   .duration {

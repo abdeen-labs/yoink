@@ -123,11 +123,6 @@
     return () => ro.disconnect();
   });
 
-  function timeAt(clientX: number): number {
-    const left = axisEl?.getBoundingClientRect().left ?? 0;
-    return timeAtX(clientX - left, start, pps, editor.duration);
-  }
-
   // Scrubbing (6.2): a main-button press anywhere in the well (ruler, every lane's body, the
   // inset strips, the scroll bar's track) seeks, and the playhead follows the pointer until the
   // button is let go, also outside the well (the well captures the pointer). The trim handles,
@@ -136,11 +131,13 @@
   // (a second finger) is ignored; a press from the same pointer means its release was missed, so
   // the old scrub ends and a new one starts.
   let scrubId: number | null = null;
+  let scrubLeft = 0;
   function scrubDown(e: PointerEvent) {
     if (e.button !== 0) return;
     if (scrubId !== null && e.pointerId !== scrubId) return;
     const el = e.currentTarget as HTMLElement;
     scrubId = e.pointerId;
+    scrubLeft = axisEl?.getBoundingClientRect().left ?? 0;
     try {
       // Taking the capture again is harmless when the old scrub still holds it.
       el.setPointerCapture(e.pointerId);
@@ -148,7 +145,7 @@
       // Not an active pointer (a synthetic event): the press still scrubs within the well.
     }
     listen(el, true); // adding a listener that is already there does nothing
-    seek(timeAt(e.clientX));
+    seek(timeAtX(e.clientX - scrubLeft, start, pps, editor.duration));
   }
   function listen(el: HTMLElement, on: boolean) {
     const f = on ? el.addEventListener.bind(el) : el.removeEventListener.bind(el);
@@ -158,7 +155,7 @@
     f('lostpointercapture', scrubEnd as EventListener);
   }
   function scrubMove(e: PointerEvent) {
-    if (e.pointerId === scrubId) seek(timeAt(e.clientX));
+    if (e.pointerId === scrubId) seek(timeAtX(e.clientX - scrubLeft, start, pps, editor.duration));
   }
   function scrubEnd(e: PointerEvent) {
     if (e.pointerId !== scrubId) return;

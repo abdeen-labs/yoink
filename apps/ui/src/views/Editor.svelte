@@ -110,14 +110,24 @@
   });
 
   // Edits reach the engine: gains and audibility, the range and loop, peaks for the watchdog.
+  // Cache last applied values per lane so trim-only drags do not churn Web Audio gain ramps.
+  let appliedLanes: { gainDb: number; audible: boolean }[] = [];
   $effect(() => {
     const e = engine;
     const o = editor.open;
-    if (!e || !o) return;
+    if (!e || !o) {
+      appliedLanes = [];
+      return;
+    }
     const audible = editor.audible;
     editor.model.lanes.forEach((l, i) => {
       const t = o.tracks[i];
-      if (t) e.setTrack(t.index, { gainDb: l.gain_db, audible: audible[i] ?? false });
+      if (!t) return;
+      const aud = audible[i] ?? false;
+      const prev = appliedLanes[i];
+      if (prev && prev.gainDb === l.gain_db && prev.audible === aud) return;
+      appliedLanes[i] = { gainDb: l.gain_db, audible: aud };
+      e.setTrack(t.index, { gainDb: l.gain_db, audible: aud });
     });
   });
 

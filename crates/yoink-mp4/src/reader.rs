@@ -87,6 +87,7 @@ pub(crate) fn read_clip_info_from<R: Read + Seek>(
     let mut moov: Option<Vec<u8>> = None;
     let mut meta_json = None;
     let mut pos = 0u64;
+    let mut cur = 0u64;
     while pos < len {
         let left = len - pos;
         if left < 8 {
@@ -94,9 +95,20 @@ pub(crate) fn read_clip_info_from<R: Read + Seek>(
                 "{left} trailing bytes do not hold a box header"
             )));
         }
-        r.seek(SeekFrom::Start(pos))?;
+        if cur != pos {
+            // `SeekFrom::Current` allows `BufReader` to advance within its buffer without
+            // discarding it or issuing a syscall on small skipped boxes like `ftyp`.
+            let delta = pos.checked_sub(cur).and_then(|d| i64::try_from(d).ok());
+            if let Some(d) = delta {
+                r.seek(SeekFrom::Current(d))?;
+            } else {
+                r.seek(SeekFrom::Start(pos))?;
+            }
+            cur = pos;
+        }
         let mut h = [0u8; 8];
         r.read_exact(&mut h)?;
+        cur += 8;
         let size32 = u32::from_be_bytes([h[0], h[1], h[2], h[3]]);
         let typ = [h[4], h[5], h[6], h[7]];
         let (header, size) = match size32 {
@@ -107,6 +119,7 @@ pub(crate) fn read_clip_info_from<R: Read + Seek>(
                 }
                 let mut s = [0u8; 8];
                 r.read_exact(&mut s)?;
+                cur += 8;
                 (16, u64::from_be_bytes(s))
             }
             n => (8, u64::from(n)),
@@ -131,11 +144,13 @@ pub(crate) fn read_clip_info_from<R: Read + Seek>(
                 }
                 let mut buf = vec![0u8; payload as usize];
                 r.read_exact(&mut buf)?;
+                cur += payload;
                 moov = Some(buf);
             }
             b"uuid" if payload >= 16 && meta_json.is_none() => {
                 let mut ut = [0u8; 16];
                 r.read_exact(&mut ut)?;
+                cur += 16;
                 if ut == YOINK_META_UUID {
                     let n = payload - 16;
                     if n > MAX_META_BYTES {
@@ -143,6 +158,7 @@ pub(crate) fn read_clip_info_from<R: Read + Seek>(
                     }
                     let mut buf = vec![0u8; n as usize];
                     r.read_exact(&mut buf)?;
+                    cur += n;
                     meta_json = Some(String::from_utf8_lossy(&buf).into_owned());
                 }
             }

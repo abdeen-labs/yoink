@@ -59,30 +59,48 @@
   let { orientation = 'horizontal', tone = 'neutral', label }: Props = $props();
 
   let fill: HTMLDivElement | undefined;
+  let peakWrap: HTMLDivElement | undefined;
   let peakEl: HTMLDivElement | undefined;
 
   let level = METER_MIN_DB;
   let peak = METER_MIN_DB;
   let peakAt = 0;
   let lastTick = 0;
+  let drawnLevel = Number.NaN;
+  let drawnPeak = Number.NaN;
+  let drawnHot = false;
 
-  // Written straight to the DOM: no component state changes, so nothing re-renders.
+  // Written straight to the DOM with dirty tracking and GPU-composited transforms for the peak
+  // tick: no component state changes, no layout invalidations, and zero work during silence or
+  // peak hold.
   function draw() {
-    if (!fill || !peakEl) return;
-    const f = dbToFraction(level);
-    const cut = `${((1 - f) * 100).toFixed(2)}%`;
-    // Rounded at the moving end too: the bar is a pill however full it is.
-    fill.style.clipPath =
-      orientation === 'horizontal' ? `inset(0 ${cut} 0 0 round var(--r-pill))` : `inset(${cut} 0 0 0 round var(--r-pill))`;
-    const p = dbToFraction(peak);
-    if (p <= 0) {
-      peakEl.style.visibility = 'hidden';
-    } else {
-      peakEl.style.visibility = 'visible';
-      const pos = `${(p * 100).toFixed(2)}%`;
-      if (orientation === 'horizontal') peakEl.style.left = pos;
-      else peakEl.style.bottom = pos;
-      peakEl.classList.toggle('hot', peak > HOT_DB);
+    if (!fill || !peakWrap || !peakEl) return;
+    if (level !== drawnLevel) {
+      drawnLevel = level;
+      const f = dbToFraction(level);
+      const cut = `${((1 - f) * 100).toFixed(2)}%`;
+      // Rounded at the moving end too: the bar is a pill however full it is.
+      fill.style.clipPath =
+        orientation === 'horizontal' ? `inset(0 ${cut} 0 0 round var(--r-pill))` : `inset(${cut} 0 0 0 round var(--r-pill))`;
+    }
+    if (peak !== drawnPeak) {
+      drawnPeak = peak;
+      const p = dbToFraction(peak);
+      if (p <= 0) {
+        peakWrap.style.visibility = 'hidden';
+      } else {
+        peakWrap.style.visibility = 'visible';
+        if (orientation === 'horizontal') {
+          peakWrap.style.transform = `translateX(${((p - 1) * 100).toFixed(2)}%)`;
+        } else {
+          peakWrap.style.transform = `translateY(${((1 - p) * 100).toFixed(2)}%)`;
+        }
+        const hot = peak > HOT_DB;
+        if (hot !== drawnHot) {
+          drawnHot = hot;
+          peakEl.classList.toggle('hot', hot);
+        }
+      }
     }
   }
 
@@ -91,17 +109,22 @@
       const hold = tokenMs('--t-peak-hold');
       if (now - peakAt > hold) {
         const dt = lastTick > 0 ? (now - lastTick) / 1000 : 0;
-        peak = Math.max(level, peak - FALL_DB_S * dt);
+        const next = Math.max(level, peak - FALL_DB_S * dt);
+        if (next !== peak) {
+          peak = next;
+          draw();
+        }
       }
       lastTick = now;
-      draw();
       return peak > level;
     },
   };
 
   /** Shows a level in dBFS (anything at or below -60 is empty). Cheap; call at any rate. */
   export function set(db: number): void {
-    level = Number.isFinite(db) ? Math.min(METER_MAX_DB, Math.max(METER_MIN_DB, db)) : METER_MIN_DB;
+    const next = Number.isFinite(db) ? Math.min(METER_MAX_DB, Math.max(METER_MIN_DB, db)) : METER_MIN_DB;
+    if (next === level && next === peak) return;
+    level = next;
     const now = performance.now();
     if (level >= peak) {
       peak = level;
@@ -130,7 +153,9 @@
     <div class="main"></div>
     <div class="hot-zone"></div>
   </div>
-  <div class="peak" bind:this={peakEl}></div>
+  <div class="peak-wrap" bind:this={peakWrap}>
+    <div class="peak" bind:this={peakEl}></div>
+  </div>
 </div>
 
 <style>
@@ -138,6 +163,7 @@
     --bar: var(--fg-1);
     position: relative;
     overflow: hidden;
+    contain: layout paint style;
     border-radius: var(--r-pill);
     background: var(--bg-4);
     flex: none;
@@ -207,9 +233,16 @@
     background: var(--err);
   }
 
+  .peak-wrap {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    pointer-events: none;
+    will-change: transform;
+  }
+
   .peak {
     position: absolute;
-    visibility: hidden;
     border-radius: var(--r-pill);
     background: var(--bar);
   }
@@ -217,13 +250,14 @@
   .horizontal .peak {
     top: 0;
     bottom: 0;
+    right: 0;
     width: var(--peak-tick);
-    margin-left: calc(var(--peak-tick) * -1);
   }
 
   .vertical .peak {
     left: 0;
     right: 0;
+    top: 0;
     height: var(--peak-tick);
   }
 

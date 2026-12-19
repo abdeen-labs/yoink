@@ -22,6 +22,7 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -103,6 +104,12 @@ pub fn read_settings(file: &Path) -> Settings {
     }
 }
 
+struct CachedSettings {
+    size: u64,
+    mtime: Option<SystemTime>,
+    settings: Settings,
+}
+
 /// The library's state, managed by Tauri for the life of the window.
 pub struct Library {
     pub(crate) paths: Paths,
@@ -112,6 +119,8 @@ pub struct Library {
     pub(crate) upkeep: upkeep::Upkeep,
     /// Directories already added to the asset protocol scope.
     pub(crate) allowed: Mutex<Vec<PathBuf>>,
+    /// Cached `settings.json`, validated cheaply by file size and modification time.
+    settings_cache: Mutex<Option<CachedSettings>>,
 }
 
 impl Library {
@@ -123,12 +132,38 @@ impl Library {
             media: media::Media::default(),
             upkeep: upkeep::Upkeep::default(),
             allowed: Mutex::new(Vec::new()),
+            settings_cache: Mutex::new(None),
         })
     }
 
     /// The settings as the daemon last wrote them.
     pub(crate) fn settings(&self) -> Settings {
-        read_settings(&self.paths.settings_file())
+        let file = self.paths.settings_file();
+        let meta = std::fs::metadata(&file).ok();
+        let key = meta.as_ref().map(|m| (m.len(), m.modified().ok()));
+        if let Some((size, mtime)) = key {
+            let guard = self
+                .settings_cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if let Some(c) = guard.as_ref()
+                && c.size == size
+                && c.mtime == mtime
+            {
+                return c.settings.clone();
+            }
+        }
+        let s = read_settings(&file);
+        let mut guard = self
+            .settings_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *guard = key.map(|(size, mtime)| CachedSettings {
+            size,
+            mtime,
+            settings: s.clone(),
+        });
+        s
     }
 
     /// The current clips directory.

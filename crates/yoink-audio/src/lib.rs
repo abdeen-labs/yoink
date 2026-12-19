@@ -102,6 +102,13 @@ impl RoutingPolicy {
         (self.game_enabled && self.game_device == default)
             || (self.comms_enabled && self.comms_device == default)
     }
+
+    /// Whether at least one enabled track uses app mode (process loopback) and therefore needs
+    /// a process-tree snapshot.
+    pub fn uses_app_mode(&self) -> bool {
+        (self.game_enabled && self.game_device.is_none())
+            || (self.comms_enabled && self.comms_device.is_none())
+    }
 }
 
 /// Receives the engine's output.

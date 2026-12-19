@@ -99,12 +99,11 @@ impl Library {
         Some(self.scan.get(&file).unwrap_or_else(|| probe(&file)).clip_id)
     }
 
-    /// Removes every cache file of `clip_id`: thumbnail, filmstrip, waveform peaks and preview
-    /// audio (D-44).
-    fn remove_cache_files(&self, clip_id: &str) {
-        let n = upkeep::remove_clip_files(&self.paths.cache_dir(), clip_id);
+    /// Removes every cache file of `clip_ids` in a single pass across the cache folders (D-44).
+    fn remove_cache_files(&self, clip_ids: &[String]) {
+        let n = upkeep::remove_clips_files(&self.paths.cache_dir(), clip_ids);
         if n > 0 {
-            log::debug!("removed {n} cache files of {clip_id}");
+            log::debug!("removed {n} cache files of {} clip(s)", clip_ids.len());
         }
     }
 
@@ -139,6 +138,7 @@ impl Library {
         });
         match outcomes {
             Ok(list) => {
+                let mut deleted_ids = Vec::new();
                 for (given, full, id, r) in list {
                     let given = given.to_string_lossy().into_owned();
                     match r {
@@ -146,7 +146,7 @@ impl Library {
                             log::info!("recycled {}", full.display());
                             self.scan.forget(&full);
                             if let Some(id) = id {
-                                self.remove_cache_files(&id);
+                                deleted_ids.push(id);
                             }
                             result.deleted.push(given);
                         }
@@ -158,6 +158,9 @@ impl Library {
                             });
                         }
                     }
+                }
+                if !deleted_ids.is_empty() {
+                    self.remove_cache_files(&deleted_ids);
                 }
             }
             Err(message) => {

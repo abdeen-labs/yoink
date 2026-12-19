@@ -689,12 +689,16 @@ impl Supervisor {
 
     fn scan(&mut self) {
         let now = Instant::now();
-        let table = match ProcessTable::snapshot() {
-            Ok(t) => Some(t),
-            Err(e) => {
-                log::warn!("process snapshot failed: {e}");
-                None
+        let table = if self.policy.uses_app_mode() {
+            match ProcessTable::snapshot() {
+                Ok(t) => Some(t),
+                Err(e) => {
+                    log::warn!("process snapshot failed: {e}");
+                    None
+                }
             }
+        } else {
+            Some(ProcessTable::default())
         };
         let resolve_default = self.policy.records_default_output();
         let sessions = self.scanner.scan(resolve_default).unwrap_or_else(|e| {

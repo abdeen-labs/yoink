@@ -48,10 +48,13 @@ pub fn daemon_connection(client: State<'_, DaemonClient>) -> ConnectionInfo {
     client.connection()
 }
 
-/// Starts `yoinkd.exe` from the directory of this executable.
+/// Starts `yoinkd.exe` from the directory of this executable (off the UI thread).
 #[tauri::command]
-pub fn daemon_start() -> Result<(), String> {
-    daemon::start_daemon().inspect_err(|e| log::warn!("daemon_start: {e}"))
+pub async fn daemon_start() -> Result<(), String> {
+    tokio::task::spawn_blocking(daemon::start_daemon)
+        .await
+        .map_err(|e| format!("daemon start task failed: {e}"))?
+        .inspect_err(|e| log::warn!("daemon_start: {e}"))
 }
 
 /// Version, profile and build type.

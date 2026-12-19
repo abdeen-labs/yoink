@@ -62,8 +62,11 @@
     if (focus) el.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
   }
 
-  /** The current section: the last one whose card is at or above a line near the top. */
-  function follow() {
+  /** The current section: the last one whose card is at or above a line near the top.
+   *  Coalesced to one layout read per animation frame while scrolling. */
+  let followRaf = 0;
+  function followNow() {
+    followRaf = 0;
     if (!content) return;
     const top = content.getBoundingClientRect().top + content.clientHeight / 4;
     let at = SECTIONS[0]!.id;
@@ -74,6 +77,10 @@
     // At the very bottom the last section counts even when it is too short to reach the line.
     if (content.scrollTop + content.clientHeight >= content.scrollHeight - 1) at = SECTIONS[SECTIONS.length - 1]!.id;
     current = at;
+  }
+
+  function follow() {
+    if (followRaf === 0) followRaf = requestAnimationFrame(followNow);
   }
 
   // Another view asked for a section (the library's "Choose folder..." opens Storage).
@@ -112,7 +119,10 @@
     );
   });
 
-  onDestroy(() => settingsStore.close());
+  onDestroy(() => {
+    if (followRaf !== 0) cancelAnimationFrame(followRaf);
+    settingsStore.close();
+  });
 
   async function start() {
     starting = true;

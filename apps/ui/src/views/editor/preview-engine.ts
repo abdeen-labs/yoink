@@ -110,6 +110,8 @@ export class PreviewEngine {
   private usingFallback = false;
   private silentSince = 0;
   private destroyed = false;
+  private lastSeekFrame: number | null = null;
+  private pendingSeekFrame: number | null = null;
   private readonly off: (() => void)[] = [];
 
   constructor(video: HTMLVideoElement, opts: { fps: number; duration: number; tracks: EngineTrack[] }, cb: EngineCallbacks) {
@@ -147,10 +149,19 @@ export class PreviewEngine {
       this.cb.frame?.(this.video.currentTime, this.levels);
     });
     this.listen(video, 'seeking', () => {
-      this.alignAudio();
+      if (!this.video.paused) this.alignAudio();
       this.cb.frame?.(this.video.currentTime, null);
     });
-    this.listen(video, 'seeked', () => this.cb.frame?.(this.video.currentTime, null));
+    this.listen(video, 'seeked', () => {
+      const pending = this.pendingSeekFrame;
+      if (pending !== null && pending !== this.lastSeekFrame) {
+        this.pendingSeekFrame = null;
+        this.commitSeek(pending);
+        return;
+      }
+      this.pendingSeekFrame = null;
+      this.cb.frame?.(this.video.currentTime, null);
+    });
     this.listen(video, 'ratechange', () => this.alignAudio());
     this.listen(video, 'ended', () => this.cb.ended?.());
     this.listen(video, 'loadedmetadata', () => {
@@ -218,6 +229,12 @@ export class PreviewEngine {
   /** Starts playback inside the range (from the in point when the playhead is outside it). */
   play(): void {
     if (this.destroyed) return;
+    if (this.pendingSeekFrame !== null) {
+      const pending = this.pendingSeekFrame;
+      this.pendingSeekFrame = null;
+      this.commitSeek(pending);
+    }
+    this.lastSeekFrame = null;
     void this.ctx?.resume();
     const t = this.video.currentTime;
     if (t < this.inS - 0.5 / this.fps || t >= this.outS - 0.5 / this.fps) this.seek(this.inS);
@@ -229,6 +246,7 @@ export class PreviewEngine {
   }
 
   pause(): void {
+    this.lastSeekFrame = null;
     this.video.pause();
   }
 
@@ -237,11 +255,28 @@ export class PreviewEngine {
     else this.pause();
   }
 
-  /** Shows the frame at `t` (seconds), frame-accurately. */
+  /** Shows the frame at `t` (seconds), frame-accurately. Coalesces rapid scrub/trim seeks so
+   *  the decoder is not stalled by queued seeks faster than keyframe decode. */
   seek(t: number): void {
     const frame = Math.max(0, Math.min(this.lastFrame, Math.round(t * this.fps)));
+    if (this.video.paused && this.lastSeekFrame === frame && this.pendingSeekFrame === null) {
+      return;
+    }
+    if (this.video.seeking) {
+      this.pendingSeekFrame = frame;
+      this.cb.frame?.(frame / this.fps, null);
+      return;
+    }
+    this.pendingSeekFrame = null;
+    this.commitSeek(frame);
+  }
+
+  private commitSeek(frame: number): void {
+    this.lastSeekFrame = frame;
     this.video.currentTime = frame / this.fps + 0.25 / this.fps;
-    this.alignAudio();
+    // When paused (scrubbing / trim dragging), skip seeking the 3 audio elements on every move;
+    // the `play` handler aligns all audio tracks before playback starts.
+    if (!this.video.paused) this.alignAudio();
   }
 
   /** Moves `frames` frames from the one on screen (pauses first). */

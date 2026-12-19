@@ -22,6 +22,7 @@ use windows::Win32::System::JobObjects::{
 };
 use windows::Win32::System::Threading::{
     BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, CREATE_SUSPENDED, ResumeThread,
+    WaitForSingleObject,
 };
 use windows::core::PCWSTR;
 
@@ -41,6 +42,8 @@ pub(crate) enum StdoutMode {
     Capture,
     /// Mono s16le PCM reduced to peaks of 80 samples.
     Peaks,
+    /// Discard stdout (`Stdio::null()`, no drain thread).
+    Null,
 }
 
 /// Limits of one run.
@@ -98,7 +101,11 @@ pub(crate) fn run_ffmpeg(
     let mut cmd = Command::new(program);
     cmd.args(args)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(if mode == StdoutMode::Null {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
         .stderr(Stdio::piped())
         .creation_flags((CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS | CREATE_SUSPENDED).0);
     let mut child = cmd.spawn()?;
@@ -132,7 +139,9 @@ pub(crate) fn run_ffmpeg(
             on_tick(tick);
         }
     };
-    let mut stdout_open = true;
+    let mut stdout_open = out_thread.is_some();
+    let child_handle = HANDLE(child.as_raw_handle());
+    let poll_ms = POLL.as_millis() as u32;
     let outcome: Result<std::process::ExitStatus, ExportError> = loop {
         if stdout_open {
             match rx.recv_timeout(POLL) {
@@ -147,7 +156,10 @@ pub(crate) fn run_ffmpeg(
                 Err(mpsc::RecvTimeoutError::Disconnected) => stdout_open = false,
             }
         } else {
-            std::thread::sleep(POLL);
+            // Wake immediately when the child exits instead of sleeping a full POLL interval,
+            // while still re-checking cancel/stall/timeout every POLL ms.
+            // SAFETY: `child_handle` is a live process handle owned by `child` for the loop.
+            let _ = unsafe { WaitForSingleObject(child_handle, poll_ms) };
         }
         if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
             break Err(ExportError::Canceled);
@@ -230,6 +242,7 @@ fn drain_stdout(s: ChildStdout, mode: StdoutMode, tx: mpsc::Sender<Tick>) -> (Ve
             }
             (Vec::new(), acc.finish())
         }
+        StdoutMode::Null => (Vec::new(), Vec::new()),
     }
 }
 

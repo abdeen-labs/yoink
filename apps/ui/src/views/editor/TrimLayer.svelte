@@ -48,17 +48,19 @@
 
   // The playhead is a snap target where it was when the drag started (the drag moves it). A grip
   // lies beside its time, so where it was grabbed is kept: pressing it does not move the time.
-  type Drag = { kind: 'in' | 'out'; snapT: number; grab: number } | { kind: 'move'; grabT: number; startIn: number };
+  // Cache `originX` (host left + inset) at pointerdown so moves never force layout reads.
+  type Drag =
+    | { kind: 'in' | 'out'; snapT: number; grab: number; originX: number }
+    | { kind: 'move'; grabT: number; startIn: number; originX: number };
   let drag = $state<Drag | null>(null);
 
   $effect(() => {
     tip = drag && drag.kind !== 'move' ? { x: drag.kind === 'in' ? xIn : xOut, t: drag.kind === 'in' ? range.in_s : range.out_s } : null;
   });
 
-  function timeAt(e: PointerEvent, el: HTMLElement): number {
+  function hostOriginX(el: HTMLElement): number {
     const host = el.closest('.trim') as HTMLElement | null;
-    const left = (host?.getBoundingClientRect().left ?? 0) + inset;
-    return start + (e.clientX - left) / pps;
+    return (host?.getBoundingClientRect().left ?? 0) + inset;
   }
 
   function down(e: PointerEvent, kind: 'in' | 'out' | 'move') {
@@ -69,13 +71,17 @@
     el.setPointerCapture(e.pointerId);
     pause();
     editor.begin();
-    drag = kind === 'move' ? { kind, grabT: timeAt(e, el), startIn: range.in_s } : { kind, snapT: playhead(), grab: timeAt(e, el) - (kind === 'in' ? range.in_s : range.out_s) };
+    const originX = hostOriginX(el);
+    const t0 = start + (e.clientX - originX) / pps;
+    drag =
+      kind === 'move'
+        ? { kind, grabT: t0, startIn: range.in_s, originX }
+        : { kind, snapT: playhead(), grab: t0 - (kind === 'in' ? range.in_s : range.out_s), originX };
   }
 
   function move(e: PointerEvent) {
     if (!drag) return;
-    const el = e.currentTarget as HTMLElement;
-    const raw = timeAt(e, el);
+    const raw = start + (e.clientX - drag.originX) / pps;
     const d = editor.duration;
     const fps = editor.fps;
     const frame = (t: number) => Math.round(t * fps) / fps;

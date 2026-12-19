@@ -156,9 +156,11 @@ export function createTauriBackend(): Backend {
     },
     watchMaximized(handler: (maximized: boolean) => void): Unsubscribe {
       let stopped = false;
-      // One question at a time; resize events that arrive meanwhile ask once more after it.
+      // Coalesce resize bursts onto a short trailing timer so dragging a window border does not
+      // fire back-to-back IPC round-trips on every resize pixel.
       let asking = false;
       let again = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
       const ask = (): void => {
         if (stopped) return;
         if (asking) {
@@ -182,11 +184,19 @@ export function createTauriBackend(): Backend {
             }
           });
       };
-      window.addEventListener('resize', ask);
+      const onResize = (): void => {
+        if (timer !== null) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = null;
+          ask();
+        }, 60);
+      };
+      window.addEventListener('resize', onResize);
       ask();
       return () => {
         stopped = true;
-        window.removeEventListener('resize', ask);
+        if (timer !== null) clearTimeout(timer);
+        window.removeEventListener('resize', onResize);
       };
     },
   };

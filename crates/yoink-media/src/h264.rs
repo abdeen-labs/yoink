@@ -174,12 +174,38 @@ pub fn annexb_to_avcc<'a>(annexb: &'a [u8], out: &mut Vec<u8>) -> AccessUnitInfo
 
 /// Looks at the NAL units of `annexb` up to and including the first coded slice and reports
 /// whether the access unit is an IDR picture and which SPS/PPS precede the slice data. Cheap:
-/// parameter sets, delimiters and SEI come before the slices, so only the head of the access
-/// unit is scanned.
+/// parameter sets, delimiters and SEI come before the slices, and the scan stops at the first
+/// VCL NAL header byte without scanning the slice payload.
 pub fn peek_access_unit(annexb: &[u8]) -> AccessUnitInfo<'_> {
     let mut info = AccessUnitInfo::default();
-    for nal in nal_units(annexb) {
-        if is_vcl(info.see(nal)) {
+    let mut next = find_start_code(annexb, 0).map(|p| p + 3);
+    while let Some(start) = next {
+        if let Some(&first) = annexb.get(start)
+            && first != 0
+        {
+            let t = nal_type(first);
+            if is_vcl(t) {
+                info.nal_count = info.nal_count.saturating_add(1);
+                if t == NAL_IDR {
+                    info.has_idr = true;
+                }
+                break;
+            }
+        }
+        let end = match find_start_code(annexb, start) {
+            Some(p) => {
+                next = Some(p + 3);
+                p
+            }
+            None => {
+                next = None;
+                annexb.len()
+            }
+        };
+        let nal = annexb.get(start..end).unwrap_or(&[]);
+        if let Some(last) = nal.iter().rposition(|&b| b != 0)
+            && is_vcl(info.see(&nal[..=last]))
+        {
             break;
         }
     }
