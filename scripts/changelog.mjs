@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 // The changelog flow (D-57). CHANGELOG.md is the one place where what changed is written down;

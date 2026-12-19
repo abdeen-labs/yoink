@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   A card that opens over the window (ui-spec 3, Card): a title, a Close button and a body that

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! `WM_DISPLAYCHANGE` (architecture 11.4). The message arrives several times for one change, so

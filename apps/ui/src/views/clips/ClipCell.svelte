@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   One clip in the library grid (ui-spec 5.2): thumbnail with the duration pill, title, and the

@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   A list of programs as Chips that wrap, each with a close button, and `Add app…` (ui-spec 8.1):

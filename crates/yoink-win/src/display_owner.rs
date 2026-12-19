@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! Whether a program owns one display exclusively, as Windows' graphics kernel reports it

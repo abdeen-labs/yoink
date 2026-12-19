@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The window controls at the right end of the top bar (ui-spec 4.2, D-49): Minimize, Maximize
      (Restore while maximized) and Close, 32 px circles 4 apart with no fill until hovered. While

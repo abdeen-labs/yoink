@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- An audio lane's body (ui-spec 6.2): the waveform as mirrored rounded bars on a canvas,
      redrawn only when its inputs change. In the track color; --fg-3 when muted or silenced by a

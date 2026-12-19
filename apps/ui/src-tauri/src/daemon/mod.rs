@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! Asynchronous named-pipe client for the daemon (`docs/architecture.md` section 12).

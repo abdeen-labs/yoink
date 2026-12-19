@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! The settings schema (`settings.json`), its defaults, sanitizing, the restart set and the

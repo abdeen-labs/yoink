@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   A sparkle (ui-spec 2.5): the soft four-pointed star of docs/design/spark.svg, same path, in

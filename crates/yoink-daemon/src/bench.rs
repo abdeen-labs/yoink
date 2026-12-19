@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! `yoinkd bench`: runs the normal pipeline for N seconds after a 3 s warm-up, samples the same

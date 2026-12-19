@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! H.264 bitstream utilities: an Annex B scanner, NAL unit classification, Annex B to AVCC

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! The tray icon image: the mark (ui-spec 2.5 and 9, `docs/design/mark.svg`), a little flying

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! `yoinkd selftest clip`: run the pipeline for about 6 s, save a 5 s clip through the normal

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MPL-2.0
 # Copyright 2026 Abdeen Industries
 
 # Checks the license header of every source file and the license field of every manifest.
@@ -8,7 +8,7 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
-$spdx = 'SPDX-License-Identifier: Apache-2.0'
+$spdx = 'SPDX-License-Identifier: MPL-2.0'
 $copyright = 'Copyright 2026 Abdeen Industries'
 
 $slashExt = @('.rs', '.ts', '.js', '.mjs', '.hlsl')
@@ -71,14 +71,14 @@ foreach ($f in $files) {
     if ($name -eq 'Cargo.toml') {
         $text = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $f).Path)
         if ($text -match '(?m)^\s*\[package\]') {
-            $ok = ($text -match '(?m)^\s*license\s*=\s*"Apache-2\.0"') -or
+            $ok = ($text -match '(?m)^\s*license\s*=\s*"MPL-2\.0"') -or
                   ($text -match '(?m)^\s*license\.workspace\s*=\s*true') -or
                   ($text -match '(?m)^\s*license\s*=\s*\{\s*workspace\s*=\s*true\s*\}')
-            if (-not $ok) { $offenders.Add("$f : [package] lacks license = `"Apache-2.0`" or license.workspace = true") }
+            if (-not $ok) { $offenders.Add("$f : [package] lacks license = `"MPL-2.0`" or license.workspace = true") }
         }
     } elseif ($name -eq 'package.json') {
         $text = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $f).Path)
-        if ($text -notmatch '"license"\s*:\s*"Apache-2\.0"') { $offenders.Add("$f : lacks `"license`": `"Apache-2.0`"") }
+        if ($text -notmatch '"license"\s*:\s*"MPL-2\.0"') { $offenders.Add("$f : lacks `"license`": `"MPL-2.0`"") }
     }
 }
 

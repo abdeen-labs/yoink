@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! Editor tests. The plain ones write small clips with `yoink-mp4` (synthetic H.264 and AAC

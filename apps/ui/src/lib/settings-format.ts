@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 // The settings page's choices and texts (ui-spec 8 and 8.1) as pure functions: replay-length

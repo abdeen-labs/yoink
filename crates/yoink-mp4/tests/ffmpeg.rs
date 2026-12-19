@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! Cross-checks against FFmpeg: a real H.264 + AAC clip is assembled into a `ClipSnapshot`,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! The export's hardware tests: a real 20 s clip made with FFmpeg (needs ffmpeg.exe and

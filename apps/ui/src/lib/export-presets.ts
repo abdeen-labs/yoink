@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 // The export panel's presets and texts (ui-spec 7 and 7.1), as pure functions: the rows, the

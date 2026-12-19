@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The popover around the update card (ui-spec 4.3), opened by the top bar's Update pill and by
      Settings, About's `Update…`. -->

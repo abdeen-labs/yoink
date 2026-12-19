@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MPL-2.0
 # Copyright 2026 Abdeen Industries
 
 # The gate: license headers, the changelog, rustfmt, the UI check and build (apps/ui, before the

@@ -10,6 +10,11 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Changed
+
+- **License.** Yoink is now under the Mozilla Public License 2.0 instead of the Apache License 2.0.
+  It is still free and open source.
+
 ## [0.5.0] - 2026-12-19
 
 ### Changed

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 // CHANGELOG.md for the window (ui-spec 4.3): its version sections, and a section's body as simple

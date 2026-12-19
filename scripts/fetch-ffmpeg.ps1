@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MPL-2.0
 # Copyright 2026 Abdeen Industries
 
 # Downloads the latest FFmpeg release build (the gyan.dev "essentials" build), checks its SHA-256

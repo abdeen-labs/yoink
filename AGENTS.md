@@ -244,7 +244,7 @@ The portable folder contains:
 | `yoinkd.exe` | The recorder |
 | `yoink.exe` | The window |
 | `README.md` | The user-facing README |
-| `LICENSE`, `NOTICE` | Yoink's license (Apache-2.0) and copyright notice |
+| `LICENSE`, `NOTICE` | Yoink's license (MPL-2.0) and copyright notice |
 | `THIRD_PARTY_NOTICES`, `THIRD_PARTY_LICENSES.txt` | Third-party components and their license texts |
 | `BUILD-INFO.txt` | The commit, tool versions, and whether FFmpeg and all license texts are included |
 | `ffmpeg.exe`, `FFMPEG-LICENSE.txt` | Only in packages built with `-Ffmpeg` |
@@ -263,6 +263,9 @@ the `Microsoft.Web.WebView2` NuGet package, version 1.0.3800.47, the SDK that `w
 0.39.1 contains). When that crate moves to another SDK, compare the file with the new package's
 `LICENSE.txt`. Without the file, the bundle says where the text is published and the package's
 `BUILD-INFO.txt` reads "Licenses: incomplete".
+
+The Apache License 2.0 text, for the packages that declare it without shipping a license file, is
+`scripts/license-texts/apache-2.0.txt`.
 
 ### Installer
 
@@ -657,11 +660,11 @@ Yoink.
 - Every source file starts with the two license lines, in the comment syntax of the language:
 
   ```rust
-  // SPDX-License-Identifier: Apache-2.0
+  // SPDX-License-Identifier: MPL-2.0
   // Copyright 2026 Abdeen Industries
   ```
 
-  Every `Cargo.toml` and `package.json` carries the license `Apache-2.0`. The gate checks both.
+  Every `Cargo.toml` and `package.json` carries the license `MPL-2.0`. The gate checks both.
 - A new third-party dependency needs a reason and an entry in
   [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). Only permissive licenses can be shipped.
 - No code is copied from GPL projects, or from any of the clippers studied for the design: they

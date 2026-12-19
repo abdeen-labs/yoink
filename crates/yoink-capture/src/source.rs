@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! [`FrameSource`]: the WGC session, frame-to-slot selection and the NV12 slot pool.

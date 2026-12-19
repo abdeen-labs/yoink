@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   One settings row (ui-spec 8): a 240 px label column, 16 px from the control column (label in `body` --fg-0, optional help in

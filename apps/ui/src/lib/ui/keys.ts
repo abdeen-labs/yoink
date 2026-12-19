@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 /** Splits a hotkey string such as `Alt+F8` or `Ctrl+Shift++` into key labels. */

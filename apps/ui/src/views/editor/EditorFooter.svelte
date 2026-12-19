@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The editor footer (ui-spec 6.2): selection length, shortcut hints, estimated size. The hints
      are secondary: when the footer is narrow (the export panel open at the minimum window size)

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MPL-2.0
 # Copyright 2026 Abdeen Industries
 
 # Link the C runtime statically into every binary of the workspace (yoinkd.exe, yoink.exe, tests,

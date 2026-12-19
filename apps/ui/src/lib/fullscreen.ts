@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 // A game in exclusive fullscreen that keeps its picture from Windows (D-59): the recorder lets go

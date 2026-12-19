@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   Settings, Audio (ui-spec 8, 8.1): one block per track, then the audio bitrate. The meters run

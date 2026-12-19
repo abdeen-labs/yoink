@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! Starting the window program (`yoink.exe`, next to `yoinkd.exe`) and opening the clips folder,

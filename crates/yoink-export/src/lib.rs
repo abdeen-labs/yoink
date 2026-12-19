@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! FFmpeg sidecar for Yoink (architecture section 15): finding FFmpeg, planning an export,

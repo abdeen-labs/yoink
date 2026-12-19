@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   A hotkey field (ui-spec 8 Hotkey, 8.1). At rest it shows the combination as keycaps. A click,

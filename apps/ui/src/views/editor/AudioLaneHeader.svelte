@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- An audio lane's header (ui-spec 6.2), padding 6 12: row 1 the track's badge, its name, M and
      S; row 2 the compact gain slider filled in the track color and the dB field; at the right

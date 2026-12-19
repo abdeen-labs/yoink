@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 // TypeScript mirrors of the JSON shapes in crates/yoink-proto (status.rs, ipc.rs, settings/)

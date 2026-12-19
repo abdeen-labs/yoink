@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The transport (ui-spec 6.1), 48 px, padding 0 16: the time at the left; in the center a
      capsule with to-in, frame-back, play/pause, frame-forward, to-out and, 8 px on, loop; at the

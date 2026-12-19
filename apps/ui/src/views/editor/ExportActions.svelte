@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The export panel's action area (ui-spec 7, 7.1), pinned to the bottom: Export when idle; the
      stage, percentage, progress bar with a sparkle riding on it, and Cancel while running (with

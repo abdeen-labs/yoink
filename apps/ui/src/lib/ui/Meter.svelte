@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <script lang="ts" module>
   // Peak hold: the tick stays at the highest level for --t-peak-hold, then falls at FALL_DB_S.

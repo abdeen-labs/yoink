@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MPL-2.0
 # Copyright 2026 Abdeen Industries
 
 # Builds and stages the portable package <OutDir>\Yoink-<version>-win-x64\ (and its .zip):
@@ -384,7 +384,7 @@ if ($ffmpegSource) {
     $t.Add('')
     $t.Add('ffmpeg.exe in this folder is FFmpeg, a separate program under its own license. Yoink does')
     $t.Add('not link FFmpeg and contains no FFmpeg code: the Yoink window runs ffmpeg.exe as a child')
-    $t.Add('process for thumbnails, waveforms, preview audio and export. Yoink''s Apache-2.0 license')
+    $t.Add('process for thumbnails, waveforms, preview audio and export. Yoink''s MPL-2.0 license')
     $t.Add('does not apply to ffmpeg.exe, and FFmpeg''s license does not apply to Yoink.')
     $t.Add('')
     $t.Add('FFmpeg is licensed under the LGPL-2.1-or-later or, when built with GPL components such as')

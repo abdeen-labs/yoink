@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   Confetti (ui-spec 2.5): fourteen pieces, seven dots and seven sparkles in the six candy

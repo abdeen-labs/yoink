@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The clip editor (ui-spec 6): notices, the preview card and the timeline card (transport,
      lanes, footer), and the export panel's card at the right when it is open; its header lives in

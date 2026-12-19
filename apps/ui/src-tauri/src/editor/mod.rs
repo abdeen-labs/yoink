@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! The clip editor's backend (ui-spec 6, architecture 14 and 14.1): opening a clip (its library

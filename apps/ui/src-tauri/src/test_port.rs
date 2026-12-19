@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! A test hook: `YOINK_TEST_WEBVIEW_PORT=<port>` opens the WebView2 debugging port so the

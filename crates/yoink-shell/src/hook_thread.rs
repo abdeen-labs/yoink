@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! A dedicated thread for the low-level keyboard hook. Windows calls a `WH_KEYBOARD_LL` hook

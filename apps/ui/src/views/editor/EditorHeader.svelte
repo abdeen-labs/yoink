@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The editor header in the top bar (ui-spec 6.1): back to Clips; 16 px on, the game dot and the
      clip's name (click to rename, library clips only) with its metadata under it, both lines

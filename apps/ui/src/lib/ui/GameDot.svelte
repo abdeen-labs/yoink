@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   The game dot (ui-spec 2.1, 5.2): an 8 px circle in the game's candy color (lib/game-color.ts);

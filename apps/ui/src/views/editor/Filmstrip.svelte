@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The video lane's body: filmstrip tiles at the clip's aspect ratio, each showing the frame at
      the time under its left edge (from the filmstrip sprite). -->

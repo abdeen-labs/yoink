@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The 52 px top bar (ui-spec 4), which is also the window's title bar: the mark, the wordmark
      and the view tabs on the left (the editor header in the editor), the Update pill while a newer

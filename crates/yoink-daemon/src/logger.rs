@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! The daemon's logger: a size-capped file (`logs\yoinkd.log`, one `.old` generation) and

@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The export panel's sizes (ui-spec 7, 7.1): one radio group drawn as tiles in three columns
      (Full quality across all three, then 10 MB, 20 MB, 50 MB, 100 MB, 1 GB and Custom), with

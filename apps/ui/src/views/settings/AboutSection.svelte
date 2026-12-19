@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- Settings, About (ui-spec 8, 8.1, 4.3). Works without the recorder: the version with the update
      state, Check now and Update…, and the button that opens the What's new card. -->
@@ -74,9 +74,9 @@
   {/snippet}
 </Row>
 
-<Row label="License" keywords={['Apache-2.0']}>
+<Row label="License" keywords={['MPL-2.0']}>
   {#snippet children()}
-    <span class="body value">Apache-2.0</span>
+    <span class="body value">MPL-2.0</span>
   {/snippet}
 </Row>
 

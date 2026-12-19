@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   The one tooltip of the window. Mount once; elements opt in with `use:tooltip` (tooltip-action.svelte.ts),

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! HDR state of a monitor: `IDXGIOutput6::GetDesc1` for the color space and peak, and

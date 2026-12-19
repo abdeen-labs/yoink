@@ -9,7 +9,7 @@ you can turn your friends down or your own voice off after the fact. A separate 
 clip library, an editor and an export that fits a clip into a chosen file size.
 
 Yoink has no account and no telemetry. It checks GitHub once a day for a new version, and you can
-turn that off. It is free software under the Apache License 2.0.
+turn that off. It is free software under the Mozilla Public License 2.0.
 
 ![The clip library: clips grouped by day, each with a thumbnail, the game's name, the time and the size](.github/screenshots/library.png)
 
@@ -441,8 +441,8 @@ is [Allo](https://github.com/joshpuckett/allo) by Josh Puckett, under the SIL Op
 
 ## License
 
-Yoink is licensed under the Apache License, Version 2.0. Copyright 2026 Abdeen Industries. See
-`LICENSE` and `NOTICE`.
+Yoink is licensed under the [Mozilla Public License 2.0](LICENSE). Copyright 2026 Abdeen
+Industries. See `LICENSE` and `NOTICE`.
 
 Third-party components are listed in `THIRD_PARTY_NOTICES`. FFmpeg is not covered by Yoink's
 license; a package that includes `ffmpeg.exe` also contains `FFMPEG-LICENSE.txt`.

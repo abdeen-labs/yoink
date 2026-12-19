@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 // Lazy thumbnails (ui-spec 5.2): two IntersectionObservers for all cells — one for the visible

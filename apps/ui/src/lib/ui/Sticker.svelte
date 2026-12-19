@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   A sticker (ui-spec 3, "Sticker"): a tiny loud pill, --bg-0 text on a candy color, turned a few

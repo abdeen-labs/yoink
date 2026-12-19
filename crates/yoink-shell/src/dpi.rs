@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! DPI helpers: a scoped per-monitor-v2 thread context, monitor lookup and monitor DPI.

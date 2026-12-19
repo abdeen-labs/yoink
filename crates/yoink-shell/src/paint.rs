@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! Painting the toast with GDI (ui-spec 10). Layout at 96 DPI (300 x 64), scaled to the

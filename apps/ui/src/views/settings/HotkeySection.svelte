@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
   Settings, Hotkey (ui-spec 8, 8.1). Capture suspends the registered hotkey so pressing it does

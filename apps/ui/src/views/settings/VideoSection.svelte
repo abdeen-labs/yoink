@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: Apache-2.0
+<!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- Settings, Video (ui-spec 8, 8.1). Every row here restarts the buffer. -->
 <script lang="ts">

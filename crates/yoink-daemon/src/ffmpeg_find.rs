@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 //! Locating `ffmpeg.exe` for `selftest sync` without `yoink-export` (architecture 13.2, with the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 // @ts-nocheck: Node code for Vite; the UI's TypeScript setup has no Node types.
 

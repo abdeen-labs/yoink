@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
 // Text of the update card and of Settings, About (ui-spec 4.3), and the "Yoink was updated"

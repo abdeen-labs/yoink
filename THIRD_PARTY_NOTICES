@@ -1,7 +1,8 @@
 Third-Party Notices
 ===================
 
-Yoink is licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
+Yoink is licensed under the Mozilla Public License, version 2.0 (see LICENSE and
+NOTICE).
 It is built with the third-party components listed below. Each component remains
 under its own license; the license expression given is the one the component
 declares in its package metadata. Where a component is dual-licensed
