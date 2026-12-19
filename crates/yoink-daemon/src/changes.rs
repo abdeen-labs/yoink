@@ -178,7 +178,7 @@ mod tests {
         assert!(one(|s| s.audio.mic.device = Some("{id}".into())).audio);
         assert!(one(|s| s.audio.mic.gain_db = -3.0).audio);
         assert!(one(|s| s.audio.comms.enabled = false).audio);
-        assert!(one(|s| s.audio.game.exclude.clear()).audio);
+        assert!(one(|s| s.audio.game.exclude.push("obs64.exe".into())).audio);
         // Device mode (D-50) is live: no restart of the buffer.
         for c in [
             one(|s| s.audio.game.source = yoink_proto::settings::GameAudioSource::Device),

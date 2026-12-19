@@ -421,7 +421,10 @@ fn hw_device_mode_tracks() {
     let r = c.call("settings.set", json!({"settings": s})).unwrap();
     assert_eq!(r["restarted"], false);
     let (st, took) = poll_status(&mut c, Duration::from_secs(5), |st| {
-        st.audio.game.description.starts_with("All other apps")
+        st.audio
+            .game
+            .description
+            .starts_with("All apps except Comms")
             && st.audio.comms.description != b.as_ref().map_or("", |b| b.name.as_str())
     });
     println!(

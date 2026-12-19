@@ -9,7 +9,6 @@ use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
 };
 use windows::core::BOOL;
-use yoink_audio::router::KNOWN_AUDIO_ROUTERS;
 use yoink_audio::{OutputDevice, RoutingPolicy};
 use yoink_capture::{CaptureConfig, CaptureTarget};
 use yoink_encode::{EncoderPreset, RateControl, VendorPreference, VideoEncoderConfig};
@@ -92,24 +91,6 @@ pub fn encoder_config(s: &Settings, width: u32, height: u32) -> VideoEncoderConf
     }
 }
 
-/// The user's exclusions plus every known audio router, lower-cased, trimmed, without empties
-/// or duplicates (first occurrence kept). The union is unconditional: a router re-renders other
-/// applications' audio from its own process.
-pub fn exclude_union(user: &[String]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::with_capacity(user.len() + KNOWN_AUDIO_ROUTERS.len());
-    for e in user
-        .iter()
-        .map(String::as_str)
-        .chain(KNOWN_AUDIO_ROUTERS.iter().copied())
-    {
-        let e = e.trim().to_lowercase();
-        if !e.is_empty() && !out.contains(&e) {
-            out.push(e);
-        }
-    }
-    out
-}
-
 /// A track's `device` setting to the output it records: `None` (or blank) is the Windows default
 /// output, anything else an endpoint id.
 pub fn output_device(device: Option<&str>) -> OutputDevice {
@@ -119,8 +100,9 @@ pub fn output_device(device: Option<&str>) -> OutputDevice {
     }
 }
 
-/// The audio routing policy. `game_pid` is the current game (none without one); `own_pid` is
-/// this process.
+/// The audio routing policy. `game_pid` is the current game (none without one): it keeps a game
+/// started from a comms app on the Game track. `own_pid` is this process. The known audio
+/// routers are never recorded whatever `audio.game.exclude` says: the router itself adds them.
 pub fn routing_policy(s: &Settings, game_pid: Option<u32>, own_pid: u32) -> RoutingPolicy {
     let a = &s.audio;
     RoutingPolicy {
@@ -133,8 +115,12 @@ pub fn routing_policy(s: &Settings, game_pid: Option<u32>, own_pid: u32) -> Rout
             .collect(),
         game_enabled: a.game.enabled,
         game_pid,
-        game_all_other: a.game.source == settings::GameAudioSource::AllOther,
-        exclude: exclude_union(&a.game.exclude),
+        exclude: a
+            .game
+            .exclude
+            .iter()
+            .map(|x| x.trim().to_lowercase())
+            .collect(),
         own_pids: vec![own_pid],
         game_device: (a.game.source == settings::GameAudioSource::Device)
             .then(|| output_device(a.game.device.as_deref())),
@@ -234,6 +220,7 @@ fn monitors() -> Vec<(isize, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use yoink_audio::router::KNOWN_AUDIO_ROUTERS;
 
     #[test]
     fn ring_size_formula() {
@@ -324,31 +311,14 @@ mod tests {
     }
 
     #[test]
-    fn exclude_union_adds_known_routers() {
-        let user = vec![
-            "SteelSeriesSonar.exe".to_string(),
-            " custom.exe ".to_string(),
-            "".to_string(),
-            "wavelink.exe".to_string(),
-        ];
-        let u = exclude_union(&user);
-        assert_eq!(
-            &u[..3],
-            ["steelseriessonar.exe", "custom.exe", "wavelink.exe"]
-        );
-        for k in KNOWN_AUDIO_ROUTERS {
-            assert_eq!(u.iter().filter(|e| e == k).count(), 1, "{k}");
-        }
-        assert!(u.contains(&"elgato.wavelink.exe".to_string()));
-        assert_eq!(u.len(), 3 + KNOWN_AUDIO_ROUTERS.len() - 2);
-        // Empty user list: exactly the known routers.
-        assert_eq!(exclude_union(&[]).len(), KNOWN_AUDIO_ROUTERS.len());
-        // Defaults: every default entry and every router, no duplicates.
-        let d = exclude_union(&Settings::default().audio.game.exclude);
-        let mut sorted = d.clone();
-        sorted.sort();
-        sorted.dedup();
-        assert_eq!(sorted.len(), d.len());
+    fn settings_and_router_know_the_same_audio_routers() {
+        // The settings drop exactly the names the router never records, so dropping one never
+        // starts recording it.
+        let mut a: Vec<&str> = settings::AUDIO_ROUTERS.to_vec();
+        let mut b: Vec<&str> = KNOWN_AUDIO_ROUTERS.to_vec();
+        a.sort_unstable();
+        b.sort_unstable();
+        assert_eq!(a, b);
     }
 
     #[test]
@@ -374,21 +344,22 @@ mod tests {
         let p = routing_policy(&s, None, 1234);
         assert!(p.comms_enabled && p.game_enabled && p.mic_enabled);
         assert_eq!(p.game_pid, None);
-        assert!(!p.game_all_other);
         assert_eq!(p.own_pids, vec![1234]);
         assert_eq!(p.comms_apps, s.audio.comms.apps);
-        assert!(p.exclude.contains(&"elgato.wavelink.exe".to_string()));
+        // The Never record list starts empty; the routers are the router's own business.
+        assert!(p.exclude.is_empty());
         assert_eq!(p.mic_device, None);
         assert_eq!(p.mic_gain_db, 0.0);
 
-        s.audio.game.source = settings::GameAudioSource::AllOther;
+        s.audio.game.exclude = vec!["obs64.exe".into()];
         s.audio.comms.enabled = false;
         s.audio.mic.enabled = false;
         s.audio.mic.device = Some("{id}".into());
         s.audio.mic.gain_db = -6.5;
         s.audio.game.enabled = false;
         let p = routing_policy(&s, Some(77), 1);
-        assert!(p.game_all_other && !p.comms_enabled && !p.mic_enabled && !p.game_enabled);
+        assert!(!p.comms_enabled && !p.mic_enabled && !p.game_enabled);
+        assert_eq!(p.exclude, ["obs64.exe"]);
         assert_eq!(p.game_pid, Some(77));
         assert_eq!(p.mic_device.as_deref(), Some("{id}"));
         assert_eq!(p.mic_gain_db, -6.5);
@@ -413,7 +384,6 @@ mod tests {
         let p = routing_policy(&s, Some(9), 1);
         assert_eq!(p.game_device, Some(OutputDevice::Id("{g}".into())));
         assert_eq!(p.comms_device, Some(OutputDevice::Default));
-        assert!(!p.game_all_other);
         // The app lists still reach the router (comms apps stay comms for ownership).
         assert_eq!(p.comms_apps, s.audio.comms.apps);
         assert_eq!(p.game_pid, Some(9));

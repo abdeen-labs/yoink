@@ -305,7 +305,8 @@ pub struct GameAudioSettings {
     /// Device mode: the render endpoint id of the output to record; `None` is the Windows
     /// default output. Kept (and ignored) in the app modes.
     pub device: Option<String>,
-    /// Executable names (lower case) never recorded on the game track. Kept (and ignored) in
+    /// Executable names (lower case) never recorded on the game track, empty by default. The
+    /// [`AUDIO_ROUTERS`] are never recorded anyway and are not kept here. Kept (and ignored) in
     /// device mode.
     pub exclude: Vec<String>,
 }
@@ -314,14 +315,33 @@ pub struct GameAudioSettings {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GameAudioSource {
-    /// Only the detected game (all other apps when no game is detected).
+    /// Every app except the comms apps and the exclusions ("All apps except Comms"). A file
+    /// that says `game_only` reads as this.
     #[default]
-    GameOnly,
-    /// Every app except comms apps and the exclusions.
+    #[serde(alias = "game_only")]
     AllOther,
     /// Everything that plays on the output `audio.game.device` (endpoint loopback, D-50).
     Device,
 }
+
+/// Exe names of audio routers: programs that play other applications' sound again from their
+/// own process, voice chat included. The recorder never records them on the Game track,
+/// whatever `audio.game.exclude` says, so [`Settings::sanitized`] drops them from that list. The
+/// same names as `yoink_audio::router::KNOWN_AUDIO_ROUTERS` (a test of the recorder holds them
+/// equal).
+pub const AUDIO_ROUTERS: &[&str] = &[
+    "elgato.wavelink.exe",
+    "wavelink.exe",
+    "steelseriessonar.exe",
+    "steelseriesgg.exe",
+    "audiorelay.exe",
+    "voicemeeter.exe",
+    "voicemeeter_x64.exe",
+    "voicemeeterpro.exe",
+    "voicemeeterpro_x64.exe",
+    "voicemeeter8.exe",
+    "voicemeeter8x64.exe",
+];
 
 /// Longest `audio.<track>.device` kept, in bytes; longer values are cut (at a character
 /// boundary). Windows endpoint ids are about 55 characters.
@@ -478,21 +498,9 @@ impl Default for GameAudioSettings {
     fn default() -> Self {
         GameAudioSettings {
             enabled: true,
-            source: GameAudioSource::GameOnly,
+            source: GameAudioSource::AllOther,
             device: None,
-            exclude: strings(&[
-                "steelseriessonar.exe",
-                "steelseriesgg.exe",
-                "voicemeeter.exe",
-                "voicemeeterpro.exe",
-                "voicemeeter8.exe",
-                "wavelink.exe",
-                "audiorelay.exe",
-                "elgato.wavelink.exe",
-                "voicemeeter_x64.exe",
-                "voicemeeterpro_x64.exe",
-                "voicemeeter8x64.exe",
-            ]),
+            exclude: Vec::new(),
         }
     }
 }
@@ -631,6 +639,7 @@ impl Settings {
     /// - `audio.bitrate_kbps` snapped to the nearest of 96, 128, 160, 192 (ties go down);
     /// - `audio.mic.gain_db` clamped to -20..=20, NaN and infinities become 0;
     /// - executable-name lists trimmed, lower-cased, de-duplicated (order kept), empties removed;
+    ///   the [`AUDIO_ROUTERS`] removed from `audio.game.exclude`;
     /// - `replay.hotkey` rewritten in canonical form, or reset to `Alt+S` if it does not parse;
     /// - optional strings that are empty or whitespace become `None`, others are trimmed;
     ///   `audio.game.device` and `audio.comms.device` are also cut to [`MAX_DEVICE_ID_LEN`]
@@ -679,6 +688,9 @@ impl Settings {
         a.comms.apps = sanitize_exe_list(std::mem::take(&mut a.comms.apps));
         a.comms.device = sanitize_device(a.comms.device.take());
         a.game.exclude = sanitize_exe_list(std::mem::take(&mut a.game.exclude));
+        a.game
+            .exclude
+            .retain(|e| !AUDIO_ROUTERS.contains(&e.as_str()));
         a.game.device = sanitize_device(a.game.device.take());
 
         let gm = &mut self.games;
@@ -782,13 +794,9 @@ mod tests {
                        "apps": ["discord.exe", "discordptb.exe", "discordcanary.exe",
                                 "ts3client_win64.exe", "teamspeak.exe", "mumble.exe"] },
             "game":  { "enabled": true,
-                       "source": "game_only",
+                       "source": "all_other",
                        "device": null,
-                       "exclude": ["steelseriessonar.exe", "steelseriesgg.exe", "voicemeeter.exe",
-                                   "voicemeeterpro.exe", "voicemeeter8.exe", "wavelink.exe",
-                                   "audiorelay.exe", "elgato.wavelink.exe",
-                                   "voicemeeter_x64.exe", "voicemeeterpro_x64.exe",
-                                   "voicemeeter8x64.exe"] }
+                       "exclude": [] }
           },
           "games": { "always": [], "never": [] },
           "performance": { "gpu_priority": "low" },
@@ -847,7 +855,7 @@ mod tests {
                     enabled: false,
                     source: GameAudioSource::Device,
                     device: Some("{0.0.0.00000000}.{game}".into()),
-                    exclude: vec![],
+                    exclude: vec!["obs64.exe".into()],
                 },
             },
             games: GamesSettings {
@@ -1219,7 +1227,7 @@ mod tests {
         assert_eq!(s.audio.comms.source, CommsAudioSource::Apps);
         assert_eq!(s.audio.comms.device, None);
         assert_eq!(s.audio.comms.apps, ["a.exe"]);
-        assert_eq!(s.audio.game.source, GameAudioSource::GameOnly);
+        assert_eq!(s.audio.game.source, GameAudioSource::AllOther);
         assert_eq!(s.audio.game.device, None);
         assert!(!s.audio.game.enabled);
 
@@ -1243,6 +1251,78 @@ mod tests {
         let d = s.sanitized().audio.comms.device.unwrap();
         assert!(d.len() <= MAX_DEVICE_ID_LEN && d.len() >= MAX_DEVICE_ID_LEN - 1);
         assert!(d.chars().all(|c| c == 'é'));
+    }
+
+    /// `audio.game` as earlier versions wrote it by default: the source `game_only` and the
+    /// list of audio routers.
+    fn earlier_game_defaults() -> Value {
+        json!({
+            "enabled": true,
+            "source": "game_only",
+            "device": null,
+            "exclude": ["steelseriessonar.exe", "steelseriesgg.exe", "voicemeeter.exe",
+                        "voicemeeterpro.exe", "voicemeeter8.exe", "wavelink.exe",
+                        "audiorelay.exe", "elgato.wavelink.exe", "voicemeeter_x64.exe",
+                        "voicemeeterpro_x64.exe", "voicemeeter8x64.exe"]
+        })
+    }
+
+    fn load(v: Value) -> Settings {
+        parse(v).sanitized()
+    }
+
+    #[test]
+    fn earlier_game_settings_load_as_all_apps_except_comms() {
+        // A whole file written with the earlier defaults loads as today's defaults.
+        let mut v = default_json();
+        v["audio"]["game"] = earlier_game_defaults();
+        assert_eq!(load(v), Settings::default());
+
+        // `game_only` on its own is the app source.
+        let s = parse(json!({ "audio": { "game": { "source": "game_only" } } }));
+        assert_eq!(s.audio.game.source, GameAudioSource::AllOther);
+        // It is written back as `all_other`.
+        let out = serde_json::to_value(&s).unwrap();
+        assert_eq!(out["audio"]["game"]["source"], "all_other");
+
+        // The routers go, the user's own entries stay, in their order; the other fields are
+        // kept.
+        let mut g = earlier_game_defaults();
+        g["enabled"] = json!(false);
+        g["device"] = json!("{0.0.0.00000000}.{game}");
+        g["exclude"] = json!([
+            "steelseriessonar.exe",
+            "OBS64.exe",
+            "wavelink.exe",
+            "audiorelay.exe",
+            "spotify.exe",
+            "Elgato.WaveLink.exe",
+            "obs64.exe"
+        ]);
+        let s = load(json!({ "audio": { "game": g } }));
+        assert_eq!(s.audio.game.exclude, ["obs64.exe", "spotify.exe"]);
+        assert_eq!(s.audio.game.source, GameAudioSource::AllOther);
+        assert!(!s.audio.game.enabled);
+        assert_eq!(
+            s.audio.game.device.as_deref(),
+            Some("{0.0.0.00000000}.{game}")
+        );
+
+        // Device mode stays device mode; its list is cleaned the same way.
+        let mut g = earlier_game_defaults();
+        g["source"] = json!("device");
+        let s = load(json!({ "audio": { "game": g } }));
+        assert_eq!(s.audio.game.source, GameAudioSource::Device);
+        assert!(s.audio.game.exclude.is_empty());
+
+        // A router added later is not kept either: it is never recorded anyway.
+        let mut s = Settings::default();
+        s.audio.game.exclude = vec!["voicemeeter8x64.exe".into(), "discord.exe".into()];
+        assert_eq!(s.sanitized().audio.game.exclude, ["discord.exe"]);
+        // Every router name is dropped.
+        let mut s = Settings::default();
+        s.audio.game.exclude = AUDIO_ROUTERS.iter().map(|r| r.to_string()).collect();
+        assert!(s.sanitized().audio.game.exclude.is_empty());
     }
 
     #[test]

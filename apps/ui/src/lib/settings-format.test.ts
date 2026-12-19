@@ -145,8 +145,8 @@ eq(sameOutput(track('device', 'game'), track('device', 'voice'), outputs), false
 eq(sameOutput(track('device', 'gone'), track('device', 'gone'), outputs), true, 'the same unplugged output');
 eq(sameOutput(track('device', 'sys', false), track('device', 'sys'), outputs), false, 'Game off: no warning');
 eq(sameOutput(track('device', 'sys'), track('device', 'sys', false), outputs), false, 'Comms off: no warning');
-eq(sameOutput(track('game_only', 'sys'), track('device', 'sys'), outputs), false, 'Game on apps: no warning');
-eq(sameOutput(track('all_other', null), track('device', null), outputs), false, 'Game on all apps: no warning');
+eq(sameOutput(track('all_other', 'sys'), track('device', 'sys'), outputs), false, 'Game on apps: no warning');
+eq(sameOutput(track('all_other', null), track('device', null), outputs), false, 'Game on apps, both Default: no warning');
 eq(sameOutput(track('device', 'sys'), track('apps', 'sys'), outputs), false, 'Comms on apps: no warning');
 eq(sameOutput(track('device', null), track('device', null), []), true, 'no list yet: both Default');
 eq(sameOutput(track('device', null), track('device', 'sys'), []), false, 'no list yet: Default against a device is not known');

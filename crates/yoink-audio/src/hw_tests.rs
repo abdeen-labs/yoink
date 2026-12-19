@@ -731,9 +731,11 @@ fn hw_isolation() {
     let a = h.spawn(None, "tone", 440.0, -30.0, 40.0, false);
     let b = h.spawn(None, "tone", 1000.0, -30.0, 40.0, false);
     sleep_s(1.0);
+    // The process that is not the game is left out (as the recorder's own processes are), so
+    // the Game track holds one tone and the other measures the isolation.
     let policy = RoutingPolicy {
         game_pid: Some(a),
-        game_all_other: false,
+        own_pids: vec![b],
         comms_apps: vec![],
         mic_enabled: false,
         ..RoutingPolicy::default()
@@ -748,6 +750,7 @@ fn hw_isolation() {
     let switch = clock.now();
     engine.set_policy(RoutingPolicy {
         game_pid: Some(b),
+        own_pids: vec![a],
         ..policy
     });
     sleep_s(3.0 + 0.15);
@@ -784,7 +787,6 @@ fn hw_comms_split() {
     sleep_s(1.0);
     let policy = RoutingPolicy {
         comms_apps: vec![own_exe_name()],
-        game_all_other: true,
         mic_enabled: false,
         ..RoutingPolicy::default()
     };
@@ -870,17 +872,16 @@ fn hw_tree_reach() {
 
 #[test]
 #[ignore = "hardware"]
-fn hw_level_all_other() {
+fn hw_level_other_apps() {
     let _g = hw_lock();
     let mut h = Helpers::new();
     // The tone plays in a grandchild of this process: this process holds a render session too
-    // (process-loopback capture clients register one), so in "all other" mode it gets a feed of
-    // its own that reaches its direct children; the grandchild needs its own feed, and the two
-    // must not record the tone twice.
+    // (process-loopback capture clients register one), so it gets a feed of its own as an other
+    // app that reaches its direct children; the grandchild needs its own feed, and the two must
+    // not record the tone twice.
     h.spawn(None, "silent,tone", 600.0, -30.0, 20.0, false);
     sleep_s(1.5);
     let policy = RoutingPolicy {
-        game_all_other: true,
         mic_enabled: false,
         comms_enabled: false,
         ..RoutingPolicy::default()
@@ -891,7 +892,7 @@ fn hw_level_all_other() {
     let routes = engine.routes();
     let recorded = routes.iter().filter(|r| r.1 == Some(TrackId::Game)).count();
     println!(
-        "all other mode, one helper at -30 dBFS: Game shows 600 Hz at {lvl:.2} dBFS; {} audio \
+        "other apps, one helper at -30 dBFS: Game shows 600 Hz at {lvl:.2} dBFS; {} audio \
          processes, {recorded} recorded on Game",
         routes.len()
     );
@@ -1097,9 +1098,8 @@ fn hw_lifecycle() {
     assert!(gone.is_some(), "feed still open");
     assert_eq!(after, -120.0, "Comms not silent after the kill");
 
-    // 3. A helper started after the engine, in "all other" mode, is picked up.
+    // 3. A helper started after the engine, as an other app, is picked up.
     let policy = RoutingPolicy {
-        game_all_other: true,
         comms_enabled: false,
         mic_enabled: false,
         ..RoutingPolicy::default()
@@ -1107,7 +1107,7 @@ fn hw_lifecycle() {
     let (clock, col, engine) = start(policy, 30);
     sleep_s(2.5);
     let mut h = Helpers::new();
-    // A grandchild, so that the feed this process gets on itself (see hw_level_all_other) does
+    // A grandchild, so that the feed this process gets on itself (see hw_level_other_apps) does
     // not reach it and the new-session path is what is measured.
     h.spawn(None, "silent,tone", 880.0, -30.0, 15.0, true);
     let found = wait_until(Duration::from_secs(8), || {

@@ -45,7 +45,7 @@ function base(): Settings {
       bitrate_kbps: 160,
       mic: { enabled: true, device: null, gain_db: 0 },
       comms: { enabled: true, source: 'apps', device: null, apps: ['discord.exe'] },
-      game: { enabled: true, source: 'game_only', device: null, exclude: [] },
+      game: { enabled: true, source: 'all_other', device: null, exclude: [] },
     },
     games: { always: [], never: [] },
     performance: { gpu_priority: 'low' },

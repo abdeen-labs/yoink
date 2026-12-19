@@ -208,7 +208,7 @@ mod tests {
         let mut s = Settings::default();
         s.audio.comms.enabled = false;
         let tracks = [
-            ts("All other apps (2)", 2),
+            ts("All apps except Comms (2)", 2),
             ts("Not running", 0),
             ts("Mic", 1),
         ];
@@ -238,7 +238,7 @@ mod tests {
         assert_eq!(st.video.as_ref().unwrap().width, 1920);
         assert_eq!(st.buffer.seconds_filled, 12.5);
         assert_eq!(st.audio.game.feeds, 2);
-        assert_eq!(st.audio.game.description, "All other apps (2)");
+        assert_eq!(st.audio.game.description, "All apps except Comms (2)");
         assert!(!st.audio.comms.enabled);
         assert_eq!(st.error.unwrap().code, ErrorCode::NoKeyframes);
         assert_eq!(

@@ -181,8 +181,11 @@ export type Resolution = 'native' | '2160p' | '1440p' | '1080p' | '720p';
 export type RateControl = 'vbr' | 'cbr';
 export type EncoderChoice = 'auto' | 'nvidia' | 'amd' | 'intel';
 export type EncoderPreset = 'performance' | 'balanced' | 'quality';
-/** `device`: everything that plays on one output device (`GameAudioSettings.device`). */
-export type GameAudioSource = 'game_only' | 'all_other' | 'device';
+/**
+ * `all_other`: every app except the Comms apps and the Never record list ("All apps except
+ * Comms"); `device`: everything that plays on one output device (`GameAudioSettings.device`).
+ */
+export type GameAudioSource = 'all_other' | 'device';
 /** `apps`: the chosen apps; `device`: everything that plays on one output device. */
 export type CommsAudioSource = 'apps' | 'device';
 export type GpuPriority = 'low' | 'normal';

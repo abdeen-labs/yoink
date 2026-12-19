@@ -10,6 +10,16 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Changed
+
+- **A simpler Game track.** In **Settings, Audio**, the Game track's source is now **All apps
+  except Comms** (the default) or **An output**. **Detected game** is gone: it recorded nearly
+  the same thing. Your setting moves over by itself, and a game started from Discord still goes
+  on Game.
+- **Never record starts empty.** Audio routers such as Wave Link, Sonar and Voicemeeter are
+  always skipped without being on the list, so their names no longer fill it. Apps you added
+  yourself stay.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

@@ -7,17 +7,15 @@
 //! are in the clip with when the helper produced them.
 //!
 //! The helper is this process's child, so the routing policy has an empty own-process list (the
-//! recorder never records its own descendants), the helper as the game, "game only", and only
-//! the known audio routers excluded. Settings are defaults in memory; nothing is read from or
-//! written to the profile. The clip lives in `%TEMP%\yoink-selftest-<pid>\` and is deleted.
+//! recorder never records its own descendants) and the helper as the game. Settings are defaults
+//! in memory; nothing is read from or written to the profile. The clip lives in `%TEMP%\yoink-selftest-<pid>\` and is deleted.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use yoink_audio::router::KNOWN_AUDIO_ROUTERS;
 use yoink_media::{HNS_PER_SEC, Hns, TrackId};
-use yoink_proto::settings::{GameAudioSource, Settings};
+use yoink_proto::settings::Settings;
 use yoink_proto::status::RecorderState;
 
 use crate::helper_proc::HelperProcess;
@@ -168,7 +166,6 @@ fn record(dir: &Path, events: u32) -> Result<Recording, Failure> {
     let mut settings = Settings::default();
     settings.replay.seconds = events + 4;
     settings.general.clips_dir = Some(dir.display().to_string());
-    settings.audio.game.source = GameAudioSource::GameOnly;
 
     let mut helper =
         HelperProcess::spawn(&[args::SYNC_HELPER_CMD, "--events", &events.to_string()])?;
@@ -187,8 +184,6 @@ fn record(dir: &Path, events: u32) -> Result<Recording, Failure> {
 
     let mut policy = config::routing_policy(&settings, Some(hpid), std::process::id());
     policy.own_pids.clear();
-    policy.game_all_other = false;
-    policy.exclude = KNOWN_AUDIO_ROUTERS.iter().map(|s| s.to_string()).collect();
     let pipeline =
         Pipeline::start_with_policy(&settings, policy).map_err(|e| format!("pipeline: {e}"))?;
     let info = pipeline.info().clone();

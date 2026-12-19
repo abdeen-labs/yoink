@@ -8,9 +8,9 @@
 //! Ownership is decided per process by walking from the process up through its ancestors
 //! (nearest first, PID-reuse-safe through [`ProcessTable::parent`]): the first comms root or game
 //! root met decides. So a game started by Discord belongs to Game, and Discord started by a game
-//! launcher belongs to Comms. Processes that are neither are "other" apps on the Game track when
-//! the Game track records everything else, unless they or an ancestor are excluded by exe name or
-//! are one of the engine's own processes.
+//! launcher belongs to Comms. Processes that are neither are "other" apps on the Game track,
+//! unless they or an ancestor are excluded by exe name (the policy's list or a
+//! [known audio router](KNOWN_AUDIO_ROUTERS)) or are one of the engine's own processes.
 //!
 //! Device mode (D-50): a track whose policy names an output device gets exactly one
 //! endpoint-loopback feed on that output (when it is active) and no process feeds. Ownership is
@@ -42,17 +42,19 @@ pub const TREE_REACH: TreeReach = TreeReach::DirectChildren;
 
 /// Exe names of audio routers: programs that render other applications' audio again from their
 /// own process. Recording one of them as an "other" app records everything it routes a second
-/// time (with its own delay), comms included, so they belong on the exclusion list (D-10).
+/// time (with its own delay), comms included, so [`plan`] never records them, nor anything they
+/// started, whatever the policy's exclusion list says (D-10).
 ///
 /// `elgato.wavelink.exe` was observed on the dev machine: it holds a render session and, with the
 /// default output set to "System (Elgato Virtual Audio)", a feed on it captured another
 /// process's test tone at full level. The other names are those the vendors' programs run as,
-/// not verified on this machine. [`RoutingPolicy::default`] excludes all of them; the daemon's
-/// settings default should too.
+/// not verified on this machine.
 pub const KNOWN_AUDIO_ROUTERS: &[&str] = &[
     "elgato.wavelink.exe",
     "wavelink.exe",
     "steelseriessonar.exe",
+    "steelseriesgg.exe",
+    "audiorelay.exe",
     "voicemeeter.exe",
     "voicemeeter_x64.exe",
     "voicemeeterpro.exe",
@@ -258,9 +260,9 @@ enum Class {
     Game,
     /// An "other" app recorded on Game.
     Other,
-    /// Never recorded: own process, or excluded by exe name in "other" mode.
+    /// Never recorded: own process, or excluded by exe name.
     Excluded,
-    /// Not recorded (game-only mode, not part of the game).
+    /// Not in the process table, so not recorded.
     Unowned,
 }
 
@@ -280,7 +282,6 @@ struct Ctx<'a> {
     exclude: HashSet<String>,
     own: HashSet<u32>,
     game_root: Option<u32>,
-    other_mode: bool,
     children: HashMap<u32, Vec<u32>>,
     class_cache: HashMap<u32, Class>,
 }
@@ -304,12 +305,14 @@ impl<'a> Ctx<'a> {
         Self {
             table,
             comms_apps: policy.comms_apps.iter().map(|s| s.to_lowercase()).collect(),
-            exclude: policy.exclude.iter().map(|s| s.to_lowercase()).collect(),
+            exclude: policy
+                .exclude
+                .iter()
+                .map(|s| s.to_lowercase())
+                .chain(KNOWN_AUDIO_ROUTERS.iter().map(|s| s.to_string()))
+                .collect(),
             own,
             game_root,
-            // No game detected (or the game's process is gone): Game records every other app
-            // (D-22).
-            other_mode: policy.game_all_other || game_root.is_none(),
             children,
             class_cache: HashMap::new(),
         }
@@ -350,14 +353,10 @@ impl<'a> Ctx<'a> {
                 return Class::Game;
             }
         }
-        if self.other_mode {
-            if chain.iter().any(|e| self.exclude.contains(&e.exe)) {
-                Class::Excluded
-            } else {
-                Class::Other
-            }
+        if chain.iter().any(|e| self.exclude.contains(&e.exe)) {
+            Class::Excluded
         } else {
-            Class::Unowned
+            Class::Other
         }
     }
 
@@ -517,19 +516,15 @@ pub fn plan(
         "Disabled".to_string()
     } else if let Some(d) = game_device_desc {
         d
-    } else if cx.other_mode {
+    } else {
         let n = ownership
             .iter()
             .filter(|(_, t)| *t == Some(TrackId::Game))
             .count();
-        format!("All other apps ({n}){}", skipped_names(TrackId::Game))
-    } else {
-        let exe = cx
-            .game_root
-            .and_then(|p| table.get(p))
-            .map(|e| e.exe.clone())
-            .unwrap_or_default();
-        format!("{exe}{}", skipped_names(TrackId::Game))
+        format!(
+            "All apps except Comms ({n}){}",
+            skipped_names(TrackId::Game)
+        )
     };
     let comms_description = if !policy.comms_enabled {
         "Disabled".to_string()
@@ -652,7 +647,7 @@ mod tests {
             assert_eq!(owner(&plan, 203), Some(TrackId::Comms));
             assert_eq!(owner(&plan, 301), Some(TrackId::Comms));
             assert_eq!(plan.comms_description, "discord.exe, discordptb.exe");
-            assert_eq!(plan.game_description, "All other apps (0)");
+            assert_eq!(plan.game_description, "All apps except Comms (0)");
             assert!(plan.feeds.iter().all(|f| f.root));
             assert!(plan.skipped.is_empty());
 
@@ -685,13 +680,15 @@ mod tests {
             ..policy()
         };
         for reach in BOTH {
+            // The game's root gets a feed of its own, which covers its helper; the other apps
+            // are on Game too.
             let plan = plan(&t, &[402, 450], &no_outputs(), &pol, reach);
-            assert_eq!(feeds(&plan, TrackId::Game), [401], "{reach:?}");
+            assert_eq!(feeds(&plan, TrackId::Game), [450, 401], "{reach:?}");
             assert_eq!(owner(&plan, 402), Some(TrackId::Game));
-            assert_eq!(owner(&plan, 450), None); // game-only mode
-            assert_eq!(plan.game_description, "game.exe");
+            assert_eq!(owner(&plan, 450), Some(TrackId::Game));
+            assert_eq!(plan.game_description, "All apps except Comms (2)");
             assert_eq!(plan.comms_description, "Not running");
-            assert!(plan.feeds[0].root);
+            assert!(plan.feeds.iter().find(|f| f.key.pid == 401).unwrap().root);
 
             // A grandchild holds a session.
             let plan = super::plan(&t, &[404], &no_outputs(), &pol, reach);
@@ -702,25 +699,10 @@ mod tests {
             assert_eq!(feeds(&plan, TrackId::Game), want, "{reach:?}");
             assert_eq!(owner(&plan, 404), Some(TrackId::Game));
         }
-        // With "all other" the rest is added.
-        let pol = RoutingPolicy {
-            game_all_other: true,
-            ..pol
-        };
-        let plan = plan(
-            &t,
-            &[402, 450],
-            &no_outputs(),
-            &pol,
-            TreeReach::DirectChildren,
-        );
-        assert_eq!(feeds(&plan, TrackId::Game), [450, 401]);
-        assert_eq!(owner(&plan, 450), Some(TrackId::Game));
-        assert_eq!(plan.game_description, "All other apps (2)");
     }
 
     #[test]
-    fn all_other_mode_with_a_browser() {
+    fn other_apps_with_a_browser() {
         let t = table(vec![
             p(500, 100, "chrome.exe"),
             p(501, 500, "chrome.exe"),
@@ -729,11 +711,11 @@ mod tests {
         ]);
         for reach in BOTH {
             let plan = plan(&t, &[501, 510, 501], &no_outputs(), &policy(), reach);
-            // No game detected: everything else goes to Game; the browser's audio lives in a
-            // utility child, which gets the feed (the browser root has no session).
+            // Everything but comms goes to Game; the browser's audio lives in a utility child,
+            // which gets the feed (the browser root has no session).
             assert_eq!(feeds(&plan, TrackId::Game), [510, 501], "{reach:?}");
             assert_eq!(plan.ownership.len(), 2);
-            assert_eq!(plan.game_description, "All other apps (2)");
+            assert_eq!(plan.game_description, "All apps except Comms (2)");
             assert!(plan.feeds.iter().all(|f| !f.root));
         }
         // The browser root itself also plays: one feed on it covers the child.
@@ -802,7 +784,7 @@ mod tests {
             );
             assert_eq!(
                 plan.game_description,
-                "All other apps (2); not recorded to avoid leaks: explorer.exe"
+                "All apps except Comms (2); not recorded to avoid leaks: explorer.exe"
             );
         }
     }
@@ -819,7 +801,7 @@ mod tests {
             assert!(plan.feeds.is_empty());
             assert_eq!(owner(&plan, 203), Some(TrackId::Comms));
             assert_eq!(plan.comms_description, "Disabled");
-            assert_eq!(plan.game_description, "All other apps (0)");
+            assert_eq!(plan.game_description, "All apps except Comms (0)");
         }
     }
 
@@ -840,12 +822,43 @@ mod tests {
         );
         assert!(plan.feeds.is_empty());
         assert_eq!(owner(&plan, 401), Some(TrackId::Game));
-        assert_eq!(owner(&plan, 450), None);
+        assert_eq!(owner(&plan, 450), Some(TrackId::Game));
         assert_eq!(plan.game_description, "Disabled");
     }
 
     #[test]
-    fn no_game_or_vanished_game_means_all_other() {
+    fn known_routers_are_never_recorded() {
+        // An empty exclusion list: the routers, and what they started, are still left out.
+        let t = table(vec![
+            p(600, 100, "elgato.wavelink.exe"),
+            p(601, 600, "helper.exe"),
+            p(610, 100, "steelseriessonar.exe"),
+            p(620, 100, "voicemeeter8x64.exe"),
+            p(630, 100, "spotify.exe"),
+        ]);
+        let pol = RoutingPolicy {
+            exclude: Vec::new(),
+            ..policy()
+        };
+        for reach in BOTH {
+            let plan = plan(&t, &[600, 601, 610, 620, 630], &no_outputs(), &pol, reach);
+            for pid in [600, 601, 610, 620] {
+                assert_eq!(owner(&plan, pid), None, "{pid}");
+            }
+            assert_eq!(feeds(&plan, TrackId::Game), [630], "{reach:?}");
+            assert_eq!(plan.game_description, "All apps except Comms (1)");
+        }
+        // Every known router, by name.
+        for (i, exe) in KNOWN_AUDIO_ROUTERS.iter().enumerate() {
+            let pid = 700 + i as u32;
+            let t = table(vec![p(pid, 100, exe)]);
+            let plan = plan(&t, &[pid], &no_outputs(), &pol, TreeReach::DirectChildren);
+            assert_eq!(owner(&plan, pid), None, "{exe}");
+        }
+    }
+
+    #[test]
+    fn a_vanished_game_is_ignored() {
         let t = table(vec![p(450, 100, "spotify.exe")]);
         for game_pid in [None, Some(9999)] {
             let pol = RoutingPolicy {
@@ -854,7 +867,7 @@ mod tests {
             };
             let plan = plan(&t, &[450], &no_outputs(), &pol, TreeReach::DirectChildren);
             assert_eq!(feeds(&plan, TrackId::Game), [450]);
-            assert_eq!(plan.game_description, "All other apps (1)");
+            assert_eq!(plan.game_description, "All apps except Comms (1)");
         }
     }
 
@@ -881,12 +894,12 @@ mod tests {
             assert_eq!(feeds(&plan, TrackId::Comms), [802]);
             assert_eq!(plan.skipped.len(), 1);
             assert_eq!(plan.skipped[0].pid, 800);
-            assert!(
-                plan.game_description
-                    .starts_with("launcher.exe; not recorded")
+            assert_eq!(
+                plan.game_description,
+                "All apps except Comms (2); not recorded to avoid leaks: launcher.exe"
             );
         }
-        // Same in "all other" mode with no game: the launcher is an "other" app.
+        // Same with no game detected: the launcher is an "other" app.
         let plan = plan(
             &t,
             &[800, 801, 803],
@@ -955,7 +968,7 @@ mod tests {
     #[test]
     fn pid_reuse_breaks_the_family() {
         let t = table(vec![
-            // 1100 was the launcher of 1000, but pid 1100 now belongs to a newer process.
+            // 1100 was the launcher of 1000, but pid 1100 now belongs to a newer Discord.
             ProcessEntry {
                 pid: 1000,
                 parent_pid: 1100,
@@ -965,7 +978,7 @@ mod tests {
             ProcessEntry {
                 pid: 1100,
                 parent_pid: 100,
-                exe: "launcher.exe".into(),
+                exe: "discord.exe".into(),
                 created: 1900,
             },
             // A Discord child whose parent pid was reused by another discord.exe: the child is a
@@ -984,20 +997,18 @@ mod tests {
             },
         ]);
         assert!(t.parent(1000).is_none());
-        let pol = RoutingPolicy {
-            game_pid: Some(1100),
-            ..policy()
-        };
         let plan = plan(
             &t,
             &[1000, 1201],
             &no_outputs(),
-            &pol,
+            &policy(),
             TreeReach::DirectChildren,
         );
-        assert_eq!(owner(&plan, 1000), None); // not part of the game's family
-        assert_eq!(feeds(&plan, TrackId::Game), [1100]);
-        assert_eq!(feeds(&plan, TrackId::Comms), [1201, 1200]);
+        // Not part of the new Discord's family: the game stays on Game.
+        assert_eq!(owner(&plan, 1000), Some(TrackId::Game));
+        assert_eq!(owner(&plan, 1201), Some(TrackId::Comms));
+        assert_eq!(feeds(&plan, TrackId::Game), [1000]);
+        assert_eq!(feeds(&plan, TrackId::Comms), [1201, 1100, 1200]);
     }
 
     #[test]
@@ -1102,7 +1113,7 @@ mod tests {
     const MIXED_SESSIONS: [u32; 4] = [100, 203, 401, 450];
 
     #[test]
-    fn device_mode_for_game_only() {
+    fn device_mode_for_the_game_track_only() {
         let t = mixed_table();
         let outs = outputs(Some(SYS_OUT));
         for game_pid in [None, Some(401)] {
@@ -1134,7 +1145,7 @@ mod tests {
     }
 
     #[test]
-    fn device_mode_for_comms_only() {
+    fn device_mode_for_the_comms_track_only() {
         let t = mixed_table();
         let outs = outputs(Some(SYS_OUT));
         let apps = policy();

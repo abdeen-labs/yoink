@@ -1043,10 +1043,10 @@ class Run {
   }
 
   /**
-   * Settings, Audio: the Game track records an output device (`An output`) and goes back to the
-   * detected game. The recorder listens to the default output for a few seconds; nothing is
-   * saved from it. The recorder's settings are compared before and after: the test leaves them
-   * as it found them.
+   * Settings, Audio: the Game track records an output device (`An output`) and goes back to
+   * `All apps except Comms`. The recorder listens to the default output for a few seconds;
+   * nothing is saved from it. The recorder's settings are compared before and after: the test
+   * leaves them as it found them.
    */
   async audioOutput() {
     const settingsGet = async () => {
@@ -1068,6 +1068,7 @@ class Run {
         never: never ? [...never.querySelectorAll('[role="group"] button[aria-label^="Remove "]')].map((b) => b.getAttribute('aria-label').slice(7)) : null,
         options: select ? [...select.options].map((o) => o.text) : null,
         help: output?.querySelector('.below .help')?.innerText.trim() ?? null,
+        neverHelp: never?.querySelector('.label-cell .help')?.innerText.trim() ?? null,
       };
     })()`;
     const pick = (label) =>
@@ -1075,15 +1076,17 @@ class Run {
 
     let before = null;
     let shownBefore = null;
-    await this.step('Audio: Game Source has three options, Comms Source two', async () => {
+    await this.step('Audio: Game Source and Comms Source have two options each', async () => {
       before = await settingsGet();
       if (!before?.audio?.game) throw new Error(`settings.get has no audio.game: ${JSON.stringify(before).slice(0, 200)}`);
       shownBefore = await this.page.until(`(() => { const g = ${GAME}; return g && g.sources.length && g.sources.every((s) => !s.disabled) && g.never ? g : null; })()`, 10_000, 'the Game block is not ready', this.win);
       const comms = await this.page.js(`[...document.querySelectorAll('#settings-audio [aria-label="Comms track source"] [role="radio"]')].map((b) => b.innerText.trim())`);
       const game = shownBefore.sources.map((s) => s.label);
-      if (JSON.stringify(game) !== JSON.stringify(['Detected game', 'All apps except chat', 'An output'])) throw new Error(`Game sources ${JSON.stringify(game)}`);
+      if (JSON.stringify(game) !== JSON.stringify(['All apps except Comms', 'An output'])) throw new Error(`Game sources ${JSON.stringify(game)}`);
       if (JSON.stringify(comms) !== JSON.stringify(['Chosen apps', 'An output'])) throw new Error(`Comms sources ${JSON.stringify(comms)}`);
-      if (before.audio.game.source !== 'game_only') throw new Error(`the test profile starts with audio.game.source ${before.audio.game.source}, expected game_only`);
+      if (before.audio.game.source !== 'all_other') throw new Error(`the test profile starts with audio.game.source ${before.audio.game.source}, expected all_other`);
+      if (before.audio.game.exclude.length !== 0 || shownBefore.never.length !== 0) throw new Error(`the Never record list starts with ${JSON.stringify(before.audio.game.exclude)}`);
+      if (!/audio routers/i.test(shownBefore.neverHelp ?? '')) throw new Error(`Never record help line ${JSON.stringify(shownBefore.neverHelp)}`);
       return { game, comms, neverRecord: shownBefore.never.length };
     });
     if (!before || !shownBefore) return;
@@ -1119,8 +1122,8 @@ class Run {
       const def = devices?.find((d) => d.is_default);
       return { status: g.status, before: shownBefore.status, defaultOutput: def?.name ?? null };
     });
-    await this.step('back to Detected game: the Never record list is back unchanged', async () => {
-      if (!(await pick('Detected game'))) throw new Error('no enabled "Detected game" segment');
+    await this.step('back to All apps except Comms: the Never record list is back unchanged', async () => {
+      if (!(await pick('All apps except Comms'))) throw new Error('no enabled "All apps except Comms" segment');
       const g = await this.page.until(`(() => { const g = ${GAME}; return g && g.never ? g : null; })()`, 5_000, 'the Never record list did not come back', this.win);
       if (JSON.stringify(g.never) !== JSON.stringify(shownBefore.never)) throw new Error(`the list was ${JSON.stringify(shownBefore.never)}, now ${JSON.stringify(g.never)}`);
       if (g.options !== null) throw new Error('the Output Select is still shown');

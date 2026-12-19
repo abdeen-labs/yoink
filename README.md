@@ -188,7 +188,7 @@ into three tracks. Choose each track's source in **Settings, Audio**.
 
 | Track | Sources |
 |---|---|
-| **Game** | **Detected game** (default): the game and the programs it started; all other apps while no game is detected. **All apps except chat**: every program except the Comms apps and your **Never record** list. **An output**: one output device. |
+| **Game** | **All apps except Comms** (default): every program except the Comms apps and your **Never record** list, which starts empty. **An output**: one output device. |
 | **Comms** | **Chosen apps** (default): the programs on the Comms list, which starts with Discord, TeamSpeak and Mumble. **An output**: one output device. |
 | **Mic** | The Windows default microphone or a device you choose, with a gain of -20 to +20 dB. |
 
@@ -200,8 +200,9 @@ Things to know:
 
 - **System sounds** belong to no program and are not recorded by the app sources.
 - **The Windows volume mixer applies.** A program muted there is silent in its track.
-- **New programs take a moment.** In "All apps except chat", a program is picked up within 2
+- **New programs take a moment.** In "All apps except Comms", a program is picked up within 2
   seconds of its first sound.
+- **A game started from Discord** is still the game: it goes on Game, not Comms.
 - **Voice chat in a browser** is the browser's sound and cannot be separated from the rest of it.
 
 ### Audio routers
@@ -267,8 +268,8 @@ goes on **Never a game**.
 - The recorder status in the window shows what each track is recording, with a level meter.
 - Check that the track is turned on, and that the program is not muted in the Windows volume
   mixer.
-- **Game:** if a game plays its sound from a separate program, switch the source to **All apps
-  except chat**.
+- **Game:** check that the program is not on the **Never record** list. Audio routers are never
+  recorded by the app source (see [Audio routers](#audio-routers)).
 - **Comms:** the chat program must be on the Comms list. Use `Add app…` while it plays sound.
 - **An output:** "Output not connected" means the device is unplugged or disabled. Otherwise
   check in the Windows volume mixer which output the program really uses.

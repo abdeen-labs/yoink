@@ -80,7 +80,7 @@ export function statusFixture(scenario: MockScenario): RecorderStatus | null {
     },
     buffer: { seconds: 30, seconds_filled: 30, bytes: 71234567, max_bytes: 131072000 },
     audio: {
-      game: { enabled: true, feeds: 3, description: 'All other apps' },
+      game: { enabled: true, feeds: 3, description: 'All apps except Comms (3)' },
       comms: { enabled: true, feeds: 1, description: 'Discord' },
       mic: { enabled: true, feeds: 1, description: 'Microphone (USB Audio)' },
     },

@@ -96,8 +96,7 @@
   });
 
   const gameSources: { value: GameAudioSource; label: string }[] = [
-    { value: 'game_only', label: 'Detected game' },
-    { value: 'all_other', label: 'All apps except chat' },
+    { value: 'all_other', label: 'All apps except Comms' },
     { value: 'device', label: 'An output' },
   ];
   const commsSources: { value: CommsAudioSource; label: string }[] = [
@@ -190,7 +189,7 @@
 <div class="group" hidden={!scopes.game.shown}>
   <SearchScopeProvider scope={scopes.game}>
   {@render header('game', 'Game')}
-  <Row label="Source" paths={['audio.game.source']} dim={!enabled('game')} keywords={gameSources.map((o) => o.label)}>
+  <Row label="Source" paths={['audio.game.source']} dim={!enabled('game')} keywords={['chat', 'voice', ...gameSources.map((o) => o.label)]}>
     {#snippet children()}
       <Segmented
         options={gameSources}
@@ -204,7 +203,13 @@
   {#if s.audio.game.source === 'device'}
     {@render output('game', gameOutputs, false)}
   {:else}
-    <Row label="Never record" paths={['audio.game.exclude']} dim={!enabled('game')} keywords={['Add app', 'exclude', 'apps', 'exe']}>
+    <Row
+      label="Never record"
+      help="Audio routers such as Wave Link, Sonar and Voicemeeter are always skipped."
+      paths={['audio.game.exclude']}
+      dim={!enabled('game')}
+      keywords={['Add app', 'exclude', 'apps', 'exe', 'router']}
+    >
       {#snippet children(id)}
         <AppList
           apps={s.audio.game.exclude}

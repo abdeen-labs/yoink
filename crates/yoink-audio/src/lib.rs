@@ -47,17 +47,17 @@ pub struct RoutingPolicy {
     pub comms_apps: Vec<String>,
     /// Whether the Game track gets feeds.
     pub game_enabled: bool,
-    /// The detected game's root process, if any.
+    /// The detected game's root process, if any. The game and everything it started belong to
+    /// Game even when a comms app started it.
     pub game_pid: Option<u32>,
-    /// Record every other audio-playing process on the Game track, game or not.
-    pub game_all_other: bool,
-    /// Exe names never recorded as "other" apps (audio routers and the like). A process is also
-    /// excluded when one of its ancestors' exe names is listed.
+    /// Exe names never recorded as "other" apps, on top of the
+    /// [known audio routers](router::KNOWN_AUDIO_ROUTERS), which are never recorded whatever
+    /// this says. A process is also excluded when one of its ancestors' exe names is listed.
     pub exclude: Vec<String>,
     /// Pids never recorded (the daemon and the UI), together with their descendants.
     pub own_pids: Vec<u32>,
     /// `Some`: the Game track records this output device (endpoint loopback, D-50) and gets no
-    /// process feeds. `None`: app mode (`game_pid` / `game_all_other`).
+    /// process feeds. `None`: app mode (every app except comms apps and exclusions).
     pub game_device: Option<OutputDevice>,
     /// `Some`: the Comms track records this output device and gets no process feeds. `None`: app
     /// mode (`comms_apps`). Comms apps are still classified as comms either way.
@@ -71,19 +71,15 @@ pub struct RoutingPolicy {
 }
 
 impl Default for RoutingPolicy {
-    /// Everything enabled, no comms apps, no game (so Game records "all other apps"), the known
-    /// audio routers excluded ([`router::KNOWN_AUDIO_ROUTERS`]), default mic at 0 dB.
+    /// Everything enabled, no comms apps, no game, no exclusions of its own (the known audio
+    /// routers are never recorded anyway), default mic at 0 dB.
     fn default() -> Self {
         Self {
             comms_enabled: true,
             comms_apps: Vec::new(),
             game_enabled: true,
             game_pid: None,
-            game_all_other: false,
-            exclude: router::KNOWN_AUDIO_ROUTERS
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            exclude: Vec::new(),
             own_pids: Vec::new(),
             game_device: None,
             comms_device: None,
@@ -127,7 +123,7 @@ pub trait PcmSink: Send {
 pub struct TrackStats {
     /// Open capture clients feeding the track.
     pub feeds: u32,
-    /// What the track records, for display: the game's exe name, `All other apps (N)`, the comms
+    /// What the track records, for display: `All apps except Comms (N)`, the comms
     /// apps, the microphone's name, the output's name (device mode), `Not running`,
     /// `No microphone`, `Output not connected` or `Disabled`.
     pub description: String,

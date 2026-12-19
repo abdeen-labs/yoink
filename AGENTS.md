@@ -511,12 +511,13 @@ not break without saying so.
 
 - The app sources use process loopback and never record "everything except" a program: with an
   audio router that would record the router's mix, voices included.
+- The Game track's app source is **All apps except Comms**: every program except the Comms apps,
+  the Never record list (empty by default) and the audio routers.
 - Programs that started each other are kept together: a game started from Discord counts as the
-  game.
-- Audio routers (Elgato Wave Link, SteelSeries Sonar, Voicemeeter) are never recorded by the app
-  sources, whatever the Never record list says.
-- With **Detected game**, the Game track records all other apps while no game is detected, so
-  desktop clips are not silent.
+  game and goes on Game, not Comms.
+- Audio routers (Elgato Wave Link, SteelSeries Sonar and SteelSeries GG, Voicemeeter, AudioRelay)
+  are never recorded by the app sources, whatever the Never record list says. The rule is built
+  in, so the list never shows them: their names are dropped from it when settings are read.
 - A track set to **An output** records everything on that device. **Default** follows a change of
   the Windows default output within about 2 seconds. An unplugged or disabled output shows
   "Output not connected", gives a silent track and is picked up again within a few seconds.
