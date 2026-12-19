@@ -399,6 +399,67 @@ if ($ffmpegSource) {
         $t.Add("Archive SHA-256:       $($prov.archive_sha256)")
         $t.Add("Source code:           $($prov.source_url)")
         $t.Add("FFmpeg upstream:       https://ffmpeg.org/")
+        # FFmpeg's source does not hold the libraries compiled into ffmpeg.exe, so the notice also
+        # says where theirs is. Their versions are in the archive's README.txt, which is copied
+        # below. Compare this list with that one when the essentials build gains a library.
+        $t.Add('')
+        $t.Add('The source code above is FFmpeg''s own. ffmpeg.exe also has the libraries below built')
+        $t.Add('into it. README.txt, at the end of this file, lists their versions. In a version such as')
+        $t.Add('0.17.5-25-g21b5a54, the part after the "g" is the Git commit. Their source code is at:')
+        $t.Add('')
+        foreach ($lib in @(
+                'amf-headers     https://github.com/GPUOpen-LibrariesAndSDKs/AMF',
+                'aom             https://aomedia.googlesource.com/aom',
+                'avisynth+       https://github.com/AviSynth/AviSynthPlus',
+                'cairo           https://gitlab.freedesktop.org/cairo/cairo',
+                'curl            https://github.com/curl/curl',
+                'ffnvcodec       https://github.com/FFmpeg/nv-codec-headers',
+                'freetype        https://gitlab.freedesktop.org/freetype/freetype',
+                'fribidi         https://github.com/fribidi/fribidi',
+                'game-music-emu  https://github.com/libgme/game-music-emu',
+                'gsm             https://www.quut.com/gsm/',
+                'harfbuzz        https://github.com/harfbuzz/harfbuzz',
+                'lame            https://sourceforge.net/projects/lame/files/lame/',
+                'libass          https://github.com/libass/libass',
+                'libssh          https://www.libssh.org/files/',
+                'libvo-amrwbenc  https://github.com/mstorsjo/vo-amrwbenc',
+                'libvpl          https://github.com/intel/libvpl',
+                'libwebp         https://chromium.googlesource.com/webm/libwebp',
+                'openal-soft     https://github.com/kcat/openal-soft',
+                'opencore-amr    https://sourceforge.net/projects/opencore-amr/files/',
+                'openjpeg2       https://github.com/uclouvain/openjpeg',
+                'openmpt         https://github.com/OpenMPT/openmpt',
+                'opus            https://github.com/xiph/opus',
+                'rubberband      https://github.com/breakfastquay/rubberband',
+                'SDL             https://github.com/libsdl-org/SDL',
+                'speex           https://github.com/xiph/speex',
+                'srt             https://github.com/Haivision/srt',
+                'theora          https://github.com/xiph/theora',
+                'vaapi           https://github.com/intel/libva',
+                'vapoursynth     https://github.com/vapoursynth/vapoursynth',
+                'vidstab         https://github.com/georgmartius/vid.stab',
+                'vmaf            https://github.com/Netflix/vmaf',
+                'vorbis          https://github.com/xiph/vorbis',
+                'vpx             https://chromium.googlesource.com/webm/libvpx',
+                'x264            https://code.videolan.org/videolan/x264',
+                'x265            https://github.com/Multicorewareinc/x265',
+                'xvidcore        https://downloads.xvid.com/downloads/',
+                'zeromq          https://github.com/zeromq/libzmq',
+                'zimg            https://github.com/sekrit-twc/zimg'
+            )) { $t.Add("  $lib") }
+        $t.Add('')
+        $t.Add('README.txt names these libraries too, without their versions:')
+        $t.Add('')
+        foreach ($lib in @(
+                'bzip2           https://sourceware.org/pub/bzip2/',
+                'fontconfig      https://gitlab.freedesktop.org/fontconfig/fontconfig',
+                'gmp             https://gmplib.org/download/gmp/',
+                'gnutls          https://www.gnupg.org/ftp/gcrypt/gnutls/',
+                'libiconv        https://ftp.gnu.org/pub/gnu/libiconv/',
+                'libxml2         https://gitlab.gnome.org/GNOME/libxml2',
+                'xz              https://github.com/tukaani-project/xz',
+                'zlib            https://github.com/madler/zlib'
+            )) { $t.Add("  $lib") }
         foreach ($lf in @($prov.files)) {
             $p = Join-Path (Split-Path -Parent $ffmpegSource) $lf
             if ($lf -ne 'ffmpeg.exe' -and (Test-Path -LiteralPath $p -PathType Leaf)) {

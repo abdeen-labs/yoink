@@ -314,8 +314,9 @@ it downloads.
   gives the expected hash instead of asking gyan.dev.
 
 When the included `ffmpeg.exe` matches that record, the package's `FFMPEG-LICENSE.txt` names its
-version, license, download address and source code address, and `BUILD-INFO.txt` names the
-version; otherwise both say the origin is not recorded.
+version, license, download address and source code address, and where the source code of each
+library built into it is. `BUILD-INFO.txt` names the version. Otherwise both say the origin is not
+recorded.
 
 ## Updates
 
