@@ -2,6 +2,8 @@
 
 # Yoink
 
+[**Download**](https://yoink.abdeen.dev/download) · [Website](https://yoink.abdeen.dev) · [Changelog](CHANGELOG.md)
+
 Yoink is an instant-replay clipper for Windows 11. A small background recorder keeps the last 30
 seconds of your screen in memory and saves them as an MP4 when you press a hotkey. Every clip has
 three separate audio tracks, **Game**, **Comms** (Discord and other voice chat) and **Mic**, so
