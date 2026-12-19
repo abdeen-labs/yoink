@@ -13,7 +13,7 @@
   import Button from '../../lib/ui/Button.svelte';
   import type { StatusMessage } from '../../lib/ui/InlineStatus.svelte';
   import Notes from '../../lib/ui/Notes.svelte';
-  import SettingRow from '../../lib/ui/SettingRow.svelte';
+  import Row from './Row.svelte';
   import UpdatePopover from '../../shell/UpdatePopover.svelte';
 
   interface Props {
@@ -63,7 +63,7 @@
   });
 </script>
 
-<SettingRow label="Version" status={refusal}>
+<Row label="Version" status={refusal} keywords={['update', 'Check now', 'Yoink', version]}>
   {#snippet children()}
     <span class="num value">{version ?? '–'}</span>
     <span class="small state {checkState?.tone ?? ''}" aria-live="polite">{checkState?.text ?? ''}</span>
@@ -80,10 +80,10 @@
       {/if}
     {/if}
   {/snippet}
-</SettingRow>
+</Row>
 <UpdatePopover bind:open={updateOpen} anchor={updateEl} placement="bottom-start" />
 
-<SettingRow label="What's new">
+<Row label="What's new" keywords={['changelog', 'release notes', 'Show']}>
   {#snippet children()}
     <Button
       aria-label={showNotes ? "Hide what's new" : "Show what's new"}
@@ -101,15 +101,15 @@
       </div>
     {/if}
   {/snippet}
-</SettingRow>
+</Row>
 
-<SettingRow label="License">
+<Row label="License" keywords={['Apache-2.0']}>
   {#snippet children()}
     <span class="body value">Apache-2.0</span>
   {/snippet}
-</SettingRow>
+</Row>
 
-<SettingRow label="Third-party notices" status={noticesStatus}>
+<Row label="Third-party notices" status={noticesStatus} keywords={['licenses', 'Open']}>
   {#snippet children()}
     <span title={info && !info.notices ? 'The notices file is not next to the program.' : undefined}>
       <!-- The row's label already says what this opens; the button says what it does. -->
@@ -122,15 +122,15 @@
       </Button>
     </span>
   {/snippet}
-</SettingRow>
+</Row>
 
-<SettingRow label="Logs" status={logsStatus}>
+<Row label="Logs" status={logsStatus} keywords={['Open logs folder']}>
   {#snippet children()}
     <Button onclick={() => void run(() => backend.openLogsFolder(), (m) => (logsStatus = m))}>
       Open logs folder
     </Button>
   {/snippet}
-</SettingRow>
+</Row>
 
 <style>
   .value {

@@ -66,7 +66,7 @@
   ];
 </script>
 
-<Row label="Save replay" paths={['replay.hotkey']} {status}>
+<Row label="Save replay" paths={['replay.hotkey']} {status} keywords={['hotkey', 'shortcut', 'key', 'clip', s.replay.hotkey]}>
   {#snippet children(id)}
     <HotkeyField
       value={s.replay.hotkey}
@@ -81,7 +81,12 @@
   {/snippet}
 </Row>
 
-<Row label="Mode" help="Use Compatibility if a game swallows the hotkey." paths={['replay.hotkey_mode']}>
+<Row
+  label="Mode"
+  help="Use Compatibility if a game swallows the hotkey."
+  paths={['replay.hotkey_mode']}
+  keywords={modeOptions.map((o) => o.label)}
+>
   {#snippet children()}
     <Segmented
       options={modeOptions}

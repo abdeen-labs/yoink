@@ -76,7 +76,7 @@
   // Displays are loaded by Settings.svelte when the recorder connects.
 </script>
 
-<Row label="Recording" status={pauseStatus}>
+<Row label="Recording" status={pauseStatus} keywords={['pause', 'resume', 'on', 'off']}>
   {#snippet children(id)}
     <Toggle
       checked={buffering}
@@ -87,7 +87,7 @@
   {/snippet}
 </Row>
 
-<Row label="Replay length" paths={['replay.seconds']}>
+<Row label="Replay length" paths={['replay.seconds']} keywords={['seconds', 'duration', 'minutes', ...presetOptions.map((o) => o.label)]}>
   {#snippet children(id)}
     <Segmented
       options={presetOptions}
@@ -112,7 +112,12 @@
   {/snippet}
 </Row>
 
-<Row label="When to record" help="Only in games waits until a game is in front." paths={['capture.when']}>
+<Row
+  label="When to record"
+  help="Only in games waits until a game is in front."
+  paths={['capture.when']}
+  keywords={whenOptions.map((o) => o.label)}
+>
   {#snippet children()}
     <Segmented
       options={whenOptions}
@@ -124,7 +129,7 @@
   {/snippet}
 </Row>
 
-<Row label="Always a game" help="For games Yoink does not recognize." paths={['games.always']}>
+<Row label="Always a game" help="For games Yoink does not recognize." paths={['games.always']} keywords={['Add app', 'exe', 'detection']}>
   {#snippet children(id)}
     <AppList
       apps={s.games.always}
@@ -137,7 +142,7 @@
   {/snippet}
 </Row>
 
-<Row label="Never a game" help="For programs Yoink wrongly takes for games." paths={['games.never']}>
+<Row label="Never a game" help="For programs Yoink wrongly takes for games." paths={['games.never']} keywords={['Add app', 'exe', 'detection']}>
   {#snippet children(id)}
     <AppList
       apps={s.games.never}
@@ -150,7 +155,7 @@
   {/snippet}
 </Row>
 
-<Row label="Display" paths={['capture.display']}>
+<Row label="Display" paths={['capture.display']} keywords={['monitor', 'screen', ...displayOptions.map((o) => o.label)]}>
   {#snippet children(id)}
     <Select
       options={displayOptions}
@@ -163,7 +168,7 @@
   {/snippet}
 </Row>
 
-<Row label="Show cursor" paths={['capture.cursor']}>
+<Row label="Show cursor" paths={['capture.cursor']} keywords={['mouse', 'pointer']}>
   {#snippet children(id)}
     <Toggle
       checked={s.capture.cursor}

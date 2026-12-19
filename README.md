@@ -104,7 +104,8 @@ tray menu and delete the folder. Clips and exports are never removed for you.
 
 The recorder starts with Windows by default. Turn that off in **Settings, General, Start with
 Windows**. The replay length, and whether Yoink records always or only while a game is in front,
-are in **Settings, Recording**.
+are in **Settings, Recording**. To find any other setting, type a word into the search field at
+the top of Settings (**Ctrl+F** jumps to it).
 
 ![Settings, Recording: the recording switch, the replay length, when to record, the game lists and the display](.github/screenshots/settings.png)
 

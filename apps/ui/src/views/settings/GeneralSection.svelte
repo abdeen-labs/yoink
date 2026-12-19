@@ -92,7 +92,7 @@
   });
 </script>
 
-<Row label="Start with Windows" paths={['general.start_with_windows']}>
+<Row label="Start with Windows" paths={['general.start_with_windows']} keywords={['startup', 'launch', 'sign in']}>
   {#snippet children(id)}
     <Toggle
       checked={s.general.start_with_windows}
@@ -103,7 +103,7 @@
   {/snippet}
 </Row>
 
-<Row label="Save notification" paths={['general.save_toast']}>
+<Row label="Save notification" paths={['general.save_toast']} keywords={['toast', 'popup']}>
   {#snippet children(id)}
     <Toggle
       checked={s.general.save_toast}
@@ -115,7 +115,7 @@
 </Row>
 
 <!-- One row for the switch and the choice (D-54): choosing a sound turns it on and plays it. -->
-<Row label="Save sound" paths={SOUND_PATHS}>
+<Row label="Save sound" paths={SOUND_PATHS} keywords={['play', ...SAVE_SOUNDS.map((o) => o.label)]}>
   {#snippet children()}
     <Segmented options={SAVE_SOUNDS} value={sound} label="Save sound" disabled={off} onchange={chooseSound} />
     <Button
@@ -131,6 +131,7 @@
   label="Check for updates"
   help="Once a day, Yoink asks GitHub whether there is a newer version. Nothing about you is sent."
   paths={['general.check_for_updates']}
+  keywords={['version', 'update']}
 >
   {#snippet children(id)}
     <Toggle
@@ -142,7 +143,12 @@
   {/snippet}
 </Row>
 
-<Row label="FFmpeg" paths={['export.ffmpeg_path']} status={ffStatus}>
+<Row
+  label="FFmpeg"
+  paths={['export.ffmpeg_path']}
+  status={ffStatus}
+  keywords={['Locate', 'Check again', 'Use automatic', 'export', 'thumbnails', 'PATH']}
+>
   {#snippet children(id)}
     <span class="ffmpeg" role="group" aria-labelledby={id}>
       {#if ffmpeg === null}

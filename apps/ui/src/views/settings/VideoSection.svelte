@@ -103,7 +103,7 @@
   });
 </script>
 
-<Row label="Replay memory">
+<Row label="Replay memory" keywords={['RAM', 'MB', 'estimate']}>
   {#snippet children()}
     <span class="estimate">
       <span class="num">{estimate ? `${approxMb(estimate.typical_bytes)} for ${s.replay.seconds} s` : '–'}</span>
@@ -112,7 +112,7 @@
   {/snippet}
 </Row>
 
-<Row label="Resolution" paths={['video.resolution']}>
+<Row label="Resolution" paths={['video.resolution']} keywords={['size', ...RESOLUTIONS.map((r) => r.label)]}>
   {#snippet children(id)}
     <Select
       options={resolutionOptions}
@@ -124,7 +124,7 @@
   {/snippet}
 </Row>
 
-<Row label="Frame rate" paths={['video.fps']}>
+<Row label="Frame rate" paths={['video.fps']} keywords={['fps', ...fpsOptions.map((o) => o.label)]}>
   {#snippet children()}
     <Segmented
       options={fpsOptions}
@@ -136,7 +136,7 @@
   {/snippet}
 </Row>
 
-<Row label="Bitrate" paths={['video.bitrate_kbps']}>
+<Row label="Bitrate" paths={['video.bitrate_kbps']} keywords={['Mbps', 'quality', 'Use suggested']}>
   {#snippet children(id)}
     <span class="slider">
       <Slider
@@ -177,7 +177,7 @@
   {/snippet}
 </Row>
 
-<Row label="Rate control" paths={['video.rate_control']}>
+<Row label="Rate control" paths={['video.rate_control']} keywords={rateOptions.map((o) => o.label)}>
   {#snippet children()}
     <Segmented
       options={rateOptions}
@@ -189,7 +189,7 @@
   {/snippet}
 </Row>
 
-<Row label="Encoder" paths={['video.encoder']}>
+<Row label="Encoder" paths={['video.encoder']} keywords={['GPU', 'NVIDIA', 'AMD', 'Intel', 'H.264', ...encoderList.map((o) => o.label)]}>
   {#snippet children(id)}
     <Select
       options={encoderList}
@@ -201,7 +201,7 @@
   {/snippet}
 </Row>
 
-<Row label="Encoder preset" paths={['video.preset']}>
+<Row label="Encoder preset" paths={['video.preset']} keywords={presetOptions.map((o) => o.label)}>
   {#snippet children()}
     <Segmented
       options={presetOptions}
@@ -213,7 +213,7 @@
   {/snippet}
 </Row>
 
-<Row label="HDR" paths={['video.hdr_tonemap']}>
+<Row label="HDR" paths={['video.hdr_tonemap']} keywords={['Tone-map HDR to SDR', 'tone mapping']}>
   {#snippet children()}
     <label class="toggle-text">
       <Toggle

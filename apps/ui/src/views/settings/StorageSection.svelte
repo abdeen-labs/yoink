@@ -11,6 +11,7 @@
   import type { StatusMessage } from '../../lib/ui/InlineStatus.svelte';
   import PathText from '../../lib/ui/PathText.svelte';
   import Row from './Row.svelte';
+  import SearchItem from './SearchItem.svelte';
 
   interface Props {
     info: SettingsInfo | null;
@@ -78,6 +79,7 @@
   help="New clips are saved here. Existing clips stay where they are."
   paths={['general.clips_dir']}
   status={clipsStatus}
+  keywords={['Change', 'Open', 'directory', 'path', 'location']}
 >
   {#snippet children(id)}
     <span class="folder" role="group" aria-labelledby={id}>
@@ -90,7 +92,12 @@
   {/snippet}
 </Row>
 
-<Row label="Exports folder" paths={['export.dir']} status={exportsStatus}>
+<Row
+  label="Exports folder"
+  paths={['export.dir']}
+  status={exportsStatus}
+  keywords={['Change', 'Open', 'Use default', 'directory', 'path', 'location']}
+>
   {#snippet children(id)}
     <span class="folder" role="group" aria-labelledby={id}>
       <PathText path={exportsDir} />
@@ -109,7 +116,11 @@
   {/snippet}
 </Row>
 
-{#if count}<p class="small count">{count}</p>{/if}
+{#if count}
+  <SearchItem words={['clips', 'library', 'size', count]}>
+    {#snippet children(shown)}<p class="small count" hidden={!shown}>{count}</p>{/snippet}
+  </SearchItem>
+{/if}
 
 <style>
   .folder {

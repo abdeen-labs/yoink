@@ -10,6 +10,11 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Added
+
+- **Search in Settings.** Type a word such as "bitrate", "mic" or "Glint" in the new search
+  field to see only the settings that match. **Ctrl+F** jumps to it.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

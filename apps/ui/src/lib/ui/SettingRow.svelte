@@ -6,10 +6,14 @@
   the inline status (which wraps below when there is no room, never resizing the control). An
   optional `below` line under it holds occasional text buttons (`Use suggested`), so they come
   and go without moving anything above. The control gets the label's id for `aria-labelledby`.
+  The settings search (8.1) hides a row that is not found (`hidden`: out of the layout, the tab
+  order and the accessibility tree, while the control stays mounted) and marks the found terms
+  in its label and help.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import '../../styles/tokens-settings.css';
+  import { highlightParts } from '../settings-search';
   import InlineStatus, { type StatusMessage } from './InlineStatus.svelte';
 
   interface Props {
@@ -28,17 +32,25 @@
     children: Snippet<[string]>;
     /** A second line under the control (occasional text buttons). */
     below?: Snippet | undefined;
+    /** Not found by the settings search: hidden, still mounted. */
+    hidden?: boolean;
+    /** The search's terms, marked where they appear in the label and help. */
+    terms?: readonly string[];
   }
 
-  let { label, help, status = null, dim = false, onediting, children, below }: Props = $props();
+  let { label, help, status = null, dim = false, onediting, children, below, hidden = false, terms = [] }: Props = $props();
   const uid = $props.id();
   const id = `setting-row-${uid}`;
 </script>
 
-<div class="row" class:dim>
+{#snippet marked(text: string)}
+  {#each highlightParts(text, terms) as part, i (i)}{#if part.hit}<mark class="hit">{part.text}</mark>{:else}{part.text}{/if}{/each}
+{/snippet}
+
+<div class="row" class:dim {hidden}>
   <div class="label-cell">
-    <span class="body name" {id}>{label}</span>
-    {#if help}<span class="small help">{help}</span>{/if}
+    <span class="body name" {id}>{@render marked(label)}</span>
+    {#if help}<span class="small help">{@render marked(help)}</span>{/if}
   </div>
   <div
     class="control"
@@ -63,6 +75,17 @@
     grid-template-columns: var(--set-label-w) minmax(0, 1fr);
     column-gap: var(--set-col-gap);
     align-items: start;
+  }
+
+  .row[hidden] {
+    display: none;
+  }
+
+  /* A found term (8.1): a soft lilac tint behind the text, which keeps its color. */
+  .hit {
+    border-radius: var(--set-hit-r);
+    background: var(--set-hit-bg);
+    color: inherit;
   }
 
   /* The label's first line sits level with the middle of a 32 px control. */

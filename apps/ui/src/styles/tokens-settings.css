@@ -57,6 +57,18 @@
   --set-readout-value-w: 280px;
   --set-readout-pad-y: 4px;
 
+  /* 8.1 Search: the field heads the section index, 8 above the entries. A found term in a label
+     or help line sits on a lilac tint (--candy-4 at 30 %, on a card --fg-0 keeps 8.3:1 and
+     --fg-1 4.7:1), radius 4. No results: a centered block at most 420 wide, 48 from the top; the buddy
+     (64), 12, the sentence, 8, Clear search. */
+  --set-search-gap: 8px;
+  --set-hit-bg: color-mix(in srgb, var(--candy-4) 30%, transparent);
+  --set-hit-r: 4px;
+  --set-noresults-w: 420px;
+  --set-noresults-top: 48px;
+  --set-noresults-gap-buddy: 12px;
+  --set-noresults-gap-action: 8px;
+
   /* 8.1 Add app…: the popover is 320 wide; its list grows to 200 before it scrolls. */
   --set-add-app-w: 320px;
   --set-add-app-list-max-h: 200px;
