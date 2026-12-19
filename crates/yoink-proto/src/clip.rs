@@ -79,6 +79,15 @@ pub struct ClipVideo {
     pub encoder: String,
     /// True if an HDR source was tonemapped to SDR.
     pub hdr_tonemapped: bool,
+    /// True if the clip's time range includes a moment when the capture was let go because a
+    /// game in exclusive fullscreen owned the display (the picture is frozen there;
+    /// the sound is not). Written only when true, so older clips and readers see no change.
+    #[serde(skip_serializing_if = "is_false")]
+    pub picture_frozen: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// One audio track description.
@@ -149,7 +158,8 @@ lenient_struct!(ClipVideo {
     fps,
     bitrate_kbps,
     encoder,
-    hdr_tonemapped
+    hdr_tonemapped,
+    picture_frozen
 });
 lenient_struct!(ClipMetadata {
     app, version, clip_id, created_utc, game, requested_seconds, video
@@ -421,6 +431,17 @@ mod tests {
         assert_eq!(m.tracks, ClipMetadata::default().tracks);
         let text = serde_json::to_string(&m).unwrap();
         assert_eq!(serde_json::from_str::<ClipMetadata>(&text).unwrap(), m);
+    }
+
+    #[test]
+    fn picture_frozen_is_written_only_when_true() {
+        let m: ClipMetadata = serde_json::from_value(meta_json()).unwrap();
+        assert!(!m.video.picture_frozen, "older clips read as not frozen");
+        let mut v = meta_json();
+        v["video"]["picture_frozen"] = json!(true);
+        let m: ClipMetadata = serde_json::from_value(v.clone()).unwrap();
+        assert!(m.video.picture_frozen);
+        assert_eq!(serde_json::to_value(&m).unwrap(), v);
     }
 
     #[test]

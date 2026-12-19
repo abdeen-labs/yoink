@@ -144,9 +144,11 @@
     fps: 60,
     audio_tracks: ['Game', 'Comms', 'Mic'],
     readable: true,
+    picture_frozen: false,
     thumb: null,
     strip: null,
   };
+  const demoFrozen: ClipEntry = { ...demoClip, title: 'Geometry Dash', game: 'Geometry Dash', picture_frozen: true };
   const demoCustom: ClipEntry = { ...demoClip, title: 'Ace on Mirage', file_name: 'Ace on Mirage.mp4', custom_name: true };
   const demoUnreadable: ClipEntry = {
     ...demoClip,
@@ -245,6 +247,7 @@
   const RECORDER_STATES: readonly { scenario: MockScenario; name: string }[] = [
     { scenario: 'buffering', name: 'Recording' },
     { scenario: 'game', name: 'Recording, game known' },
+    { scenario: 'sound-only', name: 'Sound only (a game has the screen to itself)' },
     { scenario: 'paused', name: 'Paused' },
     { scenario: 'waiting', name: 'Waiting for a game' },
     { scenario: 'starting', name: 'Starting' },
@@ -971,6 +974,7 @@
         <span class="small muted">renaming, name taken</span>
         <ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} renaming renameError="A clip with this name already exists." demo="" />
       </div>
+      <div class="clip-case"><span class="small muted">frozen picture</span><ClipCell clip={demoFrozen} thumb={backendUrl(demoThumb)} /></div>
       <div class="clip-case"><span class="small muted">unreadable</span><ClipCell clip={demoUnreadable} /></div>
       <div class="clip-case"><span class="small muted">no thumbnail (FFmpeg missing)</span><ClipCell clip={demoClip} noThumb /></div>
       <div class="clip-case"><span class="small muted">thumbnail loading</span><ClipCell clip={demoClip} /></div>

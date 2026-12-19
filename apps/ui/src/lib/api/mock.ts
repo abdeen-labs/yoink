@@ -2,8 +2,9 @@
 // Copyright 2026 Abdeen Industries
 
 // A Backend with fixtures, used when the page runs in a plain browser (`npm run dev`).
-// `?mock=buffering|game|paused|waiting|starting|error|nodaemon` selects the recorder situation (with
-// an empty library); `?mock=library|library-1000|library-empty|library-missing|library-unreadable|
+// `?mock=buffering|game|sound-only|paused|waiting|starting|error|nodaemon` selects the recorder
+// situation (with an empty library; `sound-only`: a game in exclusive fullscreen has the screen to
+// itself, warning `picture_hidden`); `?mock=library|library-1000|library-empty|library-missing|library-unreadable|
 // library-noffmpeg` selects a library situation (with a buffering recorder). See mock-library.ts.
 // `?mock=editor|editor-noffmpeg|editor-silent|editor-long|editor-edited|editor-missing` opens the
 // editor on real test media (npm run dev:media). See mock-editor.ts. `?mock=editor-export` opens it
@@ -45,6 +46,7 @@ import type {
 export const mockScenarios = [
   'buffering',
   'game',
+  'sound-only',
   'paused',
   'waiting',
   'starting',
@@ -95,6 +97,13 @@ export function statusFixture(scenario: MockScenario): RecorderStatus | null {
         ...base,
         game: { name: 'Counter-Strike 2', exe: 'cs2.exe', pid: 1234 },
         audio: { ...base.audio, game: { enabled: true, feeds: 1, description: 'Counter-Strike 2' } },
+      };
+    case 'sound-only':
+      return {
+        ...base,
+        warnings: ['picture_hidden'],
+        game: { name: 'Geometry Dash', exe: 'GeometryDash.exe', pid: 4321 },
+        audio: { ...base.audio, game: { enabled: true, feeds: 1, description: 'Geometry Dash' } },
       };
     case 'paused':
       return {

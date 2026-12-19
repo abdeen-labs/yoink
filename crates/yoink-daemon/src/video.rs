@@ -15,11 +15,12 @@ use yoink_encode::{EncoderStats, SubmitResult, create_video_encoder};
 use yoink_media::ReplayRing;
 use yoink_proto::settings::Settings;
 use yoink_win::perf::{ThreadPriority, set_current_thread_name, set_current_thread_priority};
-use yoink_win::{ComGuard, GpuDevice, PreciseTimer, QpcClock};
+use yoink_win::{ComGuard, DisplayOwner, GpuDevice, PreciseTimer, QpcClock};
 
 use crate::config;
 use crate::error::{PipelineError, codes};
 use crate::frameclock::{FrameClock, Wake};
+use crate::fullscreen_guard::{self, Action, Guard, HiddenAt, HideHook, Inputs, LOG_PREFIX};
 
 /// Most tokens collected by one `pump` (the slot pool has 6; repeats can hand a token out again,
 /// so allow plenty). Fixed-size so the tick does not allocate.
@@ -106,6 +107,12 @@ pub struct VideoShared {
     /// second (the capture re-reads the display state that often) and after a retarget. Shared
     /// with the saver, so a clip's `hdr_tonemapped` is the state at the time of the save.
     pub hdr: Arc<AtomicBool>,
+    /// The fullscreen guard holds the capture released: the picture is hidden and the clip
+    /// repeats its last picture (status warning `picture_hidden`). Set by the thread.
+    pub picture_hidden: AtomicBool,
+    /// The latest frame-slot time spent with the picture hidden. Set by the thread at every
+    /// such slot; shared with the saver, which marks a clip `picture_frozen` from it.
+    pub picture_hidden_at: Arc<HiddenAt>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -209,6 +216,14 @@ fn run(
     let mut cursor = s.capture.cursor;
     let mut moved: Option<Retargeted> = None;
     shared.monitor.store(p.monitor, Ordering::Release);
+    // The fullscreen guard, fed about four times per second.
+    let guard_every = (fps / 4).max(1);
+    let mut ticks_since_guard = 0u32;
+    let mut owner = OwnerWatch::new(p.monitor);
+    let mut guard = Guard::new();
+    let hide_hook = fullscreen_guard::test_hook().map(|d| HideHook {
+        until: p.clock.now() + duration_hns(d),
+    });
 
     let result = loop {
         if shared.stop.load(Ordering::Acquire) {
@@ -257,7 +272,17 @@ fn run(
                     .compare_exchange(want, 0, Ordering::AcqRel, Ordering::Relaxed);
             let dropped_before = shared.dropped.load(Ordering::Relaxed);
             let t = Instant::now();
-            match retarget(&mut source, shared, want) {
+            let r = retarget(&mut source, shared, want);
+            if r.is_ok() {
+                // A new session is open (on the new display or the old one): start over.
+                if guard.picture_hidden() {
+                    log::info!("{LOG_PREFIX} the recording moved; taking the screen back");
+                }
+                owner = OwnerWatch::new(shared.monitor.load(Ordering::Acquire));
+                guard.reset();
+                shared.picture_hidden.store(false, Ordering::Release);
+            }
+            match r {
                 Err(e) => break Err(e),
                 Ok(Some(from)) => {
                     moved = Some(Retargeted {
@@ -278,6 +303,21 @@ fn run(
                 codes::TEST_FAILURE,
                 format!("{ENV_TEST_FAIL_AFTER} test failure"),
             ));
+        }
+
+        ticks_since_guard += 1;
+        if ticks_since_guard >= guard_every {
+            ticks_since_guard = 0;
+            if let Err(e) = guard_feed(
+                &mut guard,
+                &mut source,
+                shared,
+                p.clock.now(),
+                &mut owner,
+                hide_hook.as_ref(),
+            ) {
+                break Err(e);
+            }
         }
 
         // 1. Collect finished access units and released inputs.
@@ -318,6 +358,9 @@ fn run(
             ),
             Err(e) => break Err(PipelineError::new(codes::CAPTURE_FAILED, e.to_string())),
         };
+        if guard.picture_hidden() {
+            shared.picture_hidden_at.set(pts);
+        }
         match submitted {
             Ok(SubmitResult::Accepted) => {
                 outstanding += 1;
@@ -416,6 +459,112 @@ fn retarget(
                 .map(|()| None)
         }
     }
+}
+
+/// How long the fullscreen guard waits before it opens the display again after it could not
+/// open or read it.
+const OWNER_RETRY: yoink_media::Hns = 5 * yoink_media::HNS_PER_SEC;
+
+/// Whether another program owns the recorded display, for the fullscreen guard. Opens
+/// [`DisplayOwner`] on the first reading, and again at most every [`OWNER_RETRY`] after it
+/// could not be opened or read; meanwhile the display counts as free.
+struct OwnerWatch {
+    monitor: isize,
+    owner: Option<DisplayOwner>,
+    retry_at: yoink_media::Hns,
+    said_watching: bool,
+    said_unavailable: bool,
+}
+
+impl OwnerWatch {
+    fn new(monitor: isize) -> OwnerWatch {
+        OwnerWatch {
+            monitor,
+            owner: None,
+            retry_at: yoink_media::Hns::MIN,
+            said_watching: false,
+            said_unavailable: false,
+        }
+    }
+
+    fn owned(&mut self, now: yoink_media::Hns) -> bool {
+        if self.owner.is_none() {
+            if now < self.retry_at {
+                return false;
+            }
+            self.owner = DisplayOwner::open(self.monitor);
+            if self.owner.is_some() && !self.said_watching {
+                self.said_watching = true;
+                log::info!("{LOG_PREFIX} watching the recorded display");
+            }
+        }
+        match self.owner.as_ref().and_then(DisplayOwner::owned) {
+            Some(owned) => owned,
+            None => {
+                self.owner = None;
+                self.retry_at = now + OWNER_RETRY;
+                if !self.said_unavailable {
+                    self.said_unavailable = true;
+                    log::warn!(
+                        "{LOG_PREFIX} cannot tell whether another program owns the recorded \
+                         display; trying again every 5 s"
+                    );
+                }
+                false
+            }
+        }
+    }
+}
+
+/// One reading of the fullscreen guard (or the test hook's), the action it asks for, one log
+/// line per action, and the published state. A lost device on resume ends the thread (the usual
+/// restart path); any other resume failure is logged and tried again a second later.
+fn guard_feed(
+    guard: &mut Guard,
+    source: &mut FrameSource,
+    shared: &VideoShared,
+    now: yoink_media::Hns,
+    owner: &mut OwnerWatch,
+    hook: Option<&HideHook>,
+) -> Result<(), PipelineError> {
+    let real = Inputs {
+        now,
+        owned: owner.owned(now),
+    };
+    match guard.step(hook.map_or(real, |h| h.apply(real))) {
+        Action::None => {}
+        Action::Suspend => {
+            log::info!(
+                "{LOG_PREFIX} another program owns the recorded display; letting go of the screen"
+            );
+            source.suspend();
+        }
+        Action::Resume => {
+            log::info!("{LOG_PREFIX} the display is free again; taking the screen back");
+            match source.resume() {
+                Ok(()) => {}
+                Err(e @ CaptureError::DeviceLost(_)) => {
+                    return Err(PipelineError::new(
+                        codes::CAPTURE_FAILED,
+                        format!("resume after the fullscreen guard: {e}"),
+                    ));
+                }
+                Err(e) => {
+                    guard.resume_failed();
+                    log::warn!("{LOG_PREFIX} taking the screen back failed ({e}); trying again");
+                }
+            }
+        }
+    }
+    shared
+        .picture_hidden
+        .store(guard.picture_hidden(), Ordering::Release);
+    Ok(())
+}
+
+/// A duration in 100 ns units.
+fn duration_hns(d: Duration) -> yoink_media::Hns {
+    i64::try_from(d.as_nanos() / 100).unwrap_or(i64::MAX)
 }
 
 fn encode_error(e: yoink_encode::EncodeError) -> PipelineError {

@@ -37,6 +37,9 @@ pub struct StatusInputs<'a> {
     pub hotkey_failed: bool,
     /// The current game runs elevated (`game_elevated`; set by game detection).
     pub game_elevated: bool,
+    /// The fullscreen guard has released the capture (`picture_hidden`; set by the video
+    /// thread).
+    pub picture_hidden: bool,
     /// The resolved clips folder.
     pub clips_dir: String,
     /// The current game (none until game detection exists).
@@ -103,6 +106,9 @@ pub fn build(i: &StatusInputs) -> RecorderStatus {
     if i.game_elevated {
         warnings.push(warning::GAME_ELEVATED.to_owned());
     }
+    if i.picture_hidden && i.state == RecorderState::Buffering {
+        warnings.push(warning::PICTURE_HIDDEN.to_owned());
+    }
     RecorderStatus {
         state: i.state,
         error: i.error.map(PipelineError::to_ipc),
@@ -156,6 +162,7 @@ mod tests {
             },
             hotkey_failed: false,
             game_elevated: false,
+            picture_hidden: false,
             clips_dir: r"C:\clips".into(),
             game: None,
         }
@@ -245,6 +252,23 @@ mod tests {
             st.warnings,
             [warning::HOTKEY_UNREGISTERED, warning::GAME_ELEVATED]
         );
+    }
+
+    #[test]
+    fn picture_hidden_only_while_recording() {
+        let s = Settings::default();
+        let mut i = inputs(&s);
+        i.picture_hidden = true;
+        let st = build(&i);
+        // Still recording: sound and the replay go on.
+        assert_eq!(st.state, RecorderState::Buffering);
+        assert_eq!(st.warnings, [warning::PICTURE_HIDDEN]);
+        i.picture_hidden = false;
+        assert!(build(&i).warnings.is_empty());
+        // A leftover flag outside recording is not reported.
+        i.picture_hidden = true;
+        i.state = RecorderState::Paused;
+        assert!(build(&i).warnings.is_empty());
     }
 
     #[test]

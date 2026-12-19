@@ -346,12 +346,14 @@ pub fn save_source(p: &Pipeline) -> SaveSource {
             bitrate_kbps: i.bitrate_kbps,
             encoder: i.encoder.clone(),
             hdr_tonemapped: i.source_hdr && i.hdr_tonemap,
+            picture_frozen: false,
         },
         seconds: i.seconds,
         hdr: Some(HdrNow {
             source: p.video().hdr.clone(),
             tonemap: i.hdr_tonemap,
         }),
+        picture_hidden_at: Some(p.video().picture_hidden_at.clone()),
     }
 }
 

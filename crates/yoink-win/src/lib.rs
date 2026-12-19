@@ -6,6 +6,7 @@
 
 pub mod clock;
 pub mod com;
+pub mod display_owner;
 pub mod error;
 pub mod gpu;
 pub mod perf;
@@ -15,6 +16,7 @@ pub mod util;
 
 pub use clock::QpcClock;
 pub use com::{ComGuard, MfGuard};
+pub use display_owner::DisplayOwner;
 pub use error::{Error, Result, ResultExt};
 pub use gpu::GpuDevice;
 pub use process::{ProcessEntry, ProcessTable};

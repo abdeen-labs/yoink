@@ -83,7 +83,8 @@ fn isolate(cmd: &mut Command, dir: &DataDir) {
         .env_remove("YOINK_TEST_SAVE_AFTER_S")
         .env_remove("YOINK_TEST_BACKOFF_S")
         .env_remove("YOINK_TEST_RETARGET_AFTER_S")
-        .env_remove("YOINK_TEST_FAIL_AUDIO_START");
+        .env_remove("YOINK_TEST_FAIL_AUDIO_START")
+        .env_remove("YOINK_TEST_HIDE_PICTURE_S");
 }
 
 impl Drop for DataDir {

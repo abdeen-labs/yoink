@@ -182,6 +182,7 @@ export function createMockEditor(scenario: EditorScenario | null, library: MockL
       fps: media.fps,
       audio_tracks: media.tracks.map((t) => t.name),
       readable: true,
+      picture_frozen: false,
       thumb: null,
       strip: null,
     };

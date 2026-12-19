@@ -59,6 +59,7 @@ mod error;
 mod feedback;
 mod ffmpeg_find;
 mod frameclock;
+mod fullscreen_guard;
 mod game_state;
 mod game_watch;
 mod handlers;

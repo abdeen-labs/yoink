@@ -188,6 +188,69 @@ fn hw_retarget_keeps_output_size_and_delivers() {
     assert_eq!(src.stats().starved, 0);
 }
 
+/// `suspend` lets go of the session: only repeats, no error, no arrivals; `resume` brings fresh
+/// frames back, and every token comes back through both.
+#[test]
+#[ignore = "hardware"]
+fn hw_suspend_and_resume() {
+    let e = env();
+    let (mx, my, _, _) = monitor_rect(e.monitor);
+    let anim = AnimWindow::show(mx + 200, my + 200, 320, 180);
+    let cfg = config(CaptureTarget::Monitor(e.monitor), Some(1080));
+    let mut src = FrameSource::new(&e.gpu, Arc::clone(&e.clock), &cfg).expect("FrameSource");
+
+    let before = drive(&mut src, &e.clock, &e.timer, 60, 90, 2).expect("drive before");
+    println!("before suspend: fresh {} of 90", before.fresh);
+    assert!(
+        before.fresh > 30,
+        "only {} fresh before suspend",
+        before.fresh
+    );
+    assert!(!src.is_suspended());
+
+    src.suspend();
+    assert!(src.is_suspended());
+    let arrived = src.stats().frames_arrived;
+    // About a second: past the once-per-second health check, which must still pass.
+    let held = drive(&mut src, &e.clock, &e.timer, 60, 70, 2).expect("drive while suspended");
+    println!(
+        "suspended: fresh {} of 70, arrived {} -> {} (animation presents {})",
+        held.fresh,
+        arrived,
+        src.stats().frames_arrived,
+        anim.presents()
+    );
+    assert_eq!(held.fresh, 0, "fresh frames while suspended");
+    assert_eq!(held.violations, 0);
+    assert_eq!(
+        src.stats().frames_arrived,
+        arrived,
+        "frames arrived while suspended"
+    );
+    assert_eq!(src.outstanding_tokens(), 0);
+    // A second suspend changes nothing.
+    src.suspend();
+    assert!(src.is_suspended());
+
+    src.resume().expect("resume");
+    assert!(!src.is_suspended());
+    let after = drive(&mut src, &e.clock, &e.timer, 60, 90, 2).expect("drive after resume");
+    println!(
+        "after resume: fresh {} of 90, arrived {}",
+        after.fresh,
+        src.stats().frames_arrived - arrived
+    );
+    assert!(after.fresh > 30, "only {} fresh after resume", after.fresh);
+    assert!(src.stats().frames_arrived > arrived);
+    assert_eq!(after.violations, 0);
+    // resume with a session open is a no-op.
+    src.resume().expect("second resume");
+    assert_eq!(src.outstanding_tokens(), 0);
+    let st = src.stats();
+    assert_eq!(st.frames_used + st.frames_repeated, 90 + 70 + 90);
+    assert_eq!(st.starved, 0);
+}
+
 /// A capture restarted on a fresh thread after every earlier COM thread has gone (what a pipeline
 /// restart does). Regression test for the windows-rs factory cache outliving the MTA.
 #[test]

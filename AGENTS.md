@@ -485,6 +485,21 @@ not break without saying so.
   buffer. A pause from the tray is not remembered when the recorder restarts.
 - With Display set to Auto, the recording follows the game between displays driven by the GPU it
   started on, and not to a display on another adapter.
+- The fullscreen guard: about four times a second the recorder asks Windows whether another
+  program owns the recorded display exclusively (`D3DKMTCheckVidPnExclusiveOwnership`), which a
+  game in true exclusive fullscreen does and a fullscreen game with fullscreen optimizations does
+  not. Owned for about a second without a break: the recorder lets go of the capture and records
+  sound only, so Windows draws the game's mouse pointer again; sound, the replay and saving go
+  on, and the last picture repeats. Free again for about a second without a break: it takes the
+  capture back. Shorter flickers change nothing; a move to another display starts over. An
+  answer it cannot read counts as free.
+- While it holds, the status carries the warning `picture_hidden` (the state stays recording),
+  the top bar reads **Sound only** and the tray tooltip says so; the tray icon does not change,
+  and nothing pops up, takes focus or plays a sound. A clip whose time includes such a moment
+  has `video.picture_frozen` in its metadata and shows **Frozen picture**. Each step is one
+  `fullscreen guard:` line in `yoinkd.log`. The test hook `YOINK_TEST_HIDE_PICTURE_S` (honored
+  only when the profile is not the default one) makes the guard see the display as owned for
+  that many seconds after each pipeline start.
 
 **Hotkey and feedback**
 
@@ -615,6 +630,9 @@ have not yet been through hands-on testing:
 - launchers and anti-cheat restarts;
 - a live voice call, and a call through an audio router;
 - exclusive fullscreen, elevated games and Compatibility hotkey mode in a game;
+- the fullscreen guard with a real game that takes the display for itself (it has only been run
+  against test programs that do), whether the game then keeps its mouse pointer, and the fix
+  steps;
 - AMD and Intel hardware encoders;
 - HDR displays, two monitors, sleep and lock, unplugging devices, long sessions;
 - following a change of the Windows default output;

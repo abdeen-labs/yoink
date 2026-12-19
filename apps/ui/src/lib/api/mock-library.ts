@@ -80,7 +80,13 @@ function titleFor(stem: string, game: string | null): [string, boolean] {
 
 let idCounter = 0;
 
-function makeClip(dir: string, game: string | null, created: Date, duration: number, opts: { name?: string } = {}): ClipEntry {
+function makeClip(
+  dir: string,
+  game: string | null,
+  created: Date,
+  duration: number,
+  opts: { name?: string; frozen?: boolean } = {},
+): ClipEntry {
   const folder = game ?? 'Desktop';
   const stem = opts.name ?? `${folder} ${stamp(created)}`;
   const fileName = `${stem}.mp4`;
@@ -102,6 +108,7 @@ function makeClip(dir: string, game: string | null, created: Date, duration: num
     fps: 60,
     audio_tracks: ['Game', 'Comms', 'Mic'],
     readable: true,
+    picture_frozen: opts.frozen ?? false,
     thumb: null,
     strip: null,
   };
@@ -124,6 +131,7 @@ function unreadable(dir: string, name: string, created: Date): ClipEntry {
     fps: 0,
     audio_tracks: [],
     readable: false,
+    picture_frozen: false,
     thumb: null,
     strip: null,
   };
@@ -156,6 +164,8 @@ function regularFixture(dir: string, now: Date): ClipEntry[] {
   clips.push(makeClip(dir, 'Counter-Strike 2', t(20, 15, 1), 30.6, { name: 'Ace on Mirage' }));
   clips.push(makeClip(dir, null, t(18, 2, 2), 45.3, { name: 'Bug repro for the devs' }));
   clips.push(makeClip(dir, 'Valorant', t(22, 30, 4), 3723.2));
+  // A clip whose picture froze while a game had the screen to itself (D-59).
+  clips.push(makeClip(dir, 'Geometry Dash', t(19, 20, 1), 30.6, { frozen: true }));
   clips.push(unreadable(dir, 'broken recording.mp4', t(17, 45, 1)));
   return clips;
 }
@@ -488,6 +498,7 @@ export function createMockLibrary(scenario: LibraryScenario | null): MockLibrary
         fps: 60,
         audio_tracks: ['Game', 'Comms', 'Mic'],
         readable: true,
+        picture_frozen: false,
         thumb: null,
         strip: null,
       });

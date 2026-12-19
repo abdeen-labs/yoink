@@ -128,6 +128,14 @@ Over a game in exclusive fullscreen the notification is not shown, because a win
 minimize the game. Choose a sound under **Settings, General, Save sound** for a confirmation
 there: Glint, Bloop or Marimba. Choosing one plays it, and so does the play button beside them.
 
+Some games in real (exclusive) fullscreen take the display for themselves and send their picture
+straight to it, around Windows. Yoink gets no picture from them, and holding on to the screen
+would make the game's mouse pointer disappear. While a game has the display to itself like that,
+Yoink lets go of the screen by itself and keeps recording sound: the status at the top of the
+window reads **Sound only**, the tray tooltip says so, and clips saved meanwhile show a still
+picture and are marked **Frozen picture** in the library. Yoink takes the screen back when the
+game gives the display up. See [Troubleshooting](#troubleshooting) for what to try.
+
 The tray icon is a yellow saucer with its beam on while recording, a gray saucer without the
 beam while paused, starting or waiting for a game, and gray with a red dot on an error. Click it to open the window; right-click it to save, pause
 recording, open the clips folder or quit.
@@ -260,10 +268,12 @@ logs.
 
 **In a fullscreen game the mouse pointer disappears, or clips show a frozen picture**
 
-Some games in real (exclusive) fullscreen, often OpenGL games such as Geometry Dash, send their
-picture straight to the display, around Windows. Screen recording does not see that picture, and
-while Yoink records the screen such a game can lose its mouse pointer. Clips saved there have
-their sound and a frozen picture. Things to try, in this order; none of them helps with every
+Some games in real (exclusive) fullscreen take the display for themselves and send their picture
+straight to it, around Windows, where screen recording does not see it. While a game has the
+display to itself like that, Yoink lets go of the screen by itself, so that the game keeps its
+mouse pointer, and records sound only (the status reads **Sound only**). Clips saved meanwhile
+are marked **Frozen picture**, and Yoink takes the screen back when the game gives the display
+up. To get the picture into your clips, try these, in this order; none of them helps with every
 game:
 
 1. In the game's own settings, switch to borderless or windowed fullscreen. In Geometry Dash,
@@ -276,9 +286,8 @@ game:
 4. If **Disable fullscreen optimizations** is turned on for the game (in the Properties of its
    `.exe`, under Compatibility), turn it off.
 
-If the game still loses its pointer, turn off **Recording** in the tray menu while you play it.
-Or set **Settings, Recording, When to record** to **Only in games** and add the game to **Never
-a game**: Yoink then leaves the screen alone while that game is in front.
+The same steps are under **How to fix** in the window: in the recorder status, on such a clip in
+the editor, and in **Settings, Recording, Fullscreen games**.
 
 **A game is not recognized, or clips are named "Desktop"**
 
@@ -349,8 +358,8 @@ run:
   GPU. Choose that display by name instead.
 - The hotkey may not work while a game running as administrator is in front.
 - There is no notification over exclusive-fullscreen games; use the save sound.
-- A game in exclusive fullscreen that sends its picture straight to the display can lose its
-  mouse pointer while Yoink records, and its clips then show a frozen picture. See
+- A game in real (exclusive) fullscreen that has the display to itself is recorded as sound
+  only, with a still picture, until it gives the display up. See
   [Troubleshooting](#troubleshooting).
 - A clip can be up to one second longer than the replay length.
 - While the PC is locked the recorder pauses, and after sleep the recording starts

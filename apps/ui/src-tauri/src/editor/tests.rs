@@ -184,6 +184,31 @@ pub(crate) fn rt() -> tokio::runtime::Runtime {
 // ---------------------------------------------------------------------------------------------
 // clip_open
 
+/// A clip whose metadata says the picture froze (D-59) is listed and opened with the flag.
+#[test]
+fn frozen_picture_flag_travels() {
+    let t = TempDir::new("frozen");
+    let file = t
+        .path()
+        .join("clips")
+        .join("Desktop")
+        .join("Desktop 2026-12-17 21-04-33.mp4");
+    let mut v: serde_json::Value =
+        serde_json::from_str(&meta("5b0c7f2e-1d3a-4c5b-9e8f-0a1b2c3d4e5f", &STD_TRACKS)).unwrap();
+    v["video"]["picture_frozen"] = serde_json::json!(true);
+    write_clip(&file, &v.to_string(), [false, false, false]);
+    let lib = Library::new(t.paths());
+    let listed = lib
+        .list()
+        .clips
+        .into_iter()
+        .find(|c| Path::new(&c.path) == file)
+        .unwrap();
+    assert!(listed.picture_frozen);
+    let open = Editor::new(Arc::clone(&lib)).open_blocking(&file).unwrap();
+    assert!(open.clip.picture_frozen);
+}
+
 #[test]
 fn open_generated_clip() {
     let t = TempDir::new("open");
@@ -226,6 +251,7 @@ fn open_generated_clip() {
     );
     assert_eq!(open.edit, EditState::default_for(id));
     assert!(!open.ffmpeg, "open_blocking never looks for FFmpeg");
+    assert!(!open.clip.picture_frozen, "a clip without the flag");
 
     // The same file outside the clips folder opens too, but is not in the library.
     let outside = t.path().join("elsewhere").join("clip.mp4");

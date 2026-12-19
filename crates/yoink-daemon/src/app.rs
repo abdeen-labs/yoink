@@ -149,6 +149,7 @@ impl App {
         let shell = ShellUi::new(hwnd);
         let away = AwayWatch::new(hwnd);
         crate::audio_retry::arm_test_hook();
+        crate::fullscreen_guard::arm_test_hook(&paths.profile);
 
         let pipe =
             yoink_proto::paths::pipe_name(&paths.profile, yoink_win::util::current_session_id());
@@ -390,6 +391,11 @@ impl App {
             hotkey: self.hotkey.status(),
             hotkey_failed: self.hotkey.failed(),
             game_elevated: self.game_elevated,
+            picture_hidden: self.sup.pipeline().is_some_and(|p| {
+                p.video()
+                    .picture_hidden
+                    .load(std::sync::atomic::Ordering::Acquire)
+            }),
             clips_dir: self.paths.clips_dir(&self.settings).display().to_string(),
             game: self.current_game().cloned(),
         })

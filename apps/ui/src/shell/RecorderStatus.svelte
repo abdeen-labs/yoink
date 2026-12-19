@@ -4,6 +4,7 @@
 <script lang="ts">
   import type { ConnectionInfo, RecorderStatus } from '../lib/api/types';
   import { formatSeconds, formatVideoMode } from '../lib/format';
+  import { pictureHidden, SOUND_ONLY_WORD } from '../lib/fullscreen';
   import { recorder, recorderView, type RecorderView } from '../lib/stores/recorder.svelte';
   import StatusPopover from './StatusPopover.svelte';
 
@@ -31,7 +32,11 @@
     nodaemon: { tone: 'muted', ring: true },
   };
 
+  /** A game has the screen to itself: recording sound only (D-59). */
+  const soundOnly = $derived(pictureHidden(stat) && (view === 'buffering' || view === 'game'));
+
   const word = $derived.by(() => {
+    if (soundOnly) return SOUND_ONLY_WORD;
     switch (view) {
       case 'buffering':
         return 'Recording';
@@ -57,7 +62,7 @@
     return parts.join(' · ');
   });
 
-  const dot = $derived(DOTS[view]);
+  const dot = $derived(soundOnly ? { tone: 'warn', ring: false } : DOTS[view]);
   let open = $state(false);
   let button: HTMLButtonElement | undefined = $state();
 </script>
@@ -72,7 +77,7 @@
   onclick={() => (open = !open)}
 >
   <span class="dot {dot.tone}" class:ring={dot.ring} aria-hidden="true"></span>
-  <span class="word label">{word}</span>
+  <span class="word label" class:warn-word={soundOnly}>{word}</span>
   {#if details}<span class="details num">{details}</span>{/if}
 </button>
 
@@ -140,6 +145,10 @@
     max-width: var(--status-word-max);
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .warn-word {
+    color: var(--warn);
   }
 
   .details {

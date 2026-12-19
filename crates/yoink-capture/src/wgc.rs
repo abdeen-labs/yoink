@@ -244,6 +244,11 @@ impl Shared {
         self.generation.fetch_add(1, Ordering::AcqRel);
     }
 
+    /// Drops any frame waiting in the latest-frame slot (the session that made it is gone).
+    pub(crate) fn clear_frames(&self) {
+        self.lock().frames.clear();
+    }
+
     fn reset_for_new_pool(&self, size: SizeInt32) {
         let mut l = self.lock();
         l.frames.clear();

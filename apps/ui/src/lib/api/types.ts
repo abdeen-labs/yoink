@@ -76,7 +76,7 @@ export interface IpcError {
 export type RecorderState = 'starting' | 'buffering' | 'paused' | 'waiting' | 'error';
 export type PausedReason = 'user' | 'locked' | 'sleep';
 /** Known values of `RecorderStatus.warnings`; others may appear. */
-export type Warning = 'hotkey_unregistered' | 'game_elevated';
+export type Warning = 'hotkey_unregistered' | 'game_elevated' | 'picture_hidden';
 export type HotkeyMode = 'register' | 'hook';
 
 export interface GameInfo {
@@ -436,6 +436,11 @@ export interface ClipEntry {
   audio_tracks: string[];
   /** False: the file could not be read as a clip; numeric fields are 0. */
   readable: boolean;
+  /**
+   * The picture stands still in part of the clip: a game in exclusive fullscreen had the screen
+   * to itself and only the sound was recorded (the clip's `video.picture_frozen`).
+   */
+  picture_frozen: boolean;
   /** Absolute path of the cached thumbnail, if it already exists. */
   thumb: string | null;
   /** The cached filmstrip, if it already exists. */

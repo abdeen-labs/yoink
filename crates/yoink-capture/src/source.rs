@@ -51,6 +51,8 @@ pub struct FrameSource {
     display_state: DisplayState,
     next_check: Hns,
     error: Option<CaptureError>,
+    /// The session was let go on purpose ([`suspend`](Self::suspend)); the last picture repeats.
+    suspended: bool,
     used: u64,
     repeated: u64,
     starved: u64,
@@ -138,6 +140,7 @@ impl FrameSource {
             display_state,
             next_check,
             error: None,
+            suspended: false,
             used: 0,
             repeated: 0,
             starved: 0,
@@ -156,7 +159,8 @@ impl FrameSource {
     ///
     /// The newest captured frame is used if its timestamp is before `slot_time + interval / 2`;
     /// otherwise, or if nothing new arrived, the previous slot is handed out again
-    /// (`fresh = false`). Before the first frame, a black picture is handed out.
+    /// (`fresh = false`). Before the first frame, a black picture is handed out. Without a
+    /// session (after [`suspend`](Self::suspend)) every slot is a repeat.
     pub fn frame_for_slot(
         &mut self,
         slot_time: Hns,
@@ -165,13 +169,17 @@ impl FrameSource {
         if let Some(e) = &self.error {
             return Err(e.clone());
         }
-        if self.shared.closed.load(Ordering::Acquire) {
+        if self.session.is_some() && self.shared.closed.load(Ordering::Acquire) {
             return Err(self.fail(CaptureError::ItemClosed));
         }
         let now = self.clock.now();
         if now >= self.next_check {
             self.next_check = now + CHECK_INTERVAL;
             self.periodic_check()?;
+        }
+        if self.session.is_none() {
+            // Nothing can arrive; a frame a closing session's callback stored late is not used.
+            return Ok(self.repeat());
         }
 
         let interval = interval.max(1);
@@ -271,6 +279,9 @@ impl FrameSource {
             if let Some(s) = &self.session {
                 log::info!("capture pool format -> {:?}", want);
                 self.shared.set_format(&s.pool, want);
+            } else {
+                // No pool: the next session starts in this format.
+                self.shared.set_expected_format(want);
             }
         }
         Ok(())
@@ -292,26 +303,17 @@ impl FrameSource {
 
     /// Switches to another monitor or window. The output size stays as it is (the new source is
     /// scaled and letterboxed into it), so the encoder and the ring are not disturbed. The last
-    /// picture repeats until the new source delivers.
+    /// picture repeats until the new source delivers. Ends a suspension: the new session is
+    /// open afterward.
     pub fn retarget(&mut self, target: CaptureTarget) -> Result<(), CaptureError> {
         if matches!(self.error, Some(CaptureError::DeviceLost(_))) {
             return Err(self.error.clone().expect("checked"));
         }
         // Stop the old session first so its callback stops filling the latest-frame slot.
-        self.session = None;
+        self.close_session();
+        self.suspended = false;
         self.target = target;
-        let state = self.display.query(monitor_of(target));
-        self.display_state = state;
-        let format = pool_format(state.hdr, self.hdr_tonemap);
-        if format == DXGI_FORMAT_R16G16B16A16_FLOAT {
-            self.converter.prepare_hdr()?;
-        }
-        self.shared.set_expected_format(format);
-        let session = Session::start(&self.shared, target, self.cursor, self.min_interval)?;
-        self.source_size = session.source_size();
-        self.session = Some(session);
-        self.error = None;
-        self.converter.prepare_sdr(self.source_size)?;
+        self.open_session()?;
         log::info!(
             "capture retargeted: source {}x{} into {}x{}",
             self.source_size.0,
@@ -319,6 +321,67 @@ impl FrameSource {
             self.out.0,
             self.out.1
         );
+        Ok(())
+    }
+
+    /// Lets go of the capture: closes the WGC session, its frame pool and item, and keeps
+    /// everything else (output size, converter, slots, target, cursor setting). Until
+    /// [`resume`](Self::resume) or [`retarget`](Self::retarget), [`frame_for_slot`] hands out
+    /// the last picture as a repeat and reports no error for the missing session; the
+    /// once-per-second health check still runs. No-op when already suspended.
+    ///
+    /// [`frame_for_slot`]: Self::frame_for_slot
+    pub fn suspend(&mut self) {
+        if self.suspended {
+            return;
+        }
+        self.close_session();
+        self.suspended = true;
+    }
+
+    /// Starts a session on the same target again, with the current cursor setting, display
+    /// state and pool format. No-op when a session is open. On failure the source stays
+    /// suspended and the call can be repeated.
+    pub fn resume(&mut self) -> Result<(), CaptureError> {
+        if self.session.is_some() {
+            self.suspended = false;
+            return Ok(());
+        }
+        if matches!(self.error, Some(CaptureError::DeviceLost(_))) {
+            return Err(self.error.clone().expect("checked"));
+        }
+        self.open_session()?;
+        self.suspended = false;
+        Ok(())
+    }
+
+    /// True between [`suspend`](Self::suspend) and the next successful
+    /// [`resume`](Self::resume) or [`retarget`](Self::retarget).
+    pub fn is_suspended(&self) -> bool {
+        self.suspended
+    }
+
+    /// Drops the session (its `Drop` closes the session, the pool and the item) and empties the
+    /// latest-frame slot, so no frame of the old session is handed out after a later start.
+    fn close_session(&mut self) {
+        self.session = None;
+        self.shared.clear_frames();
+    }
+
+    /// Starts a session on `self.target` with the display state read now.
+    fn open_session(&mut self) -> Result<(), CaptureError> {
+        let state = self.display.query(monitor_of(self.target));
+        self.display_state = state;
+        let format = pool_format(state.hdr, self.hdr_tonemap);
+        if format == DXGI_FORMAT_R16G16B16A16_FLOAT {
+            self.converter.prepare_hdr()?;
+        }
+        self.shared.set_expected_format(format);
+        let session = Session::start(&self.shared, self.target, self.cursor, self.min_interval)?;
+        self.source_size = session.source_size();
+        self.session = Some(session);
+        self.error = None;
+        self.converter.prepare_sdr(self.source_size)?;
         Ok(())
     }
 

@@ -2,7 +2,7 @@
 // Copyright 2026 Abdeen Industries
 
 //! Hardware tests of recovery (architecture 11.4): lock and unlock, suspend and resume, a
-//! display change with nothing changed, the audio engine retry.
+//! display change with nothing changed, the audio engine retry, the fullscreen guard.
 //!
 //! Nothing here locks the session, sleeps the machine or touches a display. The session, power
 //! and display messages are posted to the main window of the recorder the test itself started
@@ -17,7 +17,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WTS_SESSION_UNLOCK,
 };
 use windows::core::w;
-use yoink_proto::status::{ClipSaved, PausedReason, RecorderState, RecorderStatus};
+use yoink_proto::clip::ClipMetadata;
+use yoink_proto::status::{ClipSaved, PausedReason, RecorderState, RecorderStatus, warning};
 
 use super::ipc::{log_text, shutdown, start};
 use super::pipe_client::*;
@@ -291,5 +292,88 @@ fn hw_recovery_audio_retry() {
         .count();
     println!("audio tracks with samples: {with_audio}");
     assert!(with_audio >= 1, "no audio reached the ring after the retry");
+    shutdown(&mut d, &mut c);
+}
+
+fn picture_hidden(s: &RecorderStatus) -> bool {
+    s.warnings.iter().any(|w| w == warning::PICTURE_HIDDEN)
+}
+
+fn clip_meta(path: &Path) -> ClipMetadata {
+    let info = yoink_mp4::read_clip_info(path).unwrap();
+    serde_json::from_str(info.meta_json.as_deref().expect("metadata")).expect("parse")
+}
+
+/// The fullscreen guard, driven by `YOINK_TEST_HIDE_PICTURE_S` (no game needed): the status
+/// reports `picture_hidden` about 1 s after the pipeline starts while the state stays
+/// `buffering`; a clip saved then is saved with its sound and carries `picture_frozen`; about
+/// 1 s after the hook ends the warning clears, a later clip is not marked, and the log tells the
+/// story. Assumes no program owns the display exclusively (do not run while a game is played).
+#[test]
+#[ignore = "hardware"]
+fn hw_fullscreen_guard_hook() {
+    let dir = DataDir::new("fullscreen-guard");
+    let t0 = Instant::now();
+    let mut d = start(&dir, &[("YOINK_TEST_HIDE_PICTURE_S", "10")]);
+    let mut c = Client::hello();
+    wait_buffering(&mut c, Duration::from_secs(15));
+    let (s, _) = poll(&mut c, Duration::from_secs(8), picture_hidden);
+    let at = t0.elapsed();
+    println!("picture_hidden after {} ms", at.as_millis());
+    assert_eq!(s.state, RecorderState::Buffering, "still recording");
+    assert!(at >= Duration::from_secs(1), "released before 1 s");
+    wait_log_count(
+        &dir,
+        "fullscreen guard: another program owns the recorded display",
+        1,
+        Duration::from_secs(5),
+    );
+
+    // A clip during the hold: saved, with its sound, marked. The guard let go about a second
+    // after the start, so wait until the replay holds the 3 s the clip asks for.
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(picture_hidden(&c.status()), "the hold ended early");
+    let held: ClipSaved =
+        serde_json::from_value(c.call("clip.save", json!({"seconds": 3})).unwrap()).unwrap();
+    validate_clip(Path::new(&held.path), 3.0, 4.1);
+    let info = yoink_mp4::read_clip_info(Path::new(&held.path)).unwrap();
+    let with_audio = info
+        .tracks
+        .iter()
+        .filter(|t| t.kind == TrackKind::Audio && t.sample_count > 0)
+        .count();
+    println!("clip during the hold: audio tracks with samples: {with_audio}");
+    assert!(
+        with_audio >= 1,
+        "no sound in the clip saved during the hold"
+    );
+    assert!(clip_meta(Path::new(&held.path)).video.picture_frozen);
+
+    // The hook ends 10 s after the pipeline started; the free display brings the capture back.
+    let (_, took) = poll(&mut c, Duration::from_secs(12), |s| !picture_hidden(s));
+    println!("picture back {} ms later", took.as_millis());
+    assert_eq!(c.status().state, RecorderState::Buffering);
+    let log = wait_log_count(
+        &dir,
+        "fullscreen guard: the display is free again",
+        1,
+        Duration::from_secs(5),
+    );
+    assert!(
+        log.contains("fullscreen guard: watching the recorded display"),
+        "{log}"
+    );
+    assert_eq!(
+        log.matches("pipeline started in").count(),
+        1,
+        "the pipeline restarted:\n{log}"
+    );
+
+    // Long enough after the hold, a clip is not marked.
+    std::thread::sleep(Duration::from_secs(5));
+    let after: ClipSaved =
+        serde_json::from_value(c.call("clip.save", json!({"seconds": 3})).unwrap()).unwrap();
+    validate_clip(Path::new(&after.path), 3.0, 4.1);
+    assert!(!clip_meta(Path::new(&after.path)).video.picture_frozen);
     shutdown(&mut d, &mut c);
 }

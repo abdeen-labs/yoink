@@ -11,10 +11,12 @@
   import { onDestroy, tick } from 'svelte';
   import { backend, type ClipEntry, type FilmstripInfo } from '../../lib/api';
   import { bytesWords, durationWords, formatBytes, formatClock, formatDuration } from '../../lib/format';
+  import { FROZEN_BADGE, FROZEN_BADGE_TIP, showFrozenBadge } from '../../lib/fullscreen';
   import GameDot from '../../lib/ui/GameDot.svelte';
   import Spark from '../../lib/ui/Spark.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
   import { tokenMs } from '../../lib/ui/tokens';
+  import { tooltip } from '../../lib/ui/tooltip-action.svelte';
 
   interface Props {
     clip: ClipEntry;
@@ -76,10 +78,19 @@
     clip.custom_name ? `${clip.game ?? 'Desktop'} · ${time} · ${size}` : `${time} · ${size}`,
   );
   /** A clip without a thumbnail shows a sparkle (5.2); one still loading shows --bg-1 only. */
+  /** The picture stands still in part of the clip (D-59). */
+  const frozen = $derived(showFrozenBadge(clip));
   const placeholder = $derived(!thumb && (!clip.readable || noThumb));
   const accessibleName = $derived(
     clip.readable
-      ? [clip.title, clip.custom_name ? (clip.game ?? 'Desktop') : null, time, durationWords(clip.duration_s), bytesWords(clip.bytes)]
+      ? [
+          clip.title,
+          clip.custom_name ? (clip.game ?? 'Desktop') : null,
+          time,
+          durationWords(clip.duration_s),
+          bytesWords(clip.bytes),
+          frozen ? FROZEN_BADGE : null,
+        ]
           .filter((x) => x !== null)
           .join(', ')
       : `${clip.title}, Unreadable`,
@@ -215,6 +226,9 @@
     {#if clip.readable}
       <span class="duration num-s" aria-hidden="true">{formatDuration(clip.duration_s)}</span>
     {/if}
+    {#if frozen}
+      <span class="frozen micro" aria-hidden="true" use:tooltip={FROZEN_BADGE_TIP}>{FROZEN_BADGE}</span>
+    {/if}
   </div>
 
   {#if renaming}
@@ -339,6 +353,22 @@
     border-radius: var(--r-pill);
     background: var(--dim);
     color: var(--fg-0);
+  }
+
+  /* The frozen-picture badge (ui-spec 5.2): the duration pill's shape at the top left, its words
+     in the warning color. */
+  .frozen {
+    position: absolute;
+    left: var(--clips-duration-inset);
+    top: var(--clips-duration-inset);
+    display: inline-flex;
+    align-items: center;
+    height: var(--clips-pill-h);
+    padding: 0 var(--clips-duration-pad);
+    border-radius: var(--r-pill);
+    background: var(--dim);
+    color: var(--warn);
+    white-space: nowrap;
   }
 
   .name {

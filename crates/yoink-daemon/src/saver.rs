@@ -21,6 +21,7 @@ use yoink_proto::ipc::ErrorCode;
 use yoink_proto::status::ClipSaved;
 use yoink_win::QpcClock;
 
+use crate::fullscreen_guard::{HiddenAt, picture_frozen};
 use crate::wintime;
 
 /// Longest wait for the tracks to reach the hotkey time.
@@ -46,6 +47,10 @@ pub struct SaveSource {
     /// The captured display's live HDR state: `video.hdr_tonemapped` is taken from it when the
     /// save is asked for (None: keep `video` as it is).
     pub hdr: Option<HdrNow>,
+    /// The latest frame-slot time the picture was hidden by the fullscreen guard
+    /// (`VideoShared::picture_hidden_at`): `video.picture_frozen` is decided from it and the
+    /// clip's start (None: never frozen).
+    pub picture_hidden_at: Option<Arc<HiddenAt>>,
 }
 
 /// The live HDR state of a pipeline and its tonemap setting.
@@ -167,6 +172,8 @@ impl Saver {
         if let Some(h) = &src.hdr {
             src.video.hdr_tonemapped = h.tonemapped();
         }
+        // As it is at the hotkey time, the clip's end.
+        let hidden_at = src.picture_hidden_at.as_ref().and_then(|h| h.get());
         src.seconds = clip_seconds(src.seconds, seconds);
         if self.busy.swap(true, Ordering::AcqRel) {
             log::info!("save ({reason}) ignored: a save is already running");
@@ -180,7 +187,7 @@ impl Saver {
         let spawned = std::thread::Builder::new()
             .name("yoink-saver".into())
             .spawn(move || {
-                let r = me.run(&src, t_hot, game.as_ref());
+                let r = me.run(&src, t_hot, hidden_at, game.as_ref());
                 match &r {
                     Ok(c) => log::info!("clip saved: {}", c.path),
                     Err(e) => log::error!("save failed: {e}"),
@@ -200,6 +207,7 @@ impl Saver {
         &self,
         src: &SaveSource,
         t_hot: Hns,
+        hidden_at: Option<Hns>,
         game: Option<&ClipGame>,
     ) -> Result<ClipSaved, SaveError> {
         let t0 = Instant::now();
@@ -218,7 +226,14 @@ impl Saver {
         let utc = wintime::utc_now();
         let local = wintime::local_now();
         let clip_id = new_clip_id();
-        let meta = build_metadata(&clip_id, &utc.dt, src.seconds, &src.video, game);
+        let video = ClipVideo {
+            picture_frozen: picture_frozen(hidden_at, snap.start_pts),
+            ..src.video.clone()
+        };
+        if video.picture_frozen {
+            log::info!("save: the clip includes a time the fullscreen guard hid the picture");
+        }
+        let meta = build_metadata(&clip_id, &utc.dt, src.seconds, &video, game);
         let json = serde_json::to_string(&meta).map_err(|e| failed(format!("metadata: {e}")))?;
         let dir = lock(&self.clips_dir).clone();
         let path = free_clip_path(&dir, game.map(|g| g.name.as_str()), &local.dt, |p| {
@@ -567,6 +582,7 @@ mod tests {
             bitrate_kbps: 20_000,
             encoder: "NVIDIA H.264 Encoder MFT".into(),
             hdr_tonemapped: false,
+            picture_frozen: false,
         };
         let m = build_metadata("id-1", &when(), 30, &video, None);
         assert_eq!(m.app, "Yoink");

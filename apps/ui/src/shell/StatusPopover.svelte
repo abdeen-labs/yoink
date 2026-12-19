@@ -15,9 +15,11 @@
     formatPercent,
     formatSeconds,
   } from '../lib/format';
+  import { pictureHidden, soundOnlySentence } from '../lib/fullscreen';
   import { recorder, recorderView } from '../lib/stores/recorder.svelte';
   import Badge from '../lib/ui/Badge.svelte';
   import Buddy from '../lib/ui/Buddy.svelte';
+  import FullscreenFix from '../lib/ui/FullscreenFix.svelte';
   import Button from '../lib/ui/Button.svelte';
   import InlineStatus, { type StatusMessage } from '../lib/ui/InlineStatus.svelte';
   import Keys from '../lib/ui/Keys.svelte';
@@ -38,6 +40,9 @@
   const connected = $derived(connection.connected);
   const buffering = $derived(view === 'buffering' || view === 'game');
   const paused = $derived(view === 'paused');
+  /** A game has the screen to itself: recording sound only (D-59). */
+  const soundOnly = $derived(buffering && pictureHidden(status));
+  let fixOpen = $state(false);
 
   const TRACKS: readonly { role: TrackRole; name: string }[] = [
     { role: 'game', name: 'Game' },
@@ -53,6 +58,7 @@
 
   const sentence = $derived.by(() => {
     const seconds = status?.buffer.seconds ?? 30;
+    if (soundOnly) return soundOnlySentence(status?.game?.name);
     switch (view) {
       case 'buffering':
         return `Recording the last ${seconds} seconds.`;
@@ -118,6 +124,7 @@
     if (!open) {
       action = null;
       stats = null;
+      fixOpen = false;
     }
   });
 
@@ -199,6 +206,7 @@
       {:else}
         <p class="sentence body">{sentence}</p>
       {/if}
+      {#if soundOnly}<FullscreenFix bind:open={fixOpen} />{/if}
       {#each warnings as w (w)}
         <p class="warning small">{w}</p>
       {/each}
@@ -253,8 +261,13 @@
 </Popover>
 
 <style>
+  /* With the fix steps open the panel can be taller than the window: it scrolls then, so the
+     buttons at its end stay in reach. */
   .panel {
     width: calc(var(--status-popover-w) - 2 * var(--s-8) - 2 * var(--hairline));
+    max-height: calc(100vh - var(--topbar-h) - 4 * var(--s-8));
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   section {

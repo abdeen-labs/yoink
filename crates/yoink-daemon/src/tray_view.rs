@@ -58,6 +58,12 @@ pub fn tray_view(s: &RecorderStatus) -> (TrayState, String) {
         (TrayState::Error, msg.to_owned())
     } else {
         match s.state {
+            RecorderState::Buffering if s.warnings.iter().any(|w| w == warning::PICTURE_HIDDEN) => {
+                (
+                    TrayState::Active,
+                    "sound only, the game has the screen to itself".to_owned(),
+                )
+            }
             RecorderState::Buffering => {
                 let v = video_label(s);
                 let mut l = format!("recording {} s", s.buffer.seconds);
@@ -239,6 +245,31 @@ mod tests {
         assert_eq!(st, TrayState::Error);
         assert!(t.encode_utf16().count() <= 127 && t.ends_with('…'), "{t}");
         assert!(t.starts_with("Yoink: xxx"));
+    }
+
+    #[test]
+    fn tray_picture_hidden() {
+        // The icon stays as it is; the tooltip says it while it lasts.
+        let mut s = buffering();
+        s.warnings = vec![warning::PICTURE_HIDDEN.into()];
+        assert_eq!(
+            tray_view(&s),
+            (
+                TrayState::Active,
+                "Yoink: sound only, the game has the screen to itself".into()
+            )
+        );
+        s.warnings.push(warning::HOTKEY_UNREGISTERED.into());
+        assert_eq!(
+            tray_view(&s).1,
+            "Yoink: sound only, the game has the screen to itself\nAlt+S is in use by another \
+             program"
+        );
+        // The menu has no new entry and the same status line.
+        assert_eq!(
+            menu_model(&s, false).status_line,
+            menu_model(&buffering(), false).status_line
+        );
     }
 
     #[test]

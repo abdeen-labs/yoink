@@ -54,6 +54,10 @@ pub struct ClipEntry {
     pub audio_tracks: Vec<String>,
     /// False when `read_clip_info` failed; the numeric fields are then 0.
     pub readable: bool,
+    /// The metadata's `video.picture_frozen`: the picture stands still in part of the clip
+    /// because a game in exclusive fullscreen had the screen to itself (D-59). False for clips
+    /// without it.
+    pub picture_frozen: bool,
     /// The cached thumbnail, if it already exists.
     pub thumb: Option<String>,
     /// The cached filmstrip, if it already exists (an addition to the brief's shape: the page
@@ -245,6 +249,7 @@ pub(crate) fn probe_with_info(file: &FoundFile) -> (ClipEntry, Option<Arc<yoink_
                 fps: if info.fps.is_finite() { info.fps } else { 0.0 },
                 audio_tracks,
                 readable: true,
+                picture_frozen: meta.as_ref().is_some_and(|m| m.video.picture_frozen),
                 thumb: None,
                 strip: None,
             };
@@ -272,6 +277,7 @@ pub(crate) fn probe_with_info(file: &FoundFile) -> (ClipEntry, Option<Arc<yoink_
                     fps: 0.0,
                     audio_tracks: Vec::new(),
                     readable: false,
+                    picture_frozen: false,
                     thumb: None,
                     strip: None,
                 },

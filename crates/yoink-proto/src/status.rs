@@ -17,6 +17,10 @@ pub mod warning {
     pub const HOTKEY_UNREGISTERED: &str = "hotkey_unregistered";
     /// The game runs elevated; the hotkey and audio routing may not reach it.
     pub const GAME_ELEVATED: &str = "game_elevated";
+    /// Another program (a game in exclusive fullscreen) owns the recorded display: the capture
+    /// is released and the recorder records sound only (state stays `buffering`). Present
+    /// exactly while the fullscreen guard holds the capture released.
+    pub const PICTURE_HIDDEN: &str = "picture_hidden";
 }
 
 /// Peak level that means silence, in dBFS.
