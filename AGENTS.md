@@ -16,7 +16,9 @@ Yoink is two programs:
   separate process for thumbnails, preview audio, waveforms and export.
 
 The two talk through a local named pipe that only the current user account can open and that
-refuses connections from other computers. Neither program makes a network connection.
+refuses connections from other computers. The recorder never makes a network connection. The
+window makes one kind: it asks the project's GitHub releases whether a newer version exists and
+downloads it when the user says so (see [Updates](#updates)).
 
 ## Project layout
 
@@ -33,9 +35,10 @@ refuses connections from other computers. Neither program makes a network connec
 | `crates/yoink-game` | Foreground window probe, game classifier, current-game tracker |
 | `crates/yoink-shell` | Tray icon and menu, save notification and sound, keyboard-hook hotkey |
 | `crates/yoink-daemon` | `yoinkd.exe`: the recorder, IPC server, self-tests and bench |
-| `apps/ui` | `yoink.exe`: Svelte 5 and TypeScript in `src/` (design tokens in `src/styles/`), the Rust side in `src-tauri/` |
+| `apps/ui` | `yoink.exe`: Svelte 5 and TypeScript in `src/` (design tokens in `src/styles/`), the Rust side in `src-tauri/` (the updater in `src-tauri/src/update/`) |
 | `apps/ui/src-tauri/installer`, `tauri.installer.conf.json` | The installer's hooks and the bundle settings used only for the installer build |
-| `scripts` | The gate, the license-header check, packaging, the license bundle, the FFmpeg fetch, the smoke test of the real window, the generator of the save sounds |
+| `scripts` | The gate, the license-header check, packaging, the license bundle, the FFmpeg fetch, the changelog and release script, the smoke test of the real window, the generator of the save sounds |
+| `CHANGELOG.md` | What changed in each version, for users. It is the source of the release notes, of the notes an update shows and of What's new in the window |
 
 ### Design documents
 
@@ -106,12 +109,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
 It runs, in order and stopping at the first failure:
 
 1. the license-header check (`scripts\check-headers.ps1`);
-2. `cargo fmt --all --check`;
-3. `npm ci` in `apps\ui`, if `node_modules` is missing or older than `package-lock.json`;
-4. `npm run check` (svelte-check, the TypeScript check and the UI's unit tests);
-5. `npm run build`;
-6. `cargo clippy --workspace --all-targets -- -D warnings`;
-7. `cargo test --workspace`.
+2. the changelog check (`node scripts/changelog.mjs check`): the form of `CHANGELOG.md`, that its
+   newest version is the version in `Cargo.toml` and `apps/ui/package.json`, and the script's own
+   tests;
+3. `cargo fmt --all --check`;
+4. `npm ci` in `apps\ui`, if `node_modules` is missing or older than `package-lock.json`;
+5. `npm run check` (svelte-check, the TypeScript check and the UI's unit tests);
+6. `npm run build`;
+7. `cargo clippy --workspace --all-targets -- -D warnings`;
+8. `cargo test --workspace`.
 
 ## Hardware tests
 
@@ -175,9 +181,15 @@ debugging port. It needs Node 22 or later.
 - It uses the test profile `smoke` and a new data folder in the temporary directory, which is
   deleted at the end (`--keep` keeps it). `--port` chooses the debugging port (default 9339).
 - It runs twice: once with the recorder already running before the window starts (the frameless
-  window and its top bar, the window controls, status, typeface, settings, and a clip through the
-  library, the editor and an export), and once with the window starting the recorder itself and
-  closed with its own Close button.
+  window and its top bar, the window controls, status, typeface, settings, an update, and a clip
+  through the library, the editor and an export), and once with the window starting the recorder
+  itself and closed with its own Close button.
+- The update is made up: a server on `127.0.0.1` stands in for GitHub and offers version 99.0.0,
+  signed with a key made for that run. The first run checks that the daily check finds it, that
+  its notes are shown as text, that the download passes the signature check, and that a changed
+  installer and one signed for another version are refused. The second run has no test hook and
+  checks that the window then never asks. No installer is ever run, nothing reaches the network,
+  and no real signing key is involved.
 - The clip is made up by FFmpeg (next to the programs or on `PATH`; without it, the clip steps
   are skipped), so nothing of the screen is written.
 - It shows a window for about a minute, takes no screenshot, sends no input to the system, plays
@@ -189,6 +201,12 @@ debugging port. It needs Node 22 or later.
 The window opens the debugging port only when the environment variable `YOINK_TEST_WEBVIEW_PORT`
 is set **and** the profile is not the default one, so an installed copy never opens it. Keep it
 that way.
+
+The same rule holds for the update test hook: `YOINK_TEST_UPDATE_URL` (an `http` address on this
+computer to check instead of GitHub) and `YOINK_TEST_UPDATE_PUBKEY` (the key to verify with) are
+honored only when the profile is not the default one, and with the hook on the window never runs
+an installer. An installed copy can therefore not be pointed at another server or another key
+through its environment. Keep it that way.
 
 ## Packaging
 
@@ -210,12 +228,14 @@ uncommitted changes.
 | `-SkipBuild` | Use the binaries already in the cargo target folder |
 | `-Ffmpeg <path>` | Include this `ffmpeg.exe`, with `FFMPEG-LICENSE.txt`, in the folder and the installer |
 | `-Installer` | Also build the per-user installer, `dist\Yoink-<version>-win-x64-setup.exe`, from the same binaries and license bundle as the portable folder |
+| `-UpdateKey <path>` | With `-Installer`: sign the installer for in-app updates with this private key, and write `dist\latest.json` and `dist\RELEASE-NOTES.md` (see [Changelog and releases](#changelog-and-releases)) |
 | `-NoZip` | Stage the folder only |
 | `-SmokeTest` | Run the staged `yoinkd.exe selftest clip` under a test profile and a temporary data folder |
 | `-VerifyOnly <exe>` | Only check that an executable is x64 and imports no C runtime DLL; builds nothing |
 
 The script writes `dist\SHA256SUMS.txt` with the SHA-256 of the zip and, with `-Installer`, of
-the installer.
+the installer. It stops when `CHANGELOG.md` is out of order or has no section for the version
+being packaged.
 
 The portable folder contains:
 
@@ -266,6 +286,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Installer -Ffmpeg vendor\ffmpeg\ffmpeg.exe
 ```
 
+A release adds `-UpdateKey` to the second command, so that installed copies can update to it
+(see [Changelog and releases](#changelog-and-releases)).
+
 `scripts\fetch-ffmpeg.ps1` downloads the latest release of the gyan.dev "essentials" build. No
 version is pinned anywhere: run it before building a release, so that the package holds the
 latest FFmpeg. The build never runs it, and it never runs anything it downloads.
@@ -285,6 +308,96 @@ latest FFmpeg. The build never runs it, and it never runs anything it downloads.
 When the included `ffmpeg.exe` matches that record, the package's `FFMPEG-LICENSE.txt` names its
 version, license, download address and source code address, and `BUILD-INFO.txt` names the
 version; otherwise both say the origin is not recorded.
+
+## Updates
+
+The window updates an installed copy in place. The request, the signature check and starting the
+installer are Tauri's updater plugin (`tauri-plugin-updater`); Yoink's own part is
+`apps/ui/src-tauri/src/update/` and the page's update card. For someone who knows the Mac: this
+is what Sparkle does there, `latest.json` is the appcast, and the update key is Sparkle's EdDSA
+key.
+
+- **The feed.** Copies ask
+  `https://github.com/abdeen-labs/yoink/releases/latest/download/latest.json`: the file of that
+  name on the GitHub release marked as the latest. It names the version, its notes, and the
+  address and signature of the installer. The address is compiled into every copy
+  (`plugins.updater.endpoints` in `tauri.conf.json`), so copies in the field keep asking there
+  whatever a later version does.
+- **The key.** The installer is signed with a minisign (Ed25519) key. The public half is in
+  `tauri.conf.json` (`plugins.updater.pubkey`) and so in every `yoink.exe`. The private half is
+  a file outside the repository: it is never committed, printed or copied into the repository,
+  and `package.ps1` refuses a key file inside it. Whoever holds it can sign an update that every
+  installed copy accepts. If it is lost, no installed copy can be updated in place again: users
+  would have to install a build with a new public key by hand. It is not Windows code signing,
+  and SmartScreen does not know it.
+- **What is trusted.** `latest.json` is not signed, only the installer is, so the window takes
+  nothing from it on faith. The version must be newer than the running one. The signature must
+  be made for exactly that version (`requireSignedVersion`), so an old signed installer cannot
+  be offered under a new number. The notes are cut to 16 KiB and shown as text: the page never
+  makes HTML from them. No address from it is ever opened in a browser.
+- **Who checks.** A release build in the `default` profile with its data in the usual place.
+  With `uninstall.exe` next to `yoink.exe` it is an installed copy and updates in place. Without
+  it, it is a portable copy, which is told about the version and offered the releases page.
+  Debug builds, other profiles and runs with `YOINK_DATA_DIR` never check.
+- **The page** reaches updates only through Yoink's own commands (`update_status`,
+  `update_check`, `update_install`, `update_open_download_page`) and the `update://status`
+  event. The plugin's own commands are not granted in `capabilities/default.json`. Keep it that
+  way.
+- **State.** `update.json` in the local data folder holds when the last check succeeded and the
+  version it found. The plugin leaves each installer it ran in the temporary folder; the window
+  removes those of earlier updates when it starts.
+
+## Changelog and releases
+
+[CHANGELOG.md](CHANGELOG.md) is written for the people who use Yoink, in the form of
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A version's section is used three
+times: as the text of its GitHub release, as the notes the update card shows before installing
+it, and as **What's new** in Settings, About (the page gets the whole file at build time).
+
+**Adding an entry.** A change that a user can notice adds a line under `## [Unreleased]`, in
+`### Added`, `### Changed`, `### Fixed` or `### Removed`. Say what changed for the person using
+Yoink, in the words the window uses, and not how the code changed. The rules for text the user
+sees apply, so no "buffer". The window shows `**bold**`, `` `code` ``, list items and `###`
+headings; a link becomes its text, so do not rely on one.
+
+**Making a release.**
+
+1. Start it:
+
+   ```powershell
+   node scripts/changelog.mjs release <version>
+   ```
+
+   This moves what is under Unreleased into a section for the version, dated today, and writes
+   the version into `Cargo.toml`, `Cargo.lock`, `apps/ui/package.json` and
+   `apps/ui/package-lock.json`. It changes files only: it commits, tags and publishes nothing.
+2. Read the new section, run the gate, and commit.
+3. Fetch the latest FFmpeg and build the packages with the update key:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1
+   ```
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Installer -Ffmpeg vendor\ffmpeg\ffmpeg.exe -UpdateKey <path of the private key>
+   ```
+
+   With `-UpdateKey` the script signs the installer for that version, checks the signature
+   against the public key in `tauri.conf.json`, and writes `dist\latest.json` and
+   `dist\RELEASE-NOTES.md`. Without it, it warns that the installer must not be published.
+4. Run the smoke test on `dist\Yoink-<version>-win-x64`.
+5. Tag the commit `v<version>`, push, and publish a GitHub release for that tag with
+   `RELEASE-NOTES.md` as its text and these files from `dist\`: the zip, the installer,
+   `latest.json` and `SHA256SUMS.txt`. Publish it as the latest release, not as a draft or a
+   pre-release: installed copies are offered the update from that moment.
+
+The names are part of the flow. `latest.json` points at
+`releases/download/v<version>/Yoink-<version>-win-x64-setup.exe`, so the tag is `v<version>` and
+the installer keeps its name. A published installer is never replaced by another file: its
+signature is in `latest.json`, and a different file would be refused by every copy.
+
+`node scripts/changelog.mjs notes <version>` prints one version's section, and `notes
+unreleased` what is waiting.
 
 ## Recorder commands
 
@@ -442,6 +555,21 @@ not break without saying so.
 - Closing the window ends the window program completely and leaves the recorder running.
 - Without the recorder, Settings cannot be changed; the library, editor and export still work.
 
+**Updates**
+
+- Only the window checks, at most once a day: about 5 seconds after it opens, and a window that
+  stays open looks at the clock again every hour. It does so only while **Check for updates** is
+  on. **Check now** works with the switch off.
+- The request carries nothing about the user or the machine, not even the running version.
+- An update is installed only on the user's click, only when its signature verifies against the
+  key in the program and names the announced version, and only when that version is newer.
+- An install is refused while an export runs.
+- A portable copy is never changed: it is told about the version, and its button opens the
+  releases page.
+- A failed check keeps what was known and is said in one sentence in the update card and in
+  Settings, About. It never puts anything in the top bar.
+- After an update the window says once that Yoink was updated and offers What's new.
+
 **Installing, updating and removing**
 
 - The installer installs for the current user only, needs no administrator rights, shows no UAC
@@ -451,6 +579,9 @@ not break without saying so.
   in progress first) and is started again afterward; one that was not running stays stopped. If
   it does not quit within about 10 seconds the installer ends it, and if even that fails the
   installer stops with a message.
+- An update started from the window runs that same installer in passive mode (a progress window
+  and no questions), with the same handling of the recorder, and the installer opens the window
+  again when it is done.
 - A portable copy running from another folder is never stopped, restarted or changed by the
   installer or the uninstaller.
 - The uninstaller removes the program files, the shortcuts and the `Yoink` Run value (it leaves
@@ -461,8 +592,9 @@ not break without saying so.
 
 **Files**
 
-- Settings and saved edits are in `%APPDATA%\Yoink\` (`settings.json`, `edits\`). Logs, the cache
-  and the window's WebView2 data are in `%LOCALAPPDATA%\Yoink\`.
+- Settings and saved edits are in `%APPDATA%\Yoink\` (`settings.json`, `edits\`). Logs, the cache,
+  the updater's state (`update.json`) and the window's WebView2 data are in
+  `%LOCALAPPDATA%\Yoink\`.
 - The cache removes files that belong to clips that no longer exist after a day, and stays under
   1 GiB by dropping the least recently used files. Saved edits are not cache and are never
   removed automatically.
@@ -484,6 +616,8 @@ have not yet been through hands-on testing:
 - uploads of exports to Discord;
 - dragging and resizing the window, and the look of its border, shadow and corners;
 - uninstalling;
+- updating an installed copy from inside the window (the installer in passive mode, the recorder
+  and the window coming back afterward), and a portable copy being told about a new version;
 - a Windows N edition without the Media Feature Pack.
 
 Do not describe any of these as tested, in the README or anywhere else, until someone has done
@@ -515,6 +649,9 @@ Yoink.
   memory it uses is the "replay memory". The code, the logs and these notes keep the technical
   terms.
 - When a change alters what the README tells users, update the README in the same change.
+- A change that a user can notice adds a line under `## [Unreleased]` in
+  [CHANGELOG.md](CHANGELOG.md) in the same change (see
+  [Changelog and releases](#changelog-and-releases)).
 
 ## Subagents
 

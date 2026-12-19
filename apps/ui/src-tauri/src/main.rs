@@ -16,6 +16,7 @@ mod library;
 mod logger;
 mod settings;
 mod test_port;
+mod update;
 mod window_state;
 
 use std::sync::{Arc, OnceLock};
@@ -81,6 +82,9 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
         let id = format!("{}.{}", context.config().identifier, paths.profile);
         context.config_mut().identifier = id;
     }
+    // Test hook (non-default profiles only): the update check asks a local server (D-57). It
+    // rewrites the updater's configuration, so it comes before the plugin reads it.
+    let update_hook = update::test_hook::from_env(&paths.profile, context.config_mut());
 
     let app_info = AppInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -107,6 +111,8 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
                 log::warn!("could not emit {LAUNCH_EVENT}: {e}");
             }
         }))
+        // In-app updates (update/). The plugin's own commands are not granted to the page.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(app_info)
         .manage(launch_args)
         .invoke_handler(tauri::generate_handler![
@@ -149,6 +155,11 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             settings::commands::open_logs_folder,
             settings::commands::export_open_folder,
             settings::commands::open_notices,
+            // Updates (update/commands.rs).
+            update::commands::update_status,
+            update::commands::update_check,
+            update::commands::update_install,
+            update::commands::update_open_download_page,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -159,6 +170,9 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             editor::setup(app);
             // Export (shares the library's FFmpeg detection, not its permits).
             let _ = setup_cell.set(export::setup(app));
+            // Updates: the daily check, and the state the page shows (after the library, whose
+            // settings say whether the check is on, and export, which an install must not cut).
+            update::setup(app, &paths, update_hook);
 
             // Daemon connection.
             let session = yoink_win::util::current_session_id();
@@ -227,6 +241,8 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             );
 
             let state = Arc::new(state);
+            // An update saves the window's place before the installer ends the process.
+            app.manage(Arc::clone(&state));
             let tracked = window.clone();
             let exporter = Arc::clone(app.state::<Arc<export::Exporter>>().inner());
             window.on_window_event(move |event| match event {

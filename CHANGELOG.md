@@ -1,0 +1,44 @@
+# Changelog
+
+What changed in each version of Yoink, written for the people who use it. The newest version is
+at the top. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
+version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Each version's section is also its release notes: the packaging script puts it on the GitHub
+release and in the update that the window offers, and the window shows it under **What's new**.
+How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#changelog-and-releases).
+
+## [Unreleased]
+
+### Added
+
+- **Updates from inside Yoink.** The window now checks once a day whether a newer version
+  exists. When there is one, an **Update** button appears at the top, shows what is new, and
+  installs it in place: your settings, saved edits and clips are kept, and the recorder comes
+  back on its own. A portable copy is told about the new version and sent to the download page.
+  Turn the check off under **Settings, General, Check for updates**.
+- **What's new.** **Settings, About** shows what changed in the version you are running, and
+  Yoink tells you once after it has been updated.
+
+### Changed
+
+- Plainer words in the window and the tray menu: the recorder is **Recording**, the memory it
+  uses is the **Replay memory**, and the setting for when it runs is **When to record**. Nothing
+  about how it works changed.
+
+## [0.1.0] - 2026-12-18
+
+The first release.
+
+### Added
+
+- Instant replay: the last 5 to 600 seconds of a display, saved as an MP4 with one hotkey.
+- Three separate audio tracks in every clip: Game, Comms and Mic.
+- Game detection: clips are named after the game and sorted into a folder per game.
+- The clip library, with thumbnails, search and a filter by game.
+- The editor: trim, and a gain, mute and solo for each audio track.
+- Export to a file size, such as 10 MB for Discord.
+- An installer for the current user, and a portable zip. Both include FFmpeg.
+
+[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/abdeen-labs/yoink/releases/tag/v0.1.0

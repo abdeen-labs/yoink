@@ -10,7 +10,7 @@ import type { Settings } from './api/types';
 export function defaultSettings(): Settings {
   return {
     version: 1,
-    general: { start_with_windows: true, clips_dir: null, save_toast: true, save_sound: false, save_sound_kind: 'glint' },
+    general: { start_with_windows: true, clips_dir: null, save_toast: true, save_sound: false, save_sound_kind: 'glint', check_for_updates: true },
     replay: { seconds: 30, hotkey: 'Alt+S', hotkey_mode: 'register' },
     capture: { when: 'always', display: 'auto', cursor: true, mode: 'display' },
     video: {

@@ -34,6 +34,7 @@ import type {
   Settings,
   SettingsInfo,
   Topic,
+  UpdateStatus,
 } from './types';
 
 export type Unsubscribe = () => void;
@@ -122,6 +123,24 @@ export interface Backend {
   openNotices(): Promise<void>;
   /** A line for the UI log (debug builds, or with YOINK_UI_LOG set). Never rejects. */
   uiLog(level: 'info' | 'warn' | 'error', message: string): void;
+
+  // Updates (D-57, ui-spec 4.3). The Rust side checks on its own once a day; everything it
+  // learns arrives as `update.status` events.
+  /** The update status now. Never rejects. */
+  updateStatus(): Promise<UpdateStatus>;
+  /**
+   * A check the user asked for; resolves with the status after it. A network failure comes back
+   * as `error` in the status. Rejects with `update_off`, or `busy` while a check or install runs.
+   */
+  updateCheck(): Promise<UpdateStatus>;
+  /**
+   * Starts downloading and installing `available`; resolves once started (the rest arrives as
+   * status events). Rejects with `update_none`, `update_portable`, `update_off` or `busy` (its
+   * message says why, such as a running export).
+   */
+  updateInstall(): Promise<void>;
+  /** Opens the releases page in the browser. */
+  updateOpenDownloadPage(): Promise<void>;
 
   // The window (ui-spec 4.2, D-49): the top bar's window controls. Dragging is done by the
   // `data-tauri-drag-region` attribute, not through here. None of these rejects.

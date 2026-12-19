@@ -71,6 +71,9 @@ pub struct GeneralSettings {
     pub save_sound: bool,
     /// Which sound that is (D-54). Kept while `save_sound` is off.
     pub save_sound_kind: SaveSoundKind,
+    /// The window asks once a day whether a newer version exists (D-57). The recorder only
+    /// stores this: it never makes a network connection.
+    pub check_for_updates: bool,
 }
 
 impl GeneralSettings {
@@ -388,6 +391,7 @@ impl Default for GeneralSettings {
             save_toast: true,
             save_sound: false,
             save_sound_kind: SaveSoundKind::Glint,
+            check_for_updates: true,
         }
     }
 }
@@ -520,7 +524,8 @@ lenient_struct!(GeneralSettings {
     clips_dir,
     save_toast,
     save_sound,
-    save_sound_kind
+    save_sound_kind,
+    check_for_updates
 });
 lenient_struct!(ReplaySettings {
     seconds,
@@ -759,7 +764,8 @@ mod tests {
             "clips_dir": null,
             "save_toast": true,
             "save_sound": false,
-            "save_sound_kind": "glint"
+            "save_sound_kind": "glint",
+            "check_for_updates": true
           },
           "replay": { "seconds": 30, "hotkey": "Alt+S", "hotkey_mode": "register" },
           "capture": { "when": "always", "display": "auto", "cursor": true, "mode": "display" },
@@ -802,6 +808,7 @@ mod tests {
                 save_toast: false,
                 save_sound: true,
                 save_sound_kind: SaveSoundKind::Marimba,
+                check_for_updates: false,
             },
             replay: ReplaySettings {
                 seconds: 120,

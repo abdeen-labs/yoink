@@ -282,6 +282,13 @@
   --status-popover-w: 320px;
   --status-word-max: 200px;
   --status-meter-w: 64px;
+  /* 4.3 Updates: the Update pill (36 high like the status, padding 0 14 0 12), the 360 px card
+     with notes that scroll past 240 px, its 10 px download bar like the export bar. */
+  --update-pill-pad-l: 12px;
+  --update-pill-pad-r: 14px;
+  --update-popover-w: 360px;
+  --update-notes-max-h: 240px;
+  --update-bar-h: 10px;
 
 
   /* 5.4, 8 Views */

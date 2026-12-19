@@ -53,7 +53,16 @@ export type LibraryErrorCode =
   // Mock backend only: the editor's synthetic media has not been generated.
   | 'dev_media_missing';
 
-export type ErrorCode = DaemonErrorCode | ClientErrorCode | LibraryErrorCode;
+/** Codes of the update commands (src-tauri/src/update); `busy` is shared with export. */
+export type UpdateErrorCode =
+  /** This copy never checks (a development build or a test profile). */
+  | 'update_off'
+  /** There is nothing to install. */
+  | 'update_none'
+  /** A portable copy cannot install in place. */
+  | 'update_portable';
+
+export type ErrorCode = DaemonErrorCode | ClientErrorCode | LibraryErrorCode | UpdateErrorCode;
 
 /** `IpcError` on the wire, and `IpcErrorDto` from `daemon_request`. */
 export interface IpcError {
@@ -187,6 +196,8 @@ export interface GeneralSettings {
   save_sound: boolean;
   /** The sound that plays after a save; kept while `save_sound` is off. */
   save_sound_kind: SaveSoundKind;
+  /** The window checks GitHub for a newer version once a day (D-57). */
+  check_for_updates: boolean;
 }
 
 export interface ReplaySettings {
@@ -671,6 +682,48 @@ export type ExportFinished =
       details: string | null;
     };
 
+// ---------------------------------------------------------------------------------------------
+// Updates (apps/ui/src-tauri/src/update)
+
+/** How this copy of Yoink gets updates (D-57). */
+export type UpdateChannel = 'installed' | 'portable' | 'off';
+export type UpdatePhase = 'idle' | 'checking' | 'downloading' | 'installing';
+
+export interface UpdateAvailable {
+  /** The newer version, for example "0.2.0". */
+  version: string;
+  /**
+   * Its section of CHANGELOG.md (the Markdown subset of lib/changelog.ts); "" when none came with
+   * it. Text from the network: never render it as HTML.
+   */
+  notes: string;
+  /** When it was published (RFC 3339), if known. */
+  published: string | null;
+}
+
+export interface UpdateProgress {
+  /** Bytes received so far. */
+  received: number;
+  /** Bytes in total, when the server said. */
+  total: number | null;
+}
+
+/** `update_status()`, `update_check()` and the `update://status` event. */
+export interface UpdateStatus {
+  channel: UpdateChannel;
+  /** The running version. */
+  current: string;
+  phase: UpdatePhase;
+  /** A newer version found by the last check; null when up to date or never checked. */
+  available: UpdateAvailable | null;
+  /** When the last check finished successfully (RFC 3339), also from an earlier run; null when never. */
+  checked_at: string | null;
+  /** A sentence about the last check or install that failed; null otherwise. The next attempt clears it. */
+  error: string | null;
+  /** Only while phase is 'downloading'. */
+  progress: UpdateProgress | null;
+}
+
 /** Events a Backend delivers, by name. Daemon events use the daemon's event names. */
 export interface BackendEvents {
   connection: ConnectionInfo;
@@ -683,6 +736,8 @@ export interface BackendEvents {
   'export.progress': ExportProgress;
   /** `export://finished` (UI backend), once per job. */
   'export.finished': ExportFinished;
+  /** `update://status` (UI backend): the whole status, whenever anything in it changes. */
+  'update.status': UpdateStatus;
 }
 
 export type BackendEvent = keyof BackendEvents;

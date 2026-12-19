@@ -1,15 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The 52 px top bar (ui-spec 4), which is also the window's title bar: the mark, the wordmark
-     and the view tabs on the left (the editor header in the editor), the recorder status and the
-     window controls (4.2) on the right. The mark pops once when a clip is saved (2.5). -->
+     and the view tabs on the left (the editor header in the editor), the Update pill while a newer
+     version is available (4.3), the recorder status and the window controls (4.2) on the right.
+     The mark pops once when a clip is saved (2.5). -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { backend } from '../lib/api';
   import { nav } from '../lib/stores/nav.svelte';
+  import { updates } from '../lib/stores/update.svelte';
   import Mark from '../lib/ui/Mark.svelte';
   import EditorHeader from '../views/editor/EditorHeader.svelte';
   import RecorderStatus from './RecorderStatus.svelte';
+  import UpdateButton from './UpdateButton.svelte';
   import WindowControls from './WindowControls.svelte';
 
   const TABS = [
@@ -67,6 +70,7 @@
     </div>
   {/if}
   <div class="right" data-tauri-drag-region>
+    {#if updates.offered}<UpdateButton />{/if}
     <div class="status">
       <RecorderStatus />
     </div>
@@ -142,7 +146,7 @@
     z-index: 1;
   }
 
-  /* The recorder status, then 12 px on the window controls (4.2). */
+  /* The Update pill (4.3) and the recorder status, then 12 px on the window controls (4.2). */
   .right {
     display: flex;
     align-items: center;

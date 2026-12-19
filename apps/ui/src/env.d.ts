@@ -10,3 +10,6 @@ declare module '*.svelte' {
   const component: Component<Record<string, never>>;
   export default component;
 }
+
+/** CHANGELOG.md at build time (vite.config.ts); "" when it could not be read. */
+declare const __YOINK_CHANGELOG__: string;

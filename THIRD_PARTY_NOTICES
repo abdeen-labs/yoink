@@ -59,6 +59,14 @@ tauri-plugin-single-instance 2.5.5
     License:  Apache-2.0 OR MIT
     Upstream: https://github.com/tauri-apps/plugins-workspace
 
+tauri-plugin-updater 2.14.1 (in-app updates: the request to GitHub, the signature check, starting the installer)
+    License:  Apache-2.0 OR MIT
+    Upstream: https://github.com/tauri-apps/plugins-workspace
+
+semver 1.0.28
+    License:  MIT OR Apache-2.0
+    Upstream: https://github.com/dtolnay/semver
+
 tokio 1.54.2
     License:  MIT
     Upstream: https://github.com/tokio-rs/tokio

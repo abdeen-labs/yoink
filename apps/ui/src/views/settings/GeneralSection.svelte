@@ -127,6 +127,21 @@
   {/snippet}
 </Row>
 
+<Row
+  label="Check for updates"
+  help="Once a day, Yoink asks GitHub whether there is a newer version. Nothing about you is sent."
+  paths={['general.check_for_updates']}
+>
+  {#snippet children(id)}
+    <Toggle
+      checked={s.general.check_for_updates}
+      aria-labelledby={id}
+      disabled={off}
+      onchange={(on) => settingsStore.change((x) => (x.general.check_for_updates = on))}
+    />
+  {/snippet}
+</Row>
+
 <Row label="FFmpeg" paths={['export.ffmpeg_path']} status={ffStatus}>
   {#snippet children(id)}
     <span class="ffmpeg" role="group" aria-labelledby={id}>

@@ -10,7 +10,7 @@
     "dev:media": "node scripts/make-dev-media.mjs",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc --noEmit -p tsconfig.json && npm run test",
-    "test": "node src/lib/export-presets.test.ts && node src/lib/settings-apply.test.ts && node src/lib/settings-format.test.ts && node src/lib/path-parts.test.ts && node src/lib/footer-fit.test.ts && node src/lib/latest-request.test.ts && node src/lib/game-color.test.ts && node src/styles/tokens.test.ts && node src/views/editor/timeline.test.ts",
+    "test": "node src/lib/export-presets.test.ts && node src/lib/settings-apply.test.ts && node src/lib/settings-format.test.ts && node src/lib/path-parts.test.ts && node src/lib/footer-fit.test.ts && node src/lib/latest-request.test.ts && node src/lib/game-color.test.ts && node src/styles/tokens.test.ts && node src/views/editor/timeline.test.ts && node src/lib/changelog.test.ts && node src/lib/update-format.test.ts",
     "tauri": "tauri"
   },
   "devDependencies": {

@@ -6,7 +6,9 @@
   import { backend } from './lib/api';
   import { nav } from './lib/stores/nav.svelte';
   import { recorder } from './lib/stores/recorder.svelte';
+  import { updates } from './lib/stores/update.svelte';
   import Button from './lib/ui/Button.svelte';
+  import NoticeBar from './lib/ui/NoticeBar.svelte';
   import Tooltip from './lib/ui/Tooltip.svelte';
   import TopBar from './shell/TopBar.svelte';
   import Clips from './views/Clips.svelte';
@@ -21,6 +23,7 @@
 
   onMount(() => {
     recorder.start();
+    updates.start();
     let launchSeen = false;
     const offLaunch = backend.on('launch', (args) => {
       launchSeen = true;
@@ -61,6 +64,18 @@
 {:else}
   <div class="shell">
     <TopBar />
+    {#if updates.updatedTo}
+      <!-- Once after an update (4.3): what changed is one click away. -->
+      <div class="after-update">
+        <NoticeBar
+          tone="ok"
+          message="Yoink was updated to {updates.updatedTo}"
+          action="What's new"
+          onaction={() => updates.openWhatsNew()}
+          ondismiss={() => updates.dismissUpdated()}
+        />
+      </div>
+    {/if}
     <main class="view">
       {#if nav.view === 'settings'}
         <Settings />
@@ -80,6 +95,12 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+  }
+
+  /* Under the top bar, inside the same side padding as the bar's left part. */
+  .after-update {
+    flex: none;
+    padding: 0 var(--s-16) var(--s-8);
   }
 
   .view {

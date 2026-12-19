@@ -10,7 +10,9 @@
 // with the export panel open; `&export=normal|retry|fail|clipboard|collide` picks how the next
 // export ends. See mock-export.ts. `?mock=settings` opens the Settings view; `&settings=...` adds
 // switches (nodaemon, refuse, hotkey-taken, noffmpeg, long-path, game-output, outputs, same-output,
-// output-gone). See mock-settings.ts.
+// output-gone). See mock-settings.ts. `&update=available|portable|off|uptodate|never|error|busy`
+// picks the update situation (any view; an installed copy with 0.2.0 available when not given).
+// See mock-update.ts.
 // The stats (1 Hz) and meters (10 Hz) streams run only while something subscribes to them,
 // like the real daemon.
 
@@ -19,6 +21,7 @@ import { createMockEditor, editorScenarios, type EditorScenario } from './mock-e
 import { createMockExport, exportOutcomes, type ExportOutcome } from './mock-export';
 import { createMockLibrary, libraryScenarios, mockClipPath, mockFileUrl, type LibraryScenario } from './mock-library';
 import { createMockSettings, pickSettingsSwitches } from './mock-settings';
+import { createMockUpdate, pickUpdateScenario } from './mock-update';
 import { defaultSettings } from '../settings-defaults';
 import type {
   AppInfo,
@@ -243,6 +246,7 @@ export function createMockBackend(search: string): Backend {
     status: () => status,
     setStatus: (s) => setStatus(s),
   });
+  const updater = createMockUpdate(pickUpdateScenario(search), (s) => emit('update.status', s));
   // The status follows the settings (replay length, resolution, frame rate, buffer limit, mic).
   if (status) status = settingsMock.follow(status);
   const walks: Record<TrackRole, LevelWalk> = {
@@ -520,6 +524,11 @@ export function createMockBackend(search: string): Backend {
     openLogsFolder: () => delay(LATENCY_MS),
     exportOpenFolder: () => delay(LATENCY_MS),
     openNotices: () => delay(LATENCY_MS),
+
+    updateStatus: () => updater.status(),
+    updateCheck: () => updater.check(),
+    updateInstall: () => updater.install(),
+    updateOpenDownloadPage: () => updater.openDownloadPage(),
 
     windowMinimize: async () => {},
     windowToggleMaximize: async () => {

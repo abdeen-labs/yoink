@@ -9,6 +9,9 @@
   import { onMount } from 'svelte';
   import type { ConnectionInfo, RecorderStatus } from '../lib/api/types';
   import { statusFixture, type MockScenario } from '../lib/api/mock';
+  import { updateFixture } from '../lib/api/mock-update';
+  import type { UpdateStatus } from '../lib/api/types';
+  import { aboutState } from '../lib/update-format';
   import { backend } from '../lib/api';
   import type { ClipEntry, FilmstripInfo } from '../lib/api/types';
   import ClipCell from './clips/ClipCell.svelte';
@@ -35,6 +38,7 @@
   import Menu from '../lib/ui/Menu.svelte';
   import Meter from '../lib/ui/Meter.svelte';
   import NoticeBar from '../lib/ui/NoticeBar.svelte';
+  import Notes from '../lib/ui/Notes.svelte';
   import NumberField from '../lib/ui/NumberField.svelte';
   import Popover from '../lib/ui/Popover.svelte';
   import Segmented from '../lib/ui/Segmented.svelte';
@@ -45,6 +49,8 @@
   import Toggle from '../lib/ui/Toggle.svelte';
   import RecorderStatusButton from '../shell/RecorderStatus.svelte';
   import TopBar from '../shell/TopBar.svelte';
+  import UpdateButton from '../shell/UpdateButton.svelte';
+  import UpdateCard from '../shell/UpdateCard.svelte';
   import WindowControls from '../shell/WindowControls.svelte';
 
   const COLORS = [
@@ -85,6 +91,40 @@
     ['--dim', 'Duration pill on a thumbnail'],
     ['--selection', 'Selected text'],
   ] as const;
+
+  // Updates (4.3): the card in each state, from the mock's fixtures.
+  const updateAvailable = updateFixture('available');
+  const UPDATE_CARDS: readonly { name: string; status: UpdateStatus; refused?: string }[] = [
+    { name: 'installed copy', status: updateAvailable },
+    { name: 'portable copy', status: updateFixture('portable') },
+    {
+      name: 'downloading',
+      status: { ...updateAvailable, phase: 'downloading', progress: { received: 12_400_000, total: 34_000_000 } },
+    },
+    {
+      name: 'downloading, size not known',
+      status: { ...updateAvailable, phase: 'downloading', progress: { received: 12_400_000, total: null } },
+    },
+    { name: 'installing', status: { ...updateAvailable, phase: 'installing' } },
+    {
+      name: 'failed',
+      status: { ...updateAvailable, error: 'The download stopped halfway. Check the connection and try again.' },
+    },
+    { name: 'refused (an export is running)', status: updateAvailable, refused: 'An export is running. Update when it has finished.' },
+    {
+      name: 'no notes',
+      status: { ...updateAvailable, available: updateAvailable.available ? { ...updateAvailable.available, notes: '' } : null },
+    },
+  ];
+  // Settings, About: the line beside the version in each state.
+  const ABOUT_CASES: readonly { name: string; status: UpdateStatus }[] = [
+    { name: 'up to date', status: { ...updateFixture('uptodate'), checked_at: new Date().toISOString() } },
+    { name: 'checking', status: { ...updateFixture('uptodate'), phase: 'checking' } },
+    { name: 'available', status: updateAvailable },
+    { name: 'failed', status: { ...updateFixture('uptodate'), error: 'The check failed: GitHub could not be reached.' } },
+    { name: 'never checked', status: updateFixture('never') },
+    { name: 'does not check', status: updateFixture('off') },
+  ];
 
   // Library cells (5.2): one clip in each state. Images come from the mock (canvas rectangles).
   const galleryNow = Date.now();
@@ -860,6 +900,54 @@
     </div>
   </section>
 
+  <!-- Updates -->
+  <section>
+    <h2 class="caption">Updates (4.3)</h2>
+    <div class="row">
+      <span class="small muted row-label">Update pill</span>
+      <UpdateButton demo={{ version: '0.2.0' }} />
+      <UpdateButton demo={{ version: '0.2.0', state: 'hover' }} />
+    </div>
+    <div class="update-cards">
+      {#each UPDATE_CARDS as c (c.name)}
+        <div class="recorder-case">
+          <span class="small muted">{c.name}</span>
+          <div class="update-frame"><UpdateCard status={c.status} refused={c.refused ?? null} demo /></div>
+        </div>
+      {/each}
+    </div>
+    <div class="surface bg-1 setting-rows">
+      {#each ABOUT_CASES as c (c.name)}
+        {@const line = aboutState(c.status)}
+        <SettingRow label="Version · {c.name}">
+          {#snippet children()}
+            <span class="num">{c.status.current}</span>
+            {#if line}<span class="small" class:muted={line.tone === 'muted'} class:about-news={line.tone === 'news'} class:about-err={line.tone === 'err'}>{line.text}</span>{/if}
+          {/snippet}
+          {#snippet below()}
+            {#if c.status.channel === 'off'}
+              <span class="small muted">This copy does not check for updates (a development build or a test profile).</span>
+            {:else}
+              <Button disabled={c.status.phase !== 'idle'}>Check now</Button>
+              {#if c.status.available}<Button>Update…</Button>{/if}
+            {/if}
+          {/snippet}
+        </SettingRow>
+      {/each}
+      <SettingRow label="What's new">
+        {#snippet children()}
+          <Button aria-label="Hide what's new" aria-expanded={true}>Hide</Button>
+        {/snippet}
+        {#snippet below()}
+          <div class="whats-new"><Notes body={updateAvailable.available?.notes ?? ''} empty="No notes for this version." /></div>
+        {/snippet}
+      </SettingRow>
+    </div>
+    <div class="notices">
+      <NoticeBar tone="ok" message="Yoink was updated to 0.2.0" action="What's new" onaction={() => {}} ondismiss={() => {}} />
+    </div>
+  </section>
+
   <!-- Library cells -->
   <section>
     <h2 class="caption">Clip cell (5.2) and day headers (5.1)</h2>
@@ -1258,6 +1346,36 @@
     display: flex;
     flex-direction: column;
     gap: var(--s-4);
+  }
+
+  .update-cards {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--s-16) var(--s-24);
+  }
+
+  /* A popover drawn in place (as .static-popover) around an update card. */
+  .update-frame {
+    padding: var(--s-8);
+    border: var(--hairline) solid var(--line-2);
+    border-radius: var(--r-3);
+    background: var(--bg-2);
+    box-shadow: var(--shadow-float);
+  }
+
+  .about-news {
+    color: var(--fg-0);
+    font-weight: var(--fw-bold);
+  }
+
+  .about-err {
+    color: var(--err);
+  }
+
+  .whats-new {
+    flex: 1 1 100%;
+    min-width: 0;
   }
 
   .setting-rows {

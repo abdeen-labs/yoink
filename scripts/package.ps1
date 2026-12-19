@@ -16,8 +16,20 @@
 #   -Installer        also build the per-user NSIS installer (D-46) with the Tauri bundler,
 #                     <OutDir>\Yoink-<version>-win-x64-setup.exe, from the same binaries and
 #                     license bundle as the portable folder (FFmpeg only with -Ffmpeg)
+#   -UpdateKey <path> with -Installer: sign the installer for in-app updates (D-57) with this
+#                     private key and write what a release needs for them:
+#                     <OutDir>\Yoink-<version>-win-x64-setup.exe.sig, <OutDir>\latest.json (what
+#                     installed copies ask GitHub for) and <OutDir>\RELEASE-NOTES.md (the
+#                     version's section of CHANGELOG.md). The signature is checked against the
+#                     public key in tauri.conf.json before anything is written. A key with a
+#                     password: the Tauri CLI asks for it, or reads it from the environment
+#                     variable TAURI_SIGNING_PRIVATE_KEY_PASSWORD. The key itself is only read
+#                     by the Tauri CLI; this script never prints or copies it.
 #
 # <OutDir>\SHA256SUMS.txt lists the SHA-256 of the zip and of the installer, when made.
+#
+# Stops when CHANGELOG.md is out of order or has no section for the version being packaged
+# (scripts/changelog.mjs check): that section is the release notes, and the window shows it.
 #
 # Never downloads anything (the Tauri bundler fetches NSIS into its own cache,
 # %LOCALAPPDATA%\tauri, only on a machine that has never built a Tauri installer), never starts
@@ -31,6 +43,7 @@ param(
     [switch]$NoZip,
     [switch]$SmokeTest,
     [switch]$Installer,
+    [string]$UpdateKey = '',
     [string[]]$VerifyOnly = @()
 )
 
@@ -228,6 +241,20 @@ if ($dirty) {
     Write-Warn "the working tree has uncommitted changes ($($porcelain.Count) path(s)); this package does not match commit $commit."
 }
 
+$updateKeyPath = $null
+if ($UpdateKey) {
+    if (-not $Installer) { Stop-Package '-UpdateKey signs the installer, so it needs -Installer' }
+    if (-not (Test-Path -LiteralPath $UpdateKey -PathType Leaf)) { Stop-Package "-UpdateKey: $UpdateKey does not exist" }
+    $updateKeyPath = (Resolve-Path -LiteralPath $UpdateKey).Path
+    # The key must stay out of the repository: a committed key lets anyone sign an update.
+    if ($updateKeyPath.StartsWith($root + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        Stop-Package '-UpdateKey names a file inside the repository. Keep the private key outside it.'
+    }
+}
+
+Write-Step 'changelog (scripts/changelog.mjs check)'
+Invoke-Native 'changelog.mjs check' { & node (Join-Path $root 'scripts\changelog.mjs') check }
+
 $ffmpegSource = $null
 if ($Ffmpeg) {
     if (-not (Test-Path -LiteralPath $Ffmpeg -PathType Leaf)) { Stop-Package "-Ffmpeg: $Ffmpeg does not exist" }
@@ -297,8 +324,12 @@ $zip = Join-Path $OutDir "$packageName.zip"
 $setupName = "$packageName-setup.exe"
 $setup = Join-Path $OutDir $setupName
 $sums = Join-Path $OutDir 'SHA256SUMS.txt'
+# Only made with -UpdateKey; removed first either way, so none is left over from another build.
+$setupSig = "$setup.sig"
+$latest = Join-Path $OutDir 'latest.json'
+$releaseNotes = Join-Path $OutDir 'RELEASE-NOTES.md'
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
-foreach ($old in @($zip, $setup, $sums)) {
+foreach ($old in @($zip, $setup, $sums, $setupSig, $latest, $releaseNotes)) {
     if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }
 }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -508,9 +539,10 @@ if ($Installer) {
     # Same binaries in the installer and the portable folder. The rendered script must pack
     # target\release\yoink.exe and the staged recorder; the portable folder then takes that
     # yoink.exe. The bundler writes its bundle-type marker into the copy it packs (three bytes,
-    # __TAURI_BUNDLE_TYPE_VAR_UNK becomes _NSS, read only by Tauri's updater, which Yoink does
-    # not use) and puts the file back afterwards, so the installed yoink.exe differs from the
-    # portable one in those three bytes only.
+    # __TAURI_BUNDLE_TYPE_VAR_UNK becomes _NSS; Tauri's updater reads it only to pick the entry
+    # of latest.json, where it falls back to the one entry that file has) and puts the file back
+    # afterwards, so the installed yoink.exe differs from the portable one in those three bytes
+    # only.
     $nsi = Join-Path $releaseDir 'nsis\x64\installer.nsi'
     $nsiText = [System.IO.File]::ReadAllText($nsi)
     $newUi = Join-Path $releaseDir 'yoink.exe'
@@ -530,6 +562,39 @@ if ($Installer) {
     Write-Host "  installer: $($s.Name), $('{0:N0}' -f $s.Length) bytes (not code-signed)"
     Write-Host "  rendered script: $nsi"
     Write-BuildInfo "yes, $setupName (NSIS, per user, not code-signed), with this folder's yoinkd.exe and yoink.exe (the installed yoink.exe carries the bundler's bundle-type marker)"
+
+    # --- 8b. Update signature, latest.json and release notes (D-57) ---------------------------
+    if ($updateKeyPath) {
+        Write-Step 'update signature (tauri signer sign), latest.json and RELEASE-NOTES.md'
+        # The key reaches the Tauri CLI as a path in its environment, for this one call.
+        $oldKeyPath = $env:TAURI_SIGNING_PRIVATE_KEY_PATH
+        $env:TAURI_SIGNING_PRIVATE_KEY_PATH = $updateKeyPath
+        Push-Location $ui
+        try {
+            # --app-version binds the signature to the version: the window refuses an update
+            # whose latest.json announces another one (requireSignedVersion).
+            # No redirection here: the CLI writes its notes to stderr, and Windows PowerShell 5.1
+            # turns a redirected stderr line of a native program into an error that stops the
+            # script. What it prints is the path of the .sig file and the signature, never the key.
+            & npm.cmd run --silent tauri -- signer sign --app-version $version $setup
+            $signExit = $LASTEXITCODE
+        } finally {
+            Pop-Location
+            $env:TAURI_SIGNING_PRIVATE_KEY_PATH = $oldKeyPath
+        }
+        if ($signExit -ne 0) {
+            Stop-Package "tauri signer sign (exit code $signExit). A key with a password needs TAURI_SIGNING_PRIVATE_KEY_PASSWORD, or an interactive console."
+        }
+        if (-not (Test-Path -LiteralPath $setupSig -PathType Leaf)) { Stop-Package "tauri signer sign did not write $setupSig" }
+        Write-Host "  signed: $(Split-Path -Leaf $setupSig)"
+        # Checks the signature against the public key compiled into yoink.exe and the version,
+        # then writes latest.json and RELEASE-NOTES.md.
+        Invoke-Native 'changelog.mjs manifest' {
+            & node (Join-Path $root 'scripts\changelog.mjs') manifest --installer $setup --signature $setupSig --out $OutDir
+        }
+    } else {
+        Write-Warn "no -UpdateKey: this installer is not signed for in-app updates and no latest.json was written. Do not publish it as a release: installed copies of Yoink could not update to it."
+    }
 }
 
 # --- 9. Zip and summary -----------------------------------------------------------------------
@@ -573,6 +638,12 @@ foreach ($a in @($zip, $setup)) {
 if ($sumLines.Count -gt 0) {
     Write-Utf8File $sums (($sumLines -join "`n") + "`n")
     Write-Host "  $sums"
+}
+if (Test-Path -LiteralPath $latest -PathType Leaf) {
+    Write-Host ''
+    Write-Host "  For the GitHub release v$($version): upload $(Split-Path -Leaf $zip), $setupName,"
+    Write-Host "  latest.json and SHA256SUMS.txt, and use RELEASE-NOTES.md as its text. Installed copies"
+    Write-Host "  see the update once the release is published as the latest one."
 }
 foreach ($g in $licenseGaps) { Write-Warn "THIRD_PARTY_LICENSES.txt is incomplete: $g" }
 if ($dirty) { Write-Warn "built from a dirty working tree (commit $commit plus uncommitted changes)." }

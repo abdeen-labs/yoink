@@ -8,8 +8,9 @@ three separate audio tracks, **Game**, **Comms** (Discord and other voice chat) 
 you can turn your friends down or your own voice off after the fact. A separate window holds the
 clip library, an editor and an export that fits a clip into a chosen file size.
 
-Yoink has no account and no telemetry, and it makes no network connections. It is free software
-under the Apache License 2.0.
+Yoink has no account and no telemetry. The one network connection it makes is the window asking
+GitHub whether a newer version exists, which you can turn off. It is free software under the
+Apache License 2.0.
 
 ![The clip library: clips grouped by day, each with a thumbnail, the game's name, the time and the size](.github/screenshots/library.png)
 
@@ -67,11 +68,24 @@ compare its SHA-256 with its line in `SHA256SUMS.txt`:
 (Get-FileHash .\Yoink-<version>-win-x64-setup.exe -Algorithm SHA256).Hash
 ```
 
-To update, run a newer installer over the installed one. Your settings, saved edits and clips are
-kept.
-
 **Portable folder** (`Yoink-<version>-win-x64`, also as a zip). Unzip it somewhere it can stay
 and start `yoink.exe`. Nothing is installed.
+
+**Updating.** The window checks once a day whether a newer version exists. When there is one, an
+**Update** button appears at the top of the window and shows what is new.
+
+- **Installed with the installer:** **Update now** downloads the new installer, checks that it
+  was signed with Yoink's update key, and installs it in place. Yoink closes, updates and opens
+  again. Your settings, saved edits and clips are kept, and a recorder that was running is
+  started again.
+- **Portable folder:** the button opens the download page. Unzip the new version and replace the
+  folder.
+
+**Settings, About** has **Check now**, and **What's new** shows what changed in the version you
+are running; [CHANGELOG.md](CHANGELOG.md) has every version. Turn the daily check off under
+**Settings, General, Check for updates**. You can also update by hand at any time: run a newer
+installer over the installed one. Version 0.1.0 came before the updater, so from 0.1.0 that is
+the way.
 
 **Removing Yoink.** With the installer: Windows Settings, Apps, Installed apps, Yoink, Uninstall.
 Tick **Delete the application data** to remove the settings, saved edits, cache and logs as well.
@@ -294,8 +308,16 @@ run:
 
 ## Privacy
 
-- Yoink makes no network connections and listens on none. There is no telemetry, no update check
-  and no account, and nothing is ever downloaded.
+- There is no telemetry and no account. The recorder never makes a network connection, and
+  neither program listens for one.
+- The window makes one kind of connection, to GitHub: once a day, and when you choose **Check
+  now**, it asks for the small file that names the newest version of Yoink, and when you choose
+  **Update now** it downloads that version's installer. The request says nothing about you, your
+  PC, your clips or the version you have; GitHub sees what any web server sees, your IP address
+  and the time. With **Settings, General, Check for updates** turned off, Yoink connects to
+  nothing unless you choose **Check now**.
+- An update is installed only if it was signed with Yoink's update key, and only if it is newer
+  than the version you have.
 - The recorder and the window talk through a local named pipe that only your own user account can
   open.
 - The recording exists only in memory, and only its last seconds are kept. Nothing is written to
@@ -320,7 +342,9 @@ run:
 - Size-targeted exports have one mixed audio track.
 - Settings cannot be changed while the recorder is not running.
 - The window has a dark theme only and does not show the Windows 11 snap-layout popup.
-- The installer is not code-signed, and there is no updater.
+- The installer is not code-signed. Updates from inside Yoink are checked against Yoink's own
+  update key instead, which Windows SmartScreen does not know about.
+- Version 0.1.0 cannot update itself: install the next version by hand once.
 
 ## Building from source
 
@@ -360,7 +384,9 @@ npm ci
 npm run tauri build -- --no-bundle
 ```
 
-Both end up in `target\release\`. The checks that every change must pass:
+Both end up in `target\release\`. A copy you build yourself checks for updates like any other,
+and what it then installs is the released version, not your build: turn **Check for updates**
+off to stay on your own. The checks that every change must pass:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1

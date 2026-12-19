@@ -25,6 +25,12 @@ anyhow = "1.0.105"
 tauri = "2.13.1"
 tauri-build = "2.8.1"
 tauri-plugin-single-instance = "2.5.5"
+# In-app updates (D-57). TLS is Windows' own (SChannel) and its certificate store, so no TLS
+# library and no root list is compiled in; "zip" is off because the update is the installer
+# itself, not an archive of it.
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls", "system-proxy"] }
+# Version comparison for the stored update state (the updater plugin uses the same crate).
+semver = "1.0.28"
 tokio = { version = "1.54.2", default-features = false }
 
 # Internal crates.

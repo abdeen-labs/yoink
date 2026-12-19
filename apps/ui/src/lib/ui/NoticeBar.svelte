@@ -5,22 +5,34 @@
   import Icon from './Icon.svelte';
 
   interface Props {
-    tone?: 'warn' | 'err';
+    /** `ok`: good news (Yoink was updated), with the mark's sparkle instead of the warning. */
+    tone?: 'warn' | 'err' | 'ok';
     message: string;
     /** The one text action at the right. */
     action?: string | undefined;
     onaction?: () => void;
     actionDisabled?: boolean;
+    /** With it, a round close button at the end dismisses the banner. */
+    ondismiss?: (() => void) | undefined;
   }
 
-  let { tone = 'warn', message, action, onaction, actionDisabled = false }: Props = $props();
+  let { tone = 'warn', message, action, onaction, actionDisabled = false, ondismiss }: Props = $props();
 </script>
 
 <div class="notice {tone}" role={tone === 'err' ? 'alert' : 'status'}>
-  <span class="icon"><Icon name="warning" label={tone === 'err' ? 'Error' : 'Warning'} /></span>
+  <span class="icon">
+    {#if tone === 'ok'}
+      <Icon name="sparkle" />
+    {:else}
+      <Icon name="warning" label={tone === 'err' ? 'Error' : 'Warning'} />
+    {/if}
+  </span>
   <span class="message body">{message}</span>
   {#if action}
     <Button variant="ghost" disabled={actionDisabled} onclick={onaction}>{action}</Button>
+  {/if}
+  {#if ondismiss}
+    <Button variant="ghost" compact icon="close" label="Dismiss" onclick={ondismiss} />
   {/if}
 </div>
 
@@ -46,6 +58,10 @@
     background: var(--err-soft);
   }
 
+  .ok {
+    background: var(--ok-soft);
+  }
+
   .icon {
     display: flex;
   }
@@ -56,6 +72,11 @@
 
   .err .icon {
     color: var(--err);
+  }
+
+  /* The mark's sparkle, in the mark's color. */
+  .ok .icon {
+    color: var(--accent);
   }
 
   .message {

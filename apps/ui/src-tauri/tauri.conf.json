@@ -23,6 +23,16 @@
       }
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQyOUFEOUZFQThBNjRDMkYKUldRdlRLYW8vdG1hMHZRckhJemhuSG4wT2NJSEk3UDVBTURSWW1Yc2FxdUZRWkI4YWZHejdxamsK",
+      "endpoints": ["https://github.com/abdeen-labs/yoink/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
   "bundle": {
     "active": false,
     "icon": [

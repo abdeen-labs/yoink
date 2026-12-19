@@ -175,11 +175,13 @@ FunctionEnd
       Delete "$APPDATA\Yoink\settings.json*"
       RMDir /r "$APPDATA\Yoink\edits"
       RMDir "$APPDATA\Yoink"
-      ; Thumbnail, waveform and preview caches, logs, WebView2 data, window state.
+      ; Thumbnail, waveform and preview caches, logs, WebView2 data, window state, update state.
       RMDir /r "$LOCALAPPDATA\Yoink\cache"
       RMDir /r "$LOCALAPPDATA\Yoink\logs"
       RMDir /r "$LOCALAPPDATA\Yoink\webview"
       Delete "$LOCALAPPDATA\Yoink\ui-state.json"
+      ; The updater's state, with its .tmp sibling (D-57).
+      Delete "$LOCALAPPDATA\Yoink\update.json*"
       RMDir "$LOCALAPPDATA\Yoink"
     ${EndIf}
   ${EndIf}

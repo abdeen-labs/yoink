@@ -32,6 +32,7 @@ import type {
   ResultOf,
   SettingsInfo,
   Topic,
+  UpdateStatus,
 } from './types';
 
 /**
@@ -42,6 +43,7 @@ function tauriEventName(event: BackendEvent): string {
   if (event === 'launch') return 'app://launch';
   if (event === 'export.progress') return 'export://progress';
   if (event === 'export.finished') return 'export://finished';
+  if (event === 'update.status') return 'update://status';
   return `daemon://${event.replace(/[^A-Za-z0-9\-/:_]/g, '_')}`;
 }
 
@@ -140,6 +142,11 @@ export function createTauriBackend(): Backend {
     openLogsFolder: () => command<void>('open_logs_folder'),
     exportOpenFolder: () => command<void>('export_open_folder'),
     openNotices: () => command<void>('open_notices'),
+
+    updateStatus: () => command<UpdateStatus>('update_status'),
+    updateCheck: () => command<UpdateStatus>('update_check'),
+    updateInstall: () => command<void>('update_install'),
+    updateOpenDownloadPage: () => command<void>('update_open_download_page'),
 
     // Tauri's own window commands; the capability grants exactly these (capabilities/default.json).
     windowMinimize: () => windowAction('minimize', () => getCurrentWindow().minimize()),

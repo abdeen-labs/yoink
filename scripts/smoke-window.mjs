@@ -14,19 +14,32 @@
 // frameless window and its top bar (no native title bar, the window controls, the drag regions,
 // Maximize and Restore), status, typeface, settings (with the Game track recording an output
 // device for a few seconds, then put back; the help lines of the game lists; the Save sound row,
-// read without playing anything), subscriptions, and
+// read without playing anything), subscriptions, an update (below), and
 // a synthetic clip through the library, the editor (scrubbing in the timeline) and an export;
 // closed with WM_CLOSE. Run B: the window starts the recorder itself (the first launch), comes
 // back at the size and place run A left, and is closed with the page's own Close button.
+//
+// The update (D-57): a server on 127.0.0.1 stands in for GitHub and offers a made-up version,
+// signed with a key made for this run. Run A points the window at it with the test hook
+// (YOINK_TEST_UPDATE_URL, YOINK_TEST_UPDATE_PUBKEY; honored in a non-default profile only): the
+// daily check finds the version, the card shows its notes as text, a download that takes longer
+// than a check may (23 s) passes the signature check, and a changed installer, one signed for
+// another version and one announced as far too large are refused.
+// Under the hook the window never runs an installer. Run B has no hook: the window must not
+// check at all. Nothing here reaches the network, and no real signing key is involved.
 //
 // The script takes no screenshot, sends no keyboard or mouse input to the system (events are
 // dispatched inside the page), plays no save sound, never uses the clipboard, never opens a
 // system dialog, and only stops processes it started itself, by id.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import crypto from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { generateTestKey } from './lib/minisign.mjs';
 
 // ---------------------------------------------------------------------------------------------
 // Arguments
@@ -406,6 +419,113 @@ function readWindowState() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// A made-up update: a local server in place of GitHub, and a signing key made for this run
+
+const UPDATE_VERSION = '99.0.0';
+const UPDATE_FILE = `Yoink-${UPDATE_VERSION}-win-x64-setup.exe`;
+/** Notes with markup in them: the window has to show it as text and run none of it. */
+const UPDATE_NOTES = [
+  '### Added',
+  '',
+  '- **A made-up update** for the smoke test.',
+  '- <img src="x" onerror="window.__smokeMarkupRan = 1"> stays text.',
+].join('\n');
+const UPDATE_CARD = `document.querySelector('[role="group"][aria-labelledby^="update-card"]')`;
+const UPDATE_PILL = `document.querySelector('header.topbar button[aria-label^="Update:"]')`;
+
+/**
+ * Serves `/latest.json` and the "installer" it names (random bytes: nothing ever runs them).
+ * `mode` chooses what the next requests get:
+ *   good            the version, signed for it
+ *   tampered        the same manifest, but one byte of the installer is changed
+ *   wrong-version   the manifest announces 99.1.0 with the installer signed for 99.0.0
+ *   huge            the installer is announced as 600 MiB and never finishes
+ *   older           the manifest announces 0.0.1
+ *   down            every request fails with 503
+ * `slowSeconds` spreads the installer over that many seconds, one piece a second.
+ */
+class UpdateServer {
+  constructor() {
+    this.mode = 'good';
+    this.slowSeconds = 0;
+    this.requests = [];
+    this.key = generateTestKey();
+    this.payload = crypto.randomBytes(3 * 1024 * 1024);
+    this.signature = this.key.sign(this.payload, { file: UPDATE_FILE, version: UPDATE_VERSION });
+    this.server = http.createServer((req, res) => this.answer(req, res));
+  }
+
+  async listen() {
+    await new Promise((res, rej) => {
+      this.server.once('error', rej);
+      this.server.listen(0, '127.0.0.1', res);
+    });
+    this.port = this.server.address().port;
+    this.url = `http://127.0.0.1:${this.port}/latest.json`;
+  }
+
+  count(pathname) {
+    return this.requests.filter((r) => r === pathname).length;
+  }
+
+  answer(req, res) {
+    const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
+    this.requests.push(pathname);
+    const send = (status, type, body) => {
+      res.writeHead(status, { 'content-type': type, 'content-length': body.length, 'cache-control': 'no-store' });
+      res.end(body);
+    };
+    if (req.method !== 'GET' || this.mode === 'down') return send(503, 'text/plain', Buffer.from('down'));
+    if (pathname === '/latest.json') {
+      const version = this.mode === 'wrong-version' ? '99.1.0' : this.mode === 'older' ? '0.0.1' : UPDATE_VERSION;
+      const manifest = {
+        version,
+        notes: UPDATE_NOTES,
+        pub_date: '2026-12-18T10:00:00Z',
+        platforms: { 'windows-x86_64': { signature: this.signature, url: `http://127.0.0.1:${this.port}/${UPDATE_FILE}` } },
+      };
+      return send(200, 'application/json', Buffer.from(JSON.stringify(manifest)));
+    }
+    if (pathname === `/${UPDATE_FILE}`) {
+      const head = (length) => res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': length, 'cache-control': 'no-store' });
+      if (this.mode === 'huge') {
+        // Never finished: the window has to hang up on it.
+        head(600 * 1024 * 1024);
+        res.write(this.payload.subarray(0, 65536));
+        return undefined;
+      }
+      let body = this.payload;
+      if (this.mode === 'tampered') {
+        body = Buffer.from(body);
+        body[body.length >> 1] ^= 0x01;
+      }
+      if (this.slowSeconds > 0) {
+        const parts = this.slowSeconds;
+        const size = Math.ceil(body.length / parts);
+        let i = 0;
+        head(body.length);
+        const timer = setInterval(() => {
+          res.write(body.subarray(i * size, Math.min(body.length, (i + 1) * size)));
+          if (++i >= parts) {
+            clearInterval(timer);
+            res.end();
+          }
+        }, 1000);
+        res.on('close', () => clearInterval(timer));
+        return undefined;
+      }
+      return send(200, 'application/octet-stream', body);
+    }
+    return send(404, 'text/plain', Buffer.from('not found'));
+  }
+
+  close() {
+    this.server.closeAllConnections?.();
+    this.server.close();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Steps
 
 /** A test run against one window process; every step checks the window is still alive after it. */
@@ -475,6 +595,225 @@ class Run {
       );
       if (c.profile !== PROFILE) throw new Error(`connected to profile ${c.profile}, expected ${PROFILE}`);
       return c;
+    });
+  }
+
+  /** Polls `update_status` until `pred` holds; returns that status. */
+  async updateStatusUntil(pred, ms, what) {
+    const end = Date.now() + ms;
+    let s = null;
+    while (Date.now() < end && alive(this.win)) {
+      s = await this.page.invoke('update_status');
+      if (pred(s)) return s;
+      await sleep(200);
+    }
+    throw new Error(`${what}: ${JSON.stringify(s)}`);
+  }
+
+  /** Starts an install and returns the sentence it ends with (under the hook, never an install). */
+  async updateInstallEnds() {
+    await this.page.invoke('update_install');
+    const s = await this.updateStatusUntil((x) => x.phase === 'idle' && x.error !== null, 60_000, 'the install did not end within 60 s');
+    return s.error;
+  }
+
+  /** The update flow against the local server, with the test hook on (run A). */
+  async update(server) {
+    await this.step('update: the daily check ran on its own and found the made-up version', async () => {
+      const s = await this.updateStatusUntil((x) => x.phase === 'idle' && (x.available !== null || x.error !== null), 40_000, 'no result within 40 s');
+      if (s.error) throw new Error(`the check failed: ${s.error}`);
+      if (s.channel !== 'installed') throw new Error(`channel ${s.channel}, expected installed (the test hook)`);
+      if (s.available.version !== UPDATE_VERSION) throw new Error(`version ${s.available.version}`);
+      if (s.available.published !== '2026-12-18T10:00:00Z') throw new Error(`published ${s.available.published}`);
+      if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(s.checked_at ?? '')) throw new Error(`checked_at ${s.checked_at}`);
+      if (server.count('/latest.json') !== 1) throw new Error(`the manifest was asked for ${server.count('/latest.json')} times`);
+      if (server.requests.length !== 1) throw new Error(`requests: ${server.requests.join(', ')}`);
+      return { current: s.current, available: s.available.version, checked_at: s.checked_at };
+    });
+    await this.step('update: update.json remembers the check and the version', async () => {
+      const stored = JSON.parse(readFileSync(path.join(dataDir, 'local', 'update.json'), 'utf8'));
+      if (stored.available?.version !== UPDATE_VERSION || !(stored.checked_unix > 1_700_000_000)) throw new Error(JSON.stringify(stored));
+      return `checked_unix ${stored.checked_unix}`;
+    });
+    await this.step('update: the Update pill is in the top bar and does not drag the window', async () => {
+      await this.page.until(`!!${UPDATE_PILL}`, 5000, 'no Update pill in the top bar');
+      const r = await this.page.js(`({ label: ${UPDATE_PILL}.getAttribute('aria-label'), drags: __smoke.drags(${UPDATE_PILL}) })`);
+      if (r.label !== `Update: Yoink ${UPDATE_VERSION} is available`) throw new Error(r.label);
+      if (r.drags) throw new Error('a press on the pill would drag the window');
+      return r.label;
+    });
+    await this.step('update: the card shows the version and the notes as text; markup in the notes is not run', async () => {
+      await this.page.js(`${UPDATE_PILL}.click()`);
+      const r = await this.page.until(
+        `(() => {
+          const c = ${UPDATE_CARD};
+          if (!c) return null;
+          return {
+            heading: __smoke.text(c.querySelector('h2')),
+            notes: __smoke.text(c.querySelector('section.notes')),
+            elements: c.querySelectorAll('section.notes img, section.notes script, section.notes a, section.notes iframe').length,
+            bold: [...c.querySelectorAll('section.notes strong')].map((e) => e.innerText),
+            ran: window.__smokeMarkupRan ?? null,
+            buttons: [...c.querySelectorAll('button')].map((b) => __smoke.text(b)),
+          };
+        })()`,
+        5000,
+        'the update card did not open',
+      );
+      if (r.heading !== `Yoink ${UPDATE_VERSION} is here`) throw new Error(`heading ${r.heading}`);
+      if (!r.notes.includes('A made-up update for the smoke test.')) throw new Error(`notes ${r.notes}`);
+      if (!r.notes.includes('<img src="x" onerror=')) throw new Error(`the markup is not shown as text: ${r.notes}`);
+      if (r.elements !== 0 || r.ran !== null) throw new Error(`markup from the notes became elements (${r.elements}) or ran (${r.ran})`);
+      if (r.bold.join('|') !== 'A made-up update') throw new Error(`bold ${r.bold}`);
+      if (r.buttons.join('|') !== 'Update now|Later') throw new Error(`buttons ${r.buttons}`);
+      return r.heading;
+    });
+    await this.step('update: Update now downloads the installer over 23 s (longer than a check may take), with progress, and checks its signature; the test hook stops before running it', async () => {
+      // A check is given 20 s. The download must not inherit that limit.
+      server.slowSeconds = 23;
+      const began = Date.now();
+      try {
+        await this.page.js(`__smoke.button(${UPDATE_CARD}, /^Update now$/).click()`);
+        const progress = await this.page.until(
+          `(() => {
+            const c = ${UPDATE_CARD};
+            const bar = c?.querySelector('[role="progressbar"]');
+            const line = [...(c?.querySelectorAll('.footer p') ?? [])].map((p) => __smoke.text(p)).find((t) => /^Downloading… [\\d.]+ of 3 MB$/.test(t));
+            const disabled = __smoke.button(c, /^Update now$/)?.disabled ?? null;
+            return bar && line ? { line, now: Number(bar.getAttribute('aria-valuenow')), disabled } : null;
+          })()`,
+          15_000,
+          'the card shows no download progress',
+        );
+        if (!(progress.now >= 0 && progress.now < 100)) throw new Error(`progress bar at ${progress.now}`);
+        if (progress.disabled !== true) throw new Error('Update now is not disabled while downloading');
+        const s = await this.updateStatusUntil((x) => x.phase === 'idle' && x.error !== null, 60_000, 'the install did not end within 60 s');
+        const seconds = (Date.now() - began) / 1000;
+        if (s.error !== 'Verified. A test profile does not run the installer.') throw new Error(s.error);
+        if (seconds < 21) throw new Error(`the download ended after ${seconds.toFixed(1)} s, before the server had sent it`);
+        if (server.count(`/${UPDATE_FILE}`) !== 1) throw new Error(`the installer was asked for ${server.count(`/${UPDATE_FILE}`)} times`);
+        const shown = await this.page.until(`__smoke.text(${UPDATE_CARD}?.querySelector('.problem'))`, 3000, 'the card does not show the outcome');
+        if (shown !== s.error) throw new Error(`the card says ${shown}`);
+        return `"${progress.line}", then ${server.payload.length} bytes verified after ${seconds.toFixed(0)} s, not run`;
+      } finally {
+        server.slowSeconds = 0;
+      }
+    });
+    await this.step('update: no installer was written to the temporary folder', async () => {
+      const left = readdirSync(os.tmpdir()).filter((n) => n.includes(`-${UPDATE_VERSION}-updater-`));
+      if (left.length) throw new Error(left.join(', '));
+      return 'none';
+    });
+    await this.step('update: an installer changed in one byte is refused by the signature check', async () => {
+      server.mode = 'tampered';
+      const c = await this.page.invoke('update_check');
+      if (c.error || c.available?.version !== UPDATE_VERSION) throw new Error(JSON.stringify(c));
+      const error = await this.updateInstallEnds();
+      if (!/did not pass the signature check/.test(error)) throw new Error(error);
+      return error;
+    });
+    await this.step('update: a download announced as far larger than an update is stopped', async () => {
+      server.mode = 'huge';
+      const c = await this.page.invoke('update_check');
+      if (c.error || c.available?.version !== UPDATE_VERSION) throw new Error(JSON.stringify(c));
+      const error = await this.updateInstallEnds();
+      if (error !== 'The download is far larger than an update of Yoink, so it was stopped.') throw new Error(error);
+      return error;
+    });
+    await this.step('update: an installer signed for another version than the one announced is refused', async () => {
+      server.mode = 'wrong-version';
+      const c = await this.page.invoke('update_check');
+      if (c.error || c.available?.version !== '99.1.0') throw new Error(JSON.stringify(c));
+      const error = await this.updateInstallEnds();
+      if (!/did not pass the signature check/.test(error)) throw new Error(error);
+      return error;
+    });
+    await this.step('update: a failing server is said in a sentence, and what was known is kept', async () => {
+      server.mode = 'down';
+      // The updater plugin writes one ERROR line for an endpoint that fails.
+      expectedUpdaterErrors += 1;
+      const c = await this.page.invoke('update_check');
+      if (!c.error || c.phase !== 'idle') throw new Error(JSON.stringify(c));
+      if (c.available?.version !== '99.1.0') throw new Error(`the known update was dropped: ${JSON.stringify(c.available)}`);
+      return c.error;
+    });
+    await this.step('update: an older version on the server is no update, and the pill goes away', async () => {
+      server.mode = 'older';
+      const c = await this.page.invoke('update_check');
+      if (c.error || c.available !== null) throw new Error(JSON.stringify(c));
+      await this.page.until(`!${UPDATE_PILL}`, 5000, 'the pill is still in the top bar');
+      const stored = JSON.parse(readFileSync(path.join(dataDir, 'local', 'update.json'), 'utf8'));
+      if (stored.available !== null) throw new Error(`update.json still has ${JSON.stringify(stored.available)}`);
+      return 'up to date';
+    });
+    await this.step('update: the version is found again and stays in update.json for run B', async () => {
+      server.mode = 'good';
+      const c = await this.page.invoke('update_check');
+      if (c.error || c.available?.version !== UPDATE_VERSION) throw new Error(JSON.stringify(c));
+      await this.page.until(`!!${UPDATE_PILL}`, 5000, 'the pill did not come back');
+      return c.available.version;
+    });
+  }
+
+  /** Settings, General and About: the switch, the state line and What's new (run A). */
+  async updateSettings() {
+    await this.step('General: Check for updates is a switch that is on', async () => {
+      const r = await this.page.js(`(() => {
+        const row = [...document.querySelectorAll('main *')].find((e) => e.children.length === 0 && e.innerText?.trim() === 'Check for updates');
+        const scope = row?.closest('[class*="row"]') ?? row?.parentElement?.parentElement;
+        const sw = scope?.querySelector('[role="switch"], input[type="checkbox"]');
+        return { found: !!row, on: sw ? (sw.getAttribute('aria-checked') ?? String(sw.checked)) : null };
+      })()`);
+      if (!r.found) throw new Error('no "Check for updates" row');
+      if (r.on !== 'true') throw new Error(`the switch reads ${r.on}`);
+      const got = await this.page.invoke('daemon_request', { method: 'settings.get', params: {} });
+      const stored = (got?.settings ?? got)?.general?.check_for_updates;
+      if (stored !== true) throw new Error(`the recorder has general.check_for_updates ${stored}`);
+      return 'on, and the recorder stores it';
+    });
+    await this.step("About: the version's state line, Check now, Update… and What's new from the built-in changelog", async () => {
+      const info = await this.page.invoke('app_info');
+      const r = await this.page.js(`(async () => {
+        const main = document.querySelector('main');
+        const show = __smoke.button(main, /^Show what's new$/);
+        if (!show) return { error: "no What's new button" };
+        show.scrollIntoView({ block: 'center' });
+        show.click();
+        await __smoke.wait(300);
+        const notes = main.querySelector('.whats-new');
+        return {
+          state: __smoke.text(main.querySelector('.state')),
+          check: !!__smoke.button(main, /^Check now$/),
+          update: !!__smoke.button(main, /^Update…$/),
+          notes: __smoke.text(notes),
+          items: notes ? notes.querySelectorAll('li').length : 0,
+        };
+      })()`);
+      if (r.error) throw new Error(r.error);
+      if (r.state !== `${UPDATE_VERSION} is available`) throw new Error(`state line: ${r.state}`);
+      if (!r.check || !r.update) throw new Error(`Check now ${r.check}, Update… ${r.update}`);
+      // The notes of the running version come from CHANGELOG.md, built into the page.
+      const changelog = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'CHANGELOG.md');
+      const has = existsSync(changelog) && new RegExp(`^## \\[${info.version.replace(/\./g, '\\.')}\\]`, 'm').test(readFileSync(changelog, 'utf8'));
+      if (has && r.items === 0) throw new Error(`no notes for ${info.version}: ${r.notes}`);
+      if (/buffer/i.test(r.notes)) throw new Error(`the notes say "buffer": ${r.notes}`);
+      return { state: r.state, version: info.version, entries: r.items };
+    });
+  }
+
+  /** Without the test hook a test profile never checks (run B). */
+  async updateOff(server) {
+    await this.step('update: without the test hook this profile never checks (channel off, no pill, no request)', async () => {
+      const before = server.requests.length;
+      // Past the 5 s after which a copy that checks would have asked.
+      await sleep(7000);
+      const s = await this.page.invoke('update_status');
+      if (s.channel !== 'off' || s.available !== null || s.checked_at !== null) throw new Error(JSON.stringify(s));
+      const codes = await this.page.js(`Promise.all(['update_check', 'update_install'].map((c) => window.__TAURI_INTERNALS__.invoke(c).then(() => 'resolved', (e) => e?.code ?? String(e))))`);
+      if (codes.join('|') !== 'update_off|update_off') throw new Error(`update_check and update_install: ${codes.join(', ')}`);
+      if (await this.page.js(`!!${UPDATE_PILL}`)) throw new Error('the Update pill shows');
+      if (server.requests.length !== before) throw new Error(`the server was asked: ${server.requests.slice(before).join(', ')}`);
+      return 'update_off';
     });
   }
 
@@ -928,6 +1267,11 @@ class Run {
 let dataDir = null;
 let baseEnv = null;
 let ffmpeg = null;
+/** The local server offering the made-up update. */
+let updateServer = null;
+/** How many times a step made the update server fail on purpose (one ERROR line each in the log). */
+let expectedUpdaterErrors = 0;
+const UPDATER_ENDPOINT_ERROR = /ERROR \[tauri_plugin_updater::updater\] update endpoint did not respond with a successful status code/;
 
 async function runA() {
   header('Run A: the recorder is running when the window starts');
@@ -965,7 +1309,11 @@ async function runA() {
     report('ok', 'recorder started and buffering', `pid ${daemon.child.pid}`);
   }
 
-  const win = start(UI_EXE, { YOINK_TEST_WEBVIEW_PORT: String(opts.port) }, 'yoink.exe (run A)');
+  const win = start(
+    UI_EXE,
+    { YOINK_TEST_WEBVIEW_PORT: String(opts.port), YOINK_TEST_UPDATE_URL: updateServer.url, YOINK_TEST_UPDATE_PUBKEY: updateServer.key.publicKey },
+    'yoink.exe (run A)',
+  );
   const run = new Run(win);
   await run.open(opts.port);
   await run.connected();
@@ -973,9 +1321,11 @@ async function runA() {
   await run.windowChrome();
   await run.appInfo();
   await run.font();
+  await run.update(updateServer);
   await run.statusPopover();
   await run.tab('Settings');
   await run.settingsScroll();
+  await run.updateSettings();
   await run.hotkeyMatches();
   await run.gameListHelp();
   await run.saveSound();
@@ -1159,6 +1509,7 @@ async function runB() {
     return `pid ${d.map((p) => p.pid).join(', ')}`;
   });
   await run.appInfo();
+  await run.updateOff(updateServer);
   await run.statusPopover();
   await run.tab('Settings');
   await run.settingsScroll();
@@ -1219,8 +1570,15 @@ async function cleanup() {
     }
     const lines = readFileSync(f, 'utf8').split(/\r?\n/);
     const bad = [];
+    // The lines the update steps caused on purpose, and no more of them than that.
+    let allowed = file === 'yoink-ui.log' ? expectedUpdaterErrors : 0;
     lines.forEach((l, i) => {
-      if (re.test(l)) bad.push(l, ...(/panicked/.test(l) && lines[i + 1] ? [lines[i + 1]] : []));
+      if (!re.test(l)) return;
+      if (allowed > 0 && UPDATER_ENDPOINT_ERROR.test(l)) {
+        allowed -= 1;
+        return;
+      }
+      bad.push(l, ...(/panicked/.test(l) && lines[i + 1] ? [lines[i + 1]] : []));
     });
     if (bad.length) {
       report('fail', `${file} has no panic or ERROR line`, `${bad.length} line(s):`);
@@ -1249,6 +1607,10 @@ async function main() {
   baseEnv = { ...process.env, YOINK_PROFILE: PROFILE, YOINK_DATA_DIR: dataDir };
   delete baseEnv.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;
   delete baseEnv.YOINK_TEST_WEBVIEW_PORT;
+  delete baseEnv.YOINK_TEST_UPDATE_URL;
+  delete baseEnv.YOINK_TEST_UPDATE_PUBKEY;
+  updateServer = new UpdateServer();
+  await updateServer.listen();
   // Settings: a hotkey no keyboard has, and never the clipboard after an export.
   mkdirSync(path.join(dataDir, 'config'), { recursive: true });
   writeFileSync(
@@ -1258,6 +1620,7 @@ async function main() {
   ffmpeg = findFfmpeg();
   console.log(`smoke: programs ${DIR}`);
   console.log(`smoke: profile ${PROFILE}, data ${dataDir}, port ${opts.port}, FFmpeg ${ffmpeg ?? 'not found'}`);
+  console.log(`smoke: made-up update ${UPDATE_VERSION} served at ${updateServer.url} (test key ${updateServer.key.keyId})`);
 
   try {
     await runA();
@@ -1266,6 +1629,7 @@ async function main() {
     report('fail', 'smoke script', String(e.stack || e));
   } finally {
     await cleanup();
+    updateServer.close();
   }
 
   if (opts.keep) console.log(`\nsmoke: data folder kept: ${dataDir}`);

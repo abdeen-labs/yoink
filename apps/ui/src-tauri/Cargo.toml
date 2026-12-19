@@ -22,6 +22,8 @@ tauri-build = { workspace = true }
 [dependencies]
 tauri = { workspace = true, features = ["protocol-asset"] }
 tauri-plugin-single-instance.workspace = true
+tauri-plugin-updater.workspace = true
+semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
