@@ -10,6 +10,8 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-20
+
 ### Added
 
 - **Selecting several clips.** Every clip in the library has a round check at the top right, and
@@ -107,7 +109,8 @@ The first release.
 - Export to a file size, such as 10 MB for Discord.
 - An installer for the current user, and a portable zip. Both include FFmpeg.
 
-[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/abdeen-labs/yoink/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/abdeen-labs/yoink/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/abdeen-labs/yoink/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/abdeen-labs/yoink/compare/v0.2.0...v0.3.0
