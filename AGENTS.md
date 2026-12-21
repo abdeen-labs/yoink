@@ -181,9 +181,10 @@ debugging port. It needs Node 22 or later.
 - It uses the test profile `smoke` and a new data folder in the temporary directory, which is
   deleted at the end (`--keep` keeps it). `--port` chooses the debugging port (default 9339).
 - It runs twice: once with the recorder already running before the window starts (the frameless
-  window and its top bar, the window controls, status, typeface, settings, an update, and a clip
-  through the library, the editor and an export), and once with the window starting the recorder
-  itself and closed with its own Close button.
+  window and its top bar, the window controls, status, typeface, settings, an update, a clip
+  through the library, the editor and an export, and that clip and a copy exported together
+  from the library's selection bar), and once with the window starting the recorder itself and
+  closed with its own Close button.
 - The update is made up: a server on `127.0.0.1` stands in for GitHub and offers version 99.0.0,
   signed with a key made for that run. The first run checks that the daily check finds it, that
   its notes are shown as text, that the download passes the signature check, and that a changed

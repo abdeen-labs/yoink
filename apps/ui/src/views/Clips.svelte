@@ -2,20 +2,24 @@
      Copyright 2026 Abdeen Industries -->
 <!--
   The clip library (ui-spec 5): toolbar, the grid grouped by day, selection, keyboard, rename,
-  delete, the context menu and the empty, no-results, folder and FFmpeg states. The data lives in
-  lib/stores/library.svelte.ts; each cell is views/clips/ClipCell.svelte.
+  delete, the context menu and the empty, no-results, folder and FFmpeg states, and with several
+  clips selected the selection bar and its actions (5.5), exporting several clips among them. The
+  data lives in lib/stores/library.svelte.ts and lib/stores/batch-export.svelte.ts; each cell is
+  views/clips/ClipCell.svelte.
 -->
 <script lang="ts">
   import '../styles/tokens-clips.css';
   import { onMount, tick } from 'svelte';
   import { backend, BackendError, type ClipEntry } from '../lib/api';
   import { formatBytes, formatCount, formatDayHeader } from '../lib/format';
+  import { batchExport } from '../lib/stores/batch-export.svelte';
+  import { cards } from '../lib/stores/cards.svelte';
   import { library, matchesGame, matchesNormalizedQuery, type GameFilter } from '../lib/stores/library.svelte';
   import { nav } from '../lib/stores/nav.svelte';
   import { recorder } from '../lib/stores/recorder.svelte';
   import Buddy from '../lib/ui/Buddy.svelte';
   import Button from '../lib/ui/Button.svelte';
-  import type { Anchor } from '../lib/ui/floating';
+  import type { Anchor, Placement } from '../lib/ui/floating';
   import InlineStatus, { type StatusMessage } from '../lib/ui/InlineStatus.svelte';
   import Keys from '../lib/ui/Keys.svelte';
   import Menu from '../lib/ui/Menu.svelte';
@@ -25,8 +29,10 @@
   import TextField from '../lib/ui/TextField.svelte';
   import { tokenPx } from '../lib/ui/tokens';
   import type { MenuEntry, Option } from '../lib/ui/types';
+  import BatchExportForm from './clips/BatchExportForm.svelte';
   import ClipCell from './clips/ClipCell.svelte';
   import DayHeader from './clips/DayHeader.svelte';
+  import SelectionBar from './clips/SelectionBar.svelte';
   import { ThumbLoader } from './clips/thumb-loader';
 
   // ---------------------------------------------------------------------------------------------
@@ -89,6 +95,13 @@
     }
     return out;
   });
+
+  /** The selection in grid order (only clips that are shown); every action works on this. */
+  const selection = $derived(shown.filter((c) => library.selected.has(c.path)));
+  const selectionBytes = $derived(selection.reduce((n, c) => n + c.bytes, 0));
+  /** Several clips are selected: the checks show on every clip and the selection bar appears. */
+  const selecting = $derived(selection.length > 1);
+  const barShown = $derived(selecting || batchExport.phase !== 'idle');
 
   const tabStopPath = $derived(
     library.focus !== null && indexOf.has(library.focus) ? library.focus : (shown[0]?.path ?? null),
@@ -223,9 +236,47 @@
     library.anchor = null;
   }
 
+  /** Clear (or Escape) on the selection bar: the bar goes away, so focus that was in it moves
+   *  to the grid's focused clip. */
+  function clearFromBar() {
+    const inBar = barSlot?.contains(document.activeElement) ?? false;
+    clearSelection();
+    const to = library.focus ?? shown[0]?.path;
+    if (inBar && to) void focusCell(to);
+  }
+
   /** The selection in grid order (only clips that are shown). */
   function selectedShown(): ClipEntry[] {
-    return shown.filter((c) => library.selected.has(c.path));
+    return selection;
+  }
+
+  /** The check on a clip (5.5): it joins the selection or leaves it; Shift adds a range. */
+  function onCheck(e: MouseEvent, clip: ClipEntry) {
+    if (e.shiftKey) selectRange(clip.path, true);
+    else {
+      if (library.selected.has(clip.path)) library.selected.delete(clip.path);
+      else library.selected.add(clip.path);
+      library.anchor = clip.path;
+      library.focus = clip.path;
+    }
+  }
+
+  /** The check on a day header: the whole day joins the selection, or leaves it when all of it was in. */
+  function onSelectDay(g: Group) {
+    const all = g.clips.every((c) => library.selected.has(c.path));
+    for (const c of g.clips) {
+      if (all) library.selected.delete(c.path);
+      else library.selected.add(c.path);
+    }
+    const first = g.clips[0];
+    if (first && !all) {
+      library.anchor = first.path;
+      library.focus = first.path;
+    }
+  }
+
+  function selectAll() {
+    for (const c of shown) library.selected.add(c.path);
   }
 
   async function focusCell(path: string) {
@@ -353,7 +404,7 @@
     }
     if (ctrl && !e.shiftKey && (e.key === 'a' || e.key === 'A')) {
       e.preventDefault();
-      for (const c of shown) library.selected.add(c.path);
+      selectAll();
     } else if (ctrl && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
       e.preventDefault();
       void copy(selectedShown());
@@ -383,6 +434,10 @@
   let renameBusy = false;
 
   function startRename(clip: ClipEntry) {
+    if (batchExport.includes(clip.path)) {
+      say(BUSY_EXPORTING);
+      return;
+    }
     selectOnly(clip.path);
     renameError = null;
     renaming = clip.path;
@@ -425,10 +480,19 @@
   let deleteAnchor: HTMLElement | undefined = $state();
   let deletePaths: string[] = $state([]);
   let deleteBusy = $state(false);
+  let deletePlacement: Placement = $state('bottom-start');
 
-  function askDelete(anchor: HTMLElement | undefined) {
+  /** What the toolbar says when a clip that is being exported would be renamed or deleted. */
+  const BUSY_EXPORTING = 'Wait until the export is done to change the clips in it';
+
+  function askDelete(anchor: HTMLElement | undefined, placement: Placement = 'bottom-start') {
     const paths = selectedShown().map((c) => c.path);
     if (paths.length === 0 || !anchor) return;
+    if (paths.some((p) => batchExport.includes(p))) {
+      say(BUSY_EXPORTING);
+      return;
+    }
+    deletePlacement = placement;
     deletePaths = paths;
     deleteAnchor = anchor;
     deleteOpen = true;
@@ -469,6 +533,22 @@
     if (!library.selected.has(clip.path)) selectOnly(clip.path);
     else library.focus = clip.path;
     const cell = cellEl(clip.path) ?? undefined;
+    // Within a selection of several clips, the menu acts on all of them (5.5).
+    const many = selection.length > 1 && library.selected.has(clip.path);
+    if (many) {
+      const n = selection.length;
+      const open1: MenuEntry[] = clip.readable ? [{ label: 'Open', shortcut: 'Enter', onselect: () => open(clip) }] : [];
+      menuItems = [
+        ...open1,
+        { label: `Export ${n} clips…`, disabled: !canExportSelection, onselect: () => void openExport() },
+        { label: 'Show in folder', onselect: () => void revealSelection() },
+        { label: 'Copy files', shortcut: 'Ctrl C', disabled: !canCopySelection, onselect: () => void copy(selection) },
+        { label: `Delete ${n} clips`, shortcut: 'Del', onselect: () => askDelete(cell) },
+      ];
+      menuAnchor = anchor;
+      menuOpen = true;
+      return;
+    }
     const rename: MenuEntry = { label: 'Rename', shortcut: 'F2', onselect: () => startRename(clip) };
     const remove: MenuEntry = { label: 'Delete', shortcut: 'Del', onselect: () => askDelete(cell) };
     const reveal: MenuEntry = { label: 'Show in folder', onselect: () => void revealClip(clip) };
@@ -500,6 +580,42 @@
     } catch (e) {
       say(BackendError.from(e).message);
     }
+  }
+
+  /** Explorer with the selected clips selected: one window for each folder they are in. */
+  async function revealSelection() {
+    const paths = selection.map((c) => c.path);
+    if (paths.length === 0) return;
+    try {
+      await backend.clipRevealMany(paths);
+    } catch (e) {
+      say(BackendError.from(e).message);
+    }
+  }
+
+  async function revealExports() {
+    const message = await batchExport.reveal();
+    if (message) say(message);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Exporting several clips (5.5)
+
+  const canExportSelection = $derived(!library.ffmpegMissing && selection.some((c) => c.readable));
+  const canCopySelection = $derived(selection.some((c) => c.readable));
+  let exportOpen = $state(false);
+  let exportEl: HTMLButtonElement | undefined = $state();
+  let barSlot: HTMLDivElement | undefined = $state();
+  /** The clips the export popover was opened for. */
+  let exportChosen: ClipEntry[] = $state.raw([]);
+
+  /** Opens the export popover on the selection bar's Export… (from the bar or the menu). */
+  async function openExport() {
+    if (!canExportSelection || batchExport.busy) return;
+    await tick();
+    if (!exportEl) return;
+    exportChosen = selection;
+    exportOpen = true;
   }
 
   async function revealClip(clip: ClipEntry) {
@@ -597,14 +713,8 @@
     </div>
     <span class="spacer"></span>
     <InlineStatus message={status} />
-    {#if library.selected.size > 1}
-      <span class="count small" role="status">{library.selected.size} selected</span>
-      <Button onclick={(e) => askDelete(e.currentTarget)}>Delete</Button>
-      <Button onclick={clearSelection}>Clear</Button>
-    {:else}
-      <span class="count small">{listing?.state === 'ok' ? totals : ''}</span>
-      <Button onclick={openFolder} disabled={listing?.state !== 'ok'}>Open folder</Button>
-    {/if}
+    <span class="count small">{listing?.state === 'ok' ? totals : ''}</span>
+    <Button onclick={openFolder} disabled={listing?.state !== 'ok'}>Open folder</Button>
   </div>
 
   <div
@@ -633,6 +743,7 @@
       <!-- svelte-ignore a11y_interactive_supports_focus (focus is on the options: roving tabindex) -->
       <div
         class="days"
+        class:room={barShown}
         role="listbox"
         aria-label="Clips"
         aria-multiselectable="true"
@@ -647,7 +758,14 @@
             aria-labelledby={`day-${g.day}`}
             style:contain-intrinsic-size={`auto ${groupHeight(g.clips.length)}px`}
           >
-            <DayHeader id={`day-${g.day}`} label={g.label} count={g.clips.length} />
+            <DayHeader
+              id={`day-${g.day}`}
+              label={g.label}
+              count={g.clips.length}
+              allSelected={g.clips.every((c) => library.selected.has(c.path))}
+              {selecting}
+              onselectday={() => onSelectDay(g)}
+            />
             <div class="grid">
               {#each g.clips as clip (clip.path)}
                 <ClipCell
@@ -656,6 +774,7 @@
                   strip={library.strips[clip.path]}
                   noThumb={library.ffmpegMissing}
                   selected={library.selected.has(clip.path)}
+                  {selecting}
                   tabStop={clip.path === tabStopPath}
                   renaming={renaming === clip.path}
                   renameError={renaming === clip.path ? renameError : null}
@@ -664,6 +783,7 @@
                   onclick={(e) => onCellClick(e, clip)}
                   ondblclick={() => open(clip)}
                   oncontextmenu={(e) => onContextMenu(e, clip)}
+                  oncheck={(e) => onCheck(e, clip)}
                   onfocus={() => (library.focus = clip.path)}
                   onrenamecommit={(name) => void commitRename(clip.path, name)}
                   onrenamecancel={cancelRename}
@@ -675,11 +795,36 @@
       </div>
     {/if}
   </div>
+
+  {#if barShown && page === 'grid'}
+    <div class="bar-slot" bind:this={barSlot}>
+      <SelectionBar
+        count={selection.length}
+        bytes={selectionBytes}
+        allSelected={selection.length === shown.length}
+        canExport={canExportSelection}
+        canCopy={canCopySelection}
+        bind:exportEl
+        onselectall={selectAll}
+        onclear={clearFromBar}
+        onexport={() => void openExport()}
+        oncopy={() => void copy(selection)}
+        onreveal={() => void revealSelection()}
+        ondelete={(anchor) => askDelete(anchor, 'top')}
+        onrevealexports={() => void revealExports()}
+        onfailures={() => cards.show('export-failures')}
+      />
+    </div>
+  {/if}
 </section>
 
 <Menu bind:open={menuOpen} anchor={menuAnchor} label="Clip" items={menuItems} />
 
-<Popover bind:open={deleteOpen} anchor={deleteAnchor} placement="bottom-start" label="Move to Recycle Bin">
+<Popover bind:open={exportOpen} anchor={exportEl} placement="top" label="Export clips" trap>
+  <BatchExportForm chosen={exportChosen} onstart={() => (exportOpen = false)} onerror={(m) => say(m)} />
+</Popover>
+
+<Popover bind:open={deleteOpen} anchor={deleteAnchor} placement={deletePlacement} label="Move to Recycle Bin">
   <div class="confirm">
     <p class="body">
       {deletePaths.length === 1 ? 'Move to Recycle Bin?' : `Move ${deletePaths.length} clips to Recycle Bin?`}
@@ -693,6 +838,7 @@
 
 <style>
   .clips {
+    position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -749,6 +895,27 @@
 
   .days:focus {
     outline: none;
+  }
+
+  /* Room under the last row for the selection bar (5.5). */
+  .days.room {
+    padding-bottom: calc(var(--clips-bar-h) + 2 * var(--clips-bar-bottom));
+  }
+
+  /* The selection bar floats 24 px above the bottom of the grid, centered, within the view's
+     side padding; only the bar itself takes the pointer. */
+  .bar-slot {
+    position: absolute;
+    left: var(--clips-pad-x);
+    right: var(--clips-pad-x);
+    bottom: var(--clips-bar-bottom);
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .bar-slot > :global(*) {
+    pointer-events: auto;
   }
 
   .day {

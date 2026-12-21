@@ -3,8 +3,9 @@
 <!--
   The cards that open over the window (ui-spec 3, Card), drawn once for the whole window so the
   button that asks for one can be anywhere, also in a popover that closes meanwhile: the fix
-  steps for a game in exclusive fullscreen (D-59) and What's new, the running version's section
-  of the changelog built into the page (4.3).
+  steps for a game in exclusive fullscreen (D-59), What's new, the running version's section
+  of the changelog built into the page (4.3), and the clips an export from the library could not
+  save, each with the reason (5.5).
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -12,6 +13,7 @@
   import { notesFor } from '../lib/changelog';
   import { BUNDLED_CHANGELOG } from '../lib/changelog-bundled';
   import { FIX_TITLE } from '../lib/fullscreen';
+  import { batchExport } from '../lib/stores/batch-export.svelte';
   import { cards } from '../lib/stores/cards.svelte';
   import Card from '../lib/ui/Card.svelte';
   import FullscreenFix from '../lib/ui/FullscreenFix.svelte';
@@ -19,6 +21,7 @@
 
   let version: string | null = $state(null);
   const notes = $derived(version ? notesFor(BUNDLED_CHANGELOG, version) : '');
+  const failures = $derived(batchExport.done?.failures ?? []);
 
   onMount(() => {
     backend.appInfo().then(
@@ -39,3 +42,34 @@
 >
   <div class="whats-new"><Notes body={notes} empty="No notes for this version." /></div>
 </Card>
+
+<Card open={cards.current === 'export-failures'} title="Clips not exported" onclose={() => cards.closed('export-failures')}>
+  <ul class="failures">
+    {#each failures as f, i (i)}
+      <li><span class="label">{f.title}</span><span class="small reason">{f.message}</span></li>
+    {/each}
+  </ul>
+</Card>
+
+<style>
+  /* The clips an export could not save: the clip's title, and under it the reason in --fg-1;
+     12 between clips. */
+  .failures {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-12);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .failures li {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .reason {
+    color: var(--fg-1);
+    overflow-wrap: anywhere;
+  }
+</style>

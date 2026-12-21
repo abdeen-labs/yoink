@@ -3,8 +3,9 @@
 <!--
   One clip in the library grid (ui-spec 5.2): thumbnail with the duration pill, title, and the
   game dot with the time and size line. Hovering a clip with a cached filmstrip scrubs through
-  it. Selection, keyboard and menus belong to the grid (Clips.svelte); this cell only reports
-  pointer events.
+  it. The round check at the top right (5.5) shows on hover, on a selected clip and on every clip
+  while several are selected. Selection, keyboard and menus belong to the grid (Clips.svelte);
+  this cell only reports pointer events.
 -->
 <script lang="ts">
   import '../../styles/tokens-clips.css';
@@ -14,6 +15,7 @@
   import { FROZEN_BADGE, FROZEN_BADGE_TIP, showFrozenBadge } from '../../lib/fullscreen';
   import GameDot from '../../lib/ui/GameDot.svelte';
   import Spark from '../../lib/ui/Spark.svelte';
+  import Check from './Check.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
   import { tokenMs } from '../../lib/ui/tokens';
   import { tooltip } from '../../lib/ui/tooltip-action.svelte';
@@ -27,6 +29,8 @@
     /** No thumbnail can be made (FFmpeg missing): a sparkle stands in for it. */
     noThumb?: boolean;
     selected?: boolean;
+    /** Several clips are selected: the check shows on every clip. */
+    selecting?: boolean;
     /** Holds the grid's roving tab stop. */
     tabStop?: boolean;
     renaming?: boolean;
@@ -43,6 +47,8 @@
     onclick?: ((e: MouseEvent) => void) | undefined;
     ondblclick?: ((e: MouseEvent) => void) | undefined;
     oncontextmenu?: ((e: MouseEvent) => void) | undefined;
+    /** The check was clicked: the clip joins the selection or leaves it. */
+    oncheck?: ((e: MouseEvent) => void) | undefined;
     onfocus?: (() => void) | undefined;
     onrenamecommit?: ((name: string) => void) | undefined;
     onrenamecancel?: (() => void) | undefined;
@@ -55,6 +61,7 @@
     strip,
     noThumb = false,
     selected = false,
+    selecting = false,
     tabStop = false,
     renaming = false,
     renameError = null,
@@ -66,6 +73,7 @@
     onclick,
     ondblclick,
     oncontextmenu,
+    oncheck,
     onfocus,
     onrenamecommit,
     onrenamecancel,
@@ -226,6 +234,9 @@
     {#if clip.readable}
       <span class="duration num-s" aria-hidden="true">{formatDuration(clip.duration_s)}</span>
     {/if}
+    {#if oncheck}
+      <span class="check-slot" class:shown={selected || selecting}><Check on={selected} onThumb onclick={oncheck} /></span>
+    {/if}
     {#if frozen}
       <span class="frozen micro" aria-hidden="true" use:tooltip={FROZEN_BADGE_TIP}>{FROZEN_BADGE}</span>
     {/if}
@@ -369,6 +380,23 @@
     background: var(--dim);
     color: var(--warn);
     white-space: nowrap;
+  }
+
+  /* The check (5.5): 8 px from the top-right corner, shown on hover, on a selected clip and on
+     every clip while several are selected. */
+  .check-slot {
+    position: absolute;
+    top: var(--clips-duration-inset);
+    right: var(--clips-duration-inset);
+    display: flex;
+    opacity: 0;
+    transition: opacity var(--t-fast) var(--ease);
+  }
+
+  .cell:hover .check-slot,
+  .thumb.hover .check-slot,
+  .check-slot.shown {
+    opacity: 1;
   }
 
   .name {

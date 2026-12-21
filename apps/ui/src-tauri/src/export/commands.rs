@@ -10,8 +10,9 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use super::{
-    Copier, ExportDefaults, ExportEvents, Exporter, FINISHED_EVENT, FinishedEvent, PROGRESS_EVENT,
-    PlanRow, PlansArgs, ProgressEvent, StartArgs, Started, ffmpeg_runner,
+    BATCH_FINISHED_EVENT, BATCH_PROGRESS_EVENT, BatchArgs, BatchFinishedEvent, BatchProgressEvent,
+    BatchStarted, Copier, ExportDefaults, ExportEvents, Exporter, FINISHED_EVENT, FinishedEvent,
+    PROGRESS_EVENT, PlanRow, PlansArgs, ProgressEvent, StartArgs, Started, ffmpeg_runner,
 };
 use crate::daemon::IpcErrorDto;
 use crate::library::media::join_error;
@@ -32,6 +33,18 @@ impl ExportEvents for TauriEvents {
     fn finished(&self, event: &FinishedEvent) {
         if let Err(e) = self.0.emit(FINISHED_EVENT, event) {
             log::warn!("could not emit {FINISHED_EVENT}: {e}");
+        }
+    }
+
+    fn batch_progress(&self, event: &BatchProgressEvent) {
+        if let Err(e) = self.0.emit(BATCH_PROGRESS_EVENT, event) {
+            log::debug!("could not emit {BATCH_PROGRESS_EVENT}: {e}");
+        }
+    }
+
+    fn batch_finished(&self, event: &BatchFinishedEvent) {
+        if let Err(e) = self.0.emit(BATCH_FINISHED_EVENT, event) {
+            log::warn!("could not emit {BATCH_FINISHED_EVENT}: {e}");
         }
     }
 }
@@ -107,14 +120,36 @@ pub async fn export_start(
     let owner = hwnd(&window)?;
     let ex = Arc::clone(&exporter);
     let caps = ex.lib.ffmpeg().await?;
-    let copier: Copier = Box::new(move |path| shell::copy_files(owner, &[path.to_path_buf()]));
+    let copier: Copier = Box::new(move |paths| shell::copy_files(owner, paths));
     let events: Arc<dyn ExportEvents> = Arc::new(TauriEvents(app));
     tokio::task::spawn_blocking(move || ex.start(caps, args, ffmpeg_runner(), Some(copier), events))
         .await
         .map_err(join_error)?
 }
 
-/// Asks the job to stop; it then ends with `canceled`.
+/// Starts a batch export of several clips with one preset; answers `{ job, items }` at once.
+/// Progress and the end arrive as `export://batch-progress` and `export://batch-finished`. It
+/// is a job like a single export: one of either runs at a time, and `export_cancel` stops it.
+#[tauri::command]
+pub async fn export_start_batch(
+    app: AppHandle,
+    window: WebviewWindow,
+    exporter: State<'_, Arc<Exporter>>,
+    args: BatchArgs,
+) -> Result<BatchStarted, IpcErrorDto> {
+    let owner = hwnd(&window)?;
+    let ex = Arc::clone(&exporter);
+    let caps = ex.lib.ffmpeg().await?;
+    let copier: Copier = Box::new(move |paths| shell::copy_files(owner, paths));
+    let events: Arc<dyn ExportEvents> = Arc::new(TauriEvents(app));
+    tokio::task::spawn_blocking(move || {
+        ex.start_batch(caps, args, ffmpeg_runner(), Some(copier), events)
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Asks the job (a single export or a batch) to stop; it then ends with `canceled`.
 #[tauri::command]
 pub fn export_cancel(exporter: State<'_, Arc<Exporter>>, job: u64) {
     exporter.cancel(job);

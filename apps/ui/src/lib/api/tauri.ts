@@ -11,6 +11,7 @@ import { BackendError, TopicSet, type Backend, type Unsubscribe } from './backen
 import type {
   AppInfo,
   BackendEvent,
+  BatchStarted,
   BackendEvents,
   BufferEstimate,
   ClipEntry,
@@ -43,6 +44,8 @@ function tauriEventName(event: BackendEvent): string {
   if (event === 'launch') return 'app://launch';
   if (event === 'export.progress') return 'export://progress';
   if (event === 'export.finished') return 'export://finished';
+  if (event === 'export.batch-progress') return 'export://batch-progress';
+  if (event === 'export.batch-finished') return 'export://batch-finished';
   if (event === 'update.status') return 'update://status';
   return `daemon://${event.replace(/[^A-Za-z0-9\-/:_]/g, '_')}`;
 }
@@ -114,6 +117,7 @@ export function createTauriBackend(): Backend {
     clipRename: (path, newName) => command<ClipEntry>('clip_rename', { path, newName }),
     clipDelete: (paths) => command<DeleteResult>('clip_delete', { paths }),
     clipReveal: (path) => command<void>('clip_reveal', { path }),
+    clipRevealMany: (paths) => command<void>('clip_reveal_many', { paths }),
     clipCopyToClipboard: (paths) => command<void>('clip_copy_to_clipboard', { paths }),
     libraryOpenFolder: () => command<void>('library_open_folder'),
     ffmpegStatus: () => command<FfmpegStatus>('ffmpeg_status'),
@@ -131,6 +135,7 @@ export function createTauriBackend(): Backend {
     exportPlans: (args) => command<ExportPlanRow[]>('export_plans', { args }),
     exportPickFolder: () => command<string | null>('export_pick_folder'),
     exportStart: (args) => command<ExportStarted>('export_start', { args }),
+    exportStartBatch: (args) => command<BatchStarted>('export_start_batch', { args }),
     exportCancel: (job) => command<void>('export_cancel', { job }),
 
     settingsEstimate: (settings) => command<BufferEstimate>('settings_estimate', { settings }),

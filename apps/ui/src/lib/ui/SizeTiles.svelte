@@ -1,25 +1,38 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- The export panel's sizes (ui-spec 7, 7.1): one radio group drawn as tiles in three columns
-     (Full quality across all three, then 10 MB, 20 MB, 50 MB, 100 MB, 1 GB and Custom), with
-     the stickers on 20 MB and 50 MB, and the detail line of the selected size under the grid.
-     The arrow keys move through the tiles in reading order, Home and End go to the ends; the
-     Custom tile's field selects the tile when edited. -->
+<!-- The export sizes (ui-spec 7, 7.1), in the editor's export panel and the library's export
+     popover (5.5): one radio group drawn as tiles in three columns (Full quality across all
+     three, then 10 MB, 20 MB, 50 MB, 100 MB, 1 GB and Custom), with the stickers on 20 MB and
+     50 MB, and the detail line of the selected size under the grid. The arrow keys move through
+     the tiles in reading order, Home and End go to the ends; the Custom tile's field selects the
+     tile when edited. What the tiles say comes from the caller. -->
 <script lang="ts">
-  import { CUSTOM_MB_MAX, CUSTOM_MB_MIN, detailLine, PRESET_ROWS, shortPlan, type PresetId } from '../../lib/export-presets';
-  import { formatBytes } from '../../lib/format';
-  import { exportPanel } from '../../lib/stores/export.svelte';
-  import NumberField from '../../lib/ui/NumberField.svelte';
-  import Sticker from '../../lib/ui/Sticker.svelte';
+  import { CUSTOM_MB_MAX, CUSTOM_MB_MIN, PRESET_ROWS, type PlanLine, type PresetId } from '../export-presets';
+  import NumberField from './NumberField.svelte';
+  import Sticker from './Sticker.svelte';
 
   interface Props {
+    presetId: PresetId;
+    /** Whole megabytes of the Custom tile. */
+    customMb: number;
+    /** Line 2 of each tile, in the order of PRESET_ROWS (the Custom tile shows its field). */
+    lines: readonly PlanLine[];
+    /** At the right of the Full quality tile: its size, or empty. */
+    fullSize: string;
+    /** Under the grid, for the selected size: the text (in --warn when `warn`) and a size. */
+    detail: { text: string; warn: boolean; size: string };
     /** An export runs. */
     disabled: boolean;
     /** Id of the section's caption. */
     labelledby: string;
+    /** Prefix of the ids inside. */
+    idPrefix?: string;
+    onselect: (id: PresetId) => void;
+    oncustom: (mb: number) => void;
   }
 
-  let { disabled, labelledby }: Props = $props();
+  let { presetId, customMb, lines, fullSize, detail, disabled, labelledby, idPrefix = 'size', onselect, oncustom }: Props =
+    $props();
 
   const STICKERS: Partial<Record<PresetId, { color: string; turn: string }>> = {
     '20mb': { color: 'var(--candy-1)', turn: 'var(--sticker-discord-turn)' },
@@ -28,22 +41,24 @@
 
   let tileEls: HTMLDivElement[] = $state([]);
 
+  const selectedIndex = $derived(Math.max(0, PRESET_ROWS.findIndex((r) => r.id === presetId)));
+
   /** Focuses the selected tile (the panel just opened). */
   export function focusSelected(): void {
-    tileEls[exportPanel.selectedIndex]?.focus();
+    tileEls[selectedIndex]?.focus();
   }
 
   function choose(i: number, focus: boolean) {
     const def = PRESET_ROWS[i];
     if (!def || disabled) return;
-    exportPanel.select(def.id);
+    onselect(def.id);
     if (focus) tileEls[i]?.focus();
   }
 
   function onkeydown(e: KeyboardEvent) {
     // The Custom field steps its own value with the arrow keys.
     if (disabled || e.target instanceof HTMLInputElement || e.altKey || e.ctrlKey || e.metaKey) return;
-    const i = exportPanel.selectedIndex;
+    const i = selectedIndex;
     const last = PRESET_ROWS.length - 1;
     const next: Record<string, number> = {
       ArrowDown: Math.min(last, i + 1),
@@ -58,7 +73,7 @@
       e.preventDefault();
       choose(to, true);
     } else if (e.key === ' ' || e.key === 'Enter') {
-      // Selection follows focus already; the keys must not reach the editor (play/pause).
+      // Selection follows focus already; the keys must not reach the view (play/pause).
       e.preventDefault();
     }
   }
@@ -67,22 +82,13 @@
     // A click in the Custom field selects the tile without taking the focus from the field.
     choose(i, !(e.target instanceof HTMLInputElement));
   }
-
-  const fullRow = $derived(exportPanel.rows[0] ?? null);
-  const fullSize = $derived(fullRow?.ok ? formatBytes(fullRow.plan.estimated_bytes, { precise: true }) : '');
-  const detail = $derived(
-    detailLine(exportPanel.rows[exportPanel.selectedIndex] ?? null, exportPanel.presetId, exportPanel.keepTracks),
-  );
-  const detailSize = $derived(
-    detail.bytes === null ? '' : `${detail.exact ? '' : '≈ '}${formatBytes(detail.bytes, { precise: true })}`,
-  );
 </script>
 
 <div class="sizes">
   <div class="tiles" role="radiogroup" aria-labelledby={labelledby} aria-disabled={disabled || undefined} tabindex="-1" {onkeydown}>
     {#each PRESET_ROWS as def, i (def.id)}
-      {@const selected = exportPanel.presetId === def.id}
-      {@const line = def.id === 'full' ? exportPanel.line(i) : shortPlan(exportPanel.line(i))}
+      {@const selected = presetId === def.id}
+      {@const line = lines[i] ?? { text: '', warn: false }}
       {@const sticker = STICKERS[def.id]}
       <!-- svelte-ignore a11y_click_events_have_key_events: the group handles the arrow keys -->
       <div
@@ -95,18 +101,18 @@
         role="radio"
         aria-checked={selected}
         aria-disabled={disabled || undefined}
-        aria-labelledby={sticker && def.tag ? `size-${def.id} size-${def.id}-sticker` : `size-${def.id}`}
-        aria-describedby={def.id === 'custom' ? undefined : `size-${def.id}-plan`}
+        aria-labelledby={sticker && def.tag ? `${idPrefix}-${def.id} ${idPrefix}-${def.id}-sticker` : `${idPrefix}-${def.id}`}
+        aria-describedby={def.id === 'custom' ? undefined : `${idPrefix}-${def.id}-plan`}
         tabindex={selected && !disabled ? 0 : -1}
         onclick={(e) => onclick(e, i)}
       >
         <div class="lines">
-          <span class="name label" id="size-{def.id}">{def.name}</span>
+          <span class="name label" id="{idPrefix}-{def.id}">{def.name}</span>
           {#if def.id === 'custom'}
             <span class="field">
               <NumberField
                 compact
-                value={exportPanel.customMb}
+                value={customMb}
                 min={CUSTOM_MB_MIN}
                 max={CUSTOM_MB_MAX}
                 step={1}
@@ -115,16 +121,16 @@
                 unit="MB"
                 label="Custom size in megabytes"
                 {disabled}
-                onchange={(v) => exportPanel.setCustomMb(v)}
+                onchange={(v) => oncustom(v)}
               />
             </span>
           {:else}
-            <span class="plan small" class:warn={line.warn} id="size-{def.id}-plan">{line.text}</span>
+            <span class="plan small" class:warn={line.warn} id="{idPrefix}-{def.id}-plan">{line.text}</span>
           {/if}
         </div>
         {#if def.id === 'full'}<span class="size num">{fullSize}</span>{/if}
         {#if sticker && def.tag}
-          <span class="sticker" id="size-{def.id}-sticker"><Sticker text={def.tag} color={sticker.color} turn={sticker.turn} /></span>
+          <span class="sticker" id="{idPrefix}-{def.id}-sticker"><Sticker text={def.tag} color={sticker.color} turn={sticker.turn} /></span>
         {/if}
       </div>
     {/each}
@@ -133,7 +139,7 @@
   <!-- Always 32 px high, so nothing below moves. -->
   <div class="detail">
     <span class="what small" class:warn={detail.warn}>{detail.text}</span>
-    {#if detailSize}<span class="est num">{detailSize}</span>{/if}
+    {#if detail.size}<span class="est num">{detail.size}</span>{/if}
   </div>
 </div>
 

@@ -96,34 +96,9 @@
   --ed-hint-gap: 4px;
   --ed-hint-min-gap: 16px;
 
-  /* 7 Export panel: 380 wide, padding 16, sections 16 apart, 12 under the head. */
-  --export-w: 380px;
-  --export-pad: 16px;
-  --export-section-gap: 16px;
+  /* 7 Export panel: 12 under the head (its width, padding, sections, tiles and progress bar
+     are in tokens.css); the action area's parts 12 apart, 8 between the status and the bar. */
   --export-head-gap: 12px;
-  --export-caption-gap: 8px;
-  /* 7 Size tiles: three columns 8 apart, 52 high, padding 8 12, a 2 px ring; the Custom field
-     64 wide; stickers stick out 6 above and 4 past the right edge; the detail line 8 below the
-     grid and 32 high. */
-  --export-tile-gap: 8px;
-  --export-tile-h: 52px;
-  --export-tile-pad-y: 8px;
-  --export-tile-pad-x: 12px;
-  --export-tile-ring: 2px;
-  --export-custom-w: 64px;
-  --export-sticker-up: 6px;
-  --export-sticker-out: 4px;
-  --export-detail-gap: 8px;
-  --export-detail-h: 32px;
-  /* 7 Audio rows and track lines: 24 high. */
-  --export-row-h: 24px;
-  /* 7 Running: the progress bar (10 px pill), its 200 ms linear transition, a sparkle riding on
-     it at 18 px with a 2 px outline; the gaps above and below the bar. */
-  --export-bar-h: 10px;
-  --export-bar-t: 200ms;
-  --export-mark-outline: 2px;
-  /* The sparkle's own round stroke, 2.6 units of its 24-unit box (docs/design/spark.svg), at 18 px. */
-  --export-mark-stroke: calc(var(--progress-mark) * 2.6 / 24);
   --export-bar-gap: 8px;
   --export-action-gap: 12px;
   /* 7 Failed: the Details box. */

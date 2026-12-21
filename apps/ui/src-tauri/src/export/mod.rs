@@ -3,7 +3,9 @@
 
 //! Export from the editor (architecture 14.2, ui-spec 7): the defaults from the settings, plans
 //! for the export panel's presets, the folder dialog, and one export job at a time on its own
-//! thread, with throttled progress events and exactly one finished event per job.
+//! thread, with throttled progress events and exactly one finished event per job. A job is either
+//! one clip (`export_start`) or a batch of clips from the library, exported one after another
+//! with the same preset (`export_start_batch`); both share the one job slot.
 //!
 //! The page never passes an output path: the folder must be the settings' export folder or one
 //! the folder dialog returned in this run, and the file name goes through the rename rules. An
@@ -14,6 +16,7 @@
 //! never waits behind them. The clipboard and the FFmpeg run are passed in (seams), so the job
 //! logic is tested without either.
 
+mod batch;
 pub mod commands;
 mod job;
 
@@ -46,6 +49,10 @@ pub(crate) use job::Throttle;
 pub const PROGRESS_EVENT: &str = "export://progress";
 /// Tauri event of a finished job (sent exactly once per job).
 pub const FINISHED_EVENT: &str = "export://finished";
+/// Tauri event of a batch's progress report.
+pub const BATCH_PROGRESS_EVENT: &str = "export://batch-progress";
+/// Tauri event of a finished batch (sent exactly once per batch).
+pub const BATCH_FINISHED_EVENT: &str = "export://batch-finished";
 /// At most ten progress events a second.
 pub const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 /// How long closing the window waits for a canceled job to clean up.
@@ -64,13 +71,15 @@ pub type Runner = Arc<
         + Sync,
 >;
 
-/// Puts the finished file on the clipboard (the shell, or a stand-in in tests).
-pub type Copier = Box<dyn FnOnce(&Path) -> Result<(), String> + Send>;
+/// Puts the finished files on the clipboard together (the shell, or a stand-in in tests).
+pub type Copier = Box<dyn FnOnce(&[PathBuf]) -> Result<(), String> + Send>;
 
 /// Where a job's events go (Tauri events, or a list in tests).
 pub trait ExportEvents: Send + Sync {
     fn progress(&self, event: &ProgressEvent);
     fn finished(&self, event: &FinishedEvent);
+    fn batch_progress(&self, event: &BatchProgressEvent);
+    fn batch_finished(&self, event: &BatchFinishedEvent);
 }
 
 /// The real export.
@@ -226,6 +235,114 @@ impl FinishedEvent {
     }
 }
 
+/// Arguments of `export_start_batch`: every item is exported with the same preset into the same
+/// folder.
+#[derive(Clone, Debug, Deserialize)]
+pub struct BatchArgs {
+    pub items: Vec<BatchItem>,
+    pub preset: Preset,
+    /// `None`: the settings' export folder.
+    pub dir: Option<String>,
+    pub copy_to_clipboard: bool,
+}
+
+/// One clip of a batch.
+#[derive(Clone, Debug, Deserialize)]
+pub struct BatchItem {
+    pub input: String,
+    pub trim: Option<TrimRange>,
+    pub tracks: Vec<TrackMix>,
+    pub file_stem: String,
+}
+
+/// Result of `export_start_batch`: the job id and the number of items.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct BatchStarted {
+    pub job: u64,
+    pub items: usize,
+}
+
+/// `export://batch-progress`: `item` is the index into the batch's items, `items` their count.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct BatchProgressEvent {
+    pub job: u64,
+    pub item: usize,
+    pub items: usize,
+    pub stage: Stage,
+    pub fraction: f32,
+}
+
+/// One item's result in `export://batch-finished`: `{ item, ok: true, output, bytes }` or
+/// `{ item, ok: false, code, message, details }`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum BatchResult {
+    Saved {
+        item: usize,
+        ok: bool,
+        output: String,
+        bytes: u64,
+    },
+    Failed {
+        item: usize,
+        ok: bool,
+        code: String,
+        message: String,
+        details: Option<String>,
+    },
+}
+
+impl BatchResult {
+    #[cfg(test)]
+    pub fn item(&self) -> usize {
+        match self {
+            BatchResult::Saved { item, .. } | BatchResult::Failed { item, .. } => *item,
+        }
+    }
+
+    fn saved(item: usize, output: &Path, bytes: u64) -> BatchResult {
+        BatchResult::Saved {
+            item,
+            ok: true,
+            output: output.to_string_lossy().into_owned(),
+            bytes,
+        }
+    }
+
+    fn failed(item: usize, e: &ExportError) -> BatchResult {
+        BatchResult::Failed {
+            item,
+            ok: false,
+            code: e.code().to_owned(),
+            message: e.to_string(),
+            details: e.details().map(str::to_owned),
+        }
+    }
+
+    fn failed_with(item: usize, code: &str, message: String) -> BatchResult {
+        BatchResult::Failed {
+            item,
+            ok: false,
+            code: code.to_owned(),
+            message,
+            details: None,
+        }
+    }
+}
+
+/// `export://batch-finished`, sent exactly once per batch. `results` are in item order, one per
+/// item that was tried; an item a cancel interrupted is not listed. `copied` and `copy_error`
+/// report the clipboard (all saved files together), which is only tried when the clipboard was
+/// asked for, the batch was not canceled and at least one file was saved.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct BatchFinishedEvent {
+    pub job: u64,
+    pub canceled: bool,
+    pub results: Vec<BatchResult>,
+    pub copied: bool,
+    pub copy_error: Option<String>,
+}
+
 // ---------------------------------------------------------------------------------------------
 // Names
 
@@ -290,6 +407,46 @@ impl Slot {
             self.idle.notify_all();
         }
     }
+}
+
+/// The slot, reserved for a job that is still being checked: emptied again on drop unless
+/// `keep` hands it to the started job, which then empties it itself.
+struct Reserved<'a> {
+    slot: &'a Slot,
+    id: u64,
+    cancel: Arc<AtomicBool>,
+    armed: bool,
+}
+
+impl Reserved<'_> {
+    fn keep(mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for Reserved<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            self.slot.clear(self.id);
+        }
+    }
+}
+
+/// The clip's track info, after the checks `clip_open` makes (blocking).
+fn clip_info(lib: &Library, input: &Path) -> Result<Arc<ClipInfo>, IpcErrorDto> {
+    let src = lib.source(input, true)?;
+    src.info
+        .ok_or_else(|| err(code::INTERNAL, "clip information missing"))
+}
+
+/// The folder for a job's files, created if missing (`io` when it cannot be).
+fn create_dir(dir: &Path) -> Result<(), IpcErrorDto> {
+    std::fs::create_dir_all(dir).map_err(|e| {
+        err(
+            code::IO,
+            format!("The folder {} cannot be created: {e}", dir.display()),
+        )
+    })
 }
 
 /// The export state, managed by Tauri for the life of the window.
@@ -374,18 +531,11 @@ impl Exporter {
         }
     }
 
-    /// The clip's track info, after the checks `clip_open` makes (blocking).
-    fn clip_info(&self, input: &Path) -> Result<Arc<ClipInfo>, IpcErrorDto> {
-        let src = self.lib.source(input, true)?;
-        src.info
-            .ok_or_else(|| err(code::INTERNAL, "clip information missing"))
-    }
-
     /// `export_plans(args)`: one row per preset, in order. Runs no process (blocking: reads the
     /// clip's `moov`).
     pub fn plans(&self, caps: &FfmpegCaps, args: PlansArgs) -> Result<Vec<PlanRow>, IpcErrorDto> {
         let input = PathBuf::from(&args.input);
-        let info = self.clip_info(&input)?;
+        let info = clip_info(&self.lib, &input)?;
         let file_bytes = std::fs::metadata(&input).map(|m| m.len()).unwrap_or(0);
         // Any absolute path that is not the input will do: planning touches no file.
         let output = self.settings_dir().join("yoink-plan.mp4");
@@ -418,6 +568,28 @@ impl Exporter {
             .collect())
     }
 
+    /// Reserves the one job slot for a new job id. This comes before any disk I/O so concurrent
+    /// starts are serialized without blocking `cancel` / `cancel_all` (called from the UI thread
+    /// on close) behind slow I/O. `busy` while a job (single or batch) runs.
+    fn reserve(&self) -> Result<Reserved<'_>, IpcErrorDto> {
+        let id = self.next_job.fetch_add(1, Ordering::Relaxed);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut running = self.slot.running.lock().unwrap_or_else(|e| e.into_inner());
+        if running.is_some() {
+            return Err(err(code::BUSY, "An export is already running."));
+        }
+        *running = Some(Running {
+            id,
+            cancel: Arc::clone(&cancel),
+        });
+        Ok(Reserved {
+            slot: &self.slot,
+            id,
+            cancel,
+            armed: true,
+        })
+    }
+
     /// `export_start(args)`: checks everything, reserves the one job slot and starts the job on
     /// its own thread; returns at once (blocking: file checks and the folder).
     pub fn start(
@@ -428,48 +600,14 @@ impl Exporter {
         copier: Option<Copier>,
         events: Arc<dyn ExportEvents>,
     ) -> Result<Started, IpcErrorDto> {
-        let id = self.next_job.fetch_add(1, Ordering::Relaxed);
-        let cancel = Arc::new(AtomicBool::new(false));
-        // Reserve the slot before doing disk I/O so concurrent starts are serialized without
-        // blocking `cancel` / `cancel_all` (called from the UI thread on close) behind slow I/O.
-        {
-            let mut running = self.slot.running.lock().unwrap_or_else(|e| e.into_inner());
-            if running.is_some() {
-                return Err(err(code::BUSY, "An export is already running."));
-            }
-            *running = Some(Running {
-                id,
-                cancel: Arc::clone(&cancel),
-            });
-        }
-        struct SlotGuard<'a> {
-            slot: &'a Slot,
-            id: u64,
-            armed: bool,
-        }
-        impl Drop for SlotGuard<'_> {
-            fn drop(&mut self) {
-                if self.armed {
-                    self.slot.clear(self.id);
-                }
-            }
-        }
-        let mut guard = SlotGuard {
-            slot: &self.slot,
-            id,
-            armed: true,
-        };
+        let reserved = self.reserve()?;
+        let id = reserved.id;
 
         let input = PathBuf::from(&args.input);
-        let info = self.clip_info(&input)?;
+        let info = clip_info(&self.lib, &input)?;
         let dir = self.resolve_dir(args.dir.as_deref())?;
         let stem = sanitized_stem(&args.file_stem)?;
-        std::fs::create_dir_all(&dir).map_err(|e| {
-            err(
-                code::IO,
-                format!("The folder {} cannot be created: {e}", dir.display()),
-            )
-        })?;
+        create_dir(&dir)?;
         let output = free_output(&dir, &stem)?;
         // FFmpeg writes `<stem>.yoink-<job>.part.mp4`, renamed to `<stem>.yoink-<job>.mp4`, which
         // the job then moves to a free name without replacing anything.
@@ -494,7 +632,7 @@ impl Exporter {
             runner,
             copier: if args.copy_to_clipboard { copier } else { None },
             events,
-            cancel,
+            cancel: Arc::clone(&reserved.cancel),
             slot: Arc::clone(&self.slot),
         };
         log::info!(
@@ -512,11 +650,64 @@ impl Exporter {
                 format!("The export could not start: {e}"),
             ));
         }
-        guard.armed = false;
+        reserved.keep();
         Ok(Started {
             job: id,
             output: output.to_string_lossy().into_owned(),
         })
+    }
+
+    /// `export_start_batch(args)`: checks the list and the folder, reserves the one job slot and
+    /// starts the batch on its own thread; returns at once (blocking: the folder). Each clip is
+    /// checked when its turn comes, and one that cannot be exported is reported in the finished
+    /// event without stopping the others.
+    pub fn start_batch(
+        &self,
+        caps: FfmpegCaps,
+        args: BatchArgs,
+        runner: Runner,
+        copier: Option<Copier>,
+        events: Arc<dyn ExportEvents>,
+    ) -> Result<BatchStarted, IpcErrorDto> {
+        let reserved = self.reserve()?;
+        let id = reserved.id;
+
+        if args.items.is_empty() {
+            return Err(err(code::INVALID_PATH, "No clips to export."));
+        }
+        let dir = self.resolve_dir(args.dir.as_deref())?;
+        create_dir(&dir)?;
+
+        let items = args.items.len();
+        let spec = batch::Batch {
+            id,
+            items: args.items,
+            preset: args.preset,
+            caps,
+            dir,
+            lib: Arc::clone(&self.lib),
+            runner,
+            copier: if args.copy_to_clipboard { copier } else { None },
+            events,
+            cancel: Arc::clone(&reserved.cancel),
+            slot: Arc::clone(&self.slot),
+        };
+        log::info!(
+            "export {id}: batch of {items} clips -> {} ({:?})",
+            spec.dir.display(),
+            spec.preset
+        );
+        if let Err(e) = std::thread::Builder::new()
+            .name(format!("yoink-export-{id}"))
+            .spawn(move || spec.run())
+        {
+            return Err(err(
+                code::INTERNAL,
+                format!("The export could not start: {e}"),
+            ));
+        }
+        reserved.keep();
+        Ok(BatchStarted { job: id, items })
     }
 
     /// `export_cancel(job)`: sets the job's cancel flag (nothing when it is not running).
@@ -531,7 +722,7 @@ impl Exporter {
         }
     }
 
-    /// The running job's id.
+    /// The running job's id (a single export or a batch).
     pub fn running(&self) -> Option<u64> {
         let running = self.slot.running.lock().unwrap_or_else(|e| e.into_inner());
         running.as_ref().map(|r| r.id)

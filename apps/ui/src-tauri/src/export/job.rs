@@ -134,18 +134,10 @@ impl Job {
             &self.cancel,
         );
         let event = match result {
-            Ok(r) => match place(&r.output, &self.dir, &self.stem) {
+            Ok(r) => match place_or_remove(&r.output, &self.dir, &self.stem) {
                 Ok(output) => {
-                    let (copied, copy_error) = match self.copier {
-                        Some(copy) => match copy(&output) {
-                            Ok(()) => (true, None),
-                            Err(e) => {
-                                log::warn!("export {id}: not copied to the clipboard: {e}");
-                                (false, Some(e))
-                            }
-                        },
-                        None => (false, None),
-                    };
+                    let (copied, copy_error) =
+                        copy_files(self.copier, std::slice::from_ref(&output), id);
                     log::info!(
                         "export {id}: {} ({} bytes, {} attempts, {:.1} s)",
                         output.display(),
@@ -165,12 +157,7 @@ impl Job {
                 }
                 Err(e) => {
                     log::warn!("export {id}: the file could not be named: {e}");
-                    let _ = std::fs::remove_file(&r.output);
-                    FinishedEvent::failed_with(
-                        id,
-                        code::IO,
-                        format!("The exported file could not be saved: {e}"),
-                    )
+                    FinishedEvent::failed_with(id, code::IO, not_saved(&e))
                 }
             },
             Err(e) => {
@@ -184,6 +171,37 @@ impl Job {
         };
         finish.finish(event);
     }
+}
+
+/// Puts `files` on the clipboard together when a copier was given: `(copied, copy_error)`.
+pub(crate) fn copy_files(
+    copier: Option<Copier>,
+    files: &[PathBuf],
+    job: u64,
+) -> (bool, Option<String>) {
+    match copier {
+        Some(copy) => match copy(files) {
+            Ok(()) => (true, None),
+            Err(e) => {
+                log::warn!("export {job}: not copied to the clipboard: {e}");
+                (false, Some(e))
+            }
+        },
+        None => (false, None),
+    }
+}
+
+/// `place`, and when that fails, removes `from`: an export never leaves behind a working
+/// file it could not name.
+pub(crate) fn place_or_remove(from: &Path, dir: &Path, stem: &str) -> std::io::Result<PathBuf> {
+    place(from, dir, stem).inspect_err(|_| {
+        let _ = std::fs::remove_file(from);
+    })
+}
+
+/// The page's message when `place_or_remove` failed.
+pub(crate) fn not_saved(e: &std::io::Error) -> String {
+    format!("The exported file could not be saved: {e}")
 }
 
 /// Moves the finished file `from` to the first free `<stem>.mp4`, `<stem> (2).mp4`, ... in

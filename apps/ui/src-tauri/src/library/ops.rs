@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
-//! File operations: rename, delete to the Recycle Bin, reveal in Explorer, copy to the
-//! clipboard, open the clips folder.
+//! File operations: rename, delete to the Recycle Bin, reveal in Explorer (one file, or several
+//! grouped by folder), copy to the clipboard, open the clips folder.
 
 use std::path::{Path, PathBuf};
 
@@ -14,6 +14,7 @@ use super::names::is_blank_name;
 use super::scan::{ClipEntry, FoundFile, mtime_ms, probe};
 use super::{Library, code, err, shell, upkeep};
 use crate::daemon::IpcErrorDto;
+use crate::export::same_dir;
 
 /// One file `clip_delete` could not delete.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -220,4 +221,52 @@ pub fn reveal(path: &Path) -> Result<(), IpcErrorDto> {
     shell::on_sta_thread(move || shell::reveal(&p))
         .and_then(|r| r)
         .map_err(|m| err(code::IO, m))
+}
+
+/// `paths` grouped by their folder, the groups in the order each folder first appears and each
+/// group's files in the order given. Folders, and files given twice, compare the way Windows
+/// does: ignoring case, component by component.
+pub(crate) fn group_by_folder(paths: &[PathBuf]) -> Vec<(PathBuf, Vec<PathBuf>)> {
+    let mut groups: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
+    for p in paths {
+        let dir = p.parent().unwrap_or(p);
+        match groups.iter_mut().find(|(d, _)| same_dir(d, dir)) {
+            Some((_, files)) => {
+                if !files.iter().any(|f| same_dir(f, p)) {
+                    files.push(p.clone());
+                }
+            }
+            None => groups.push((dir.to_path_buf(), vec![p.clone()])),
+        }
+    }
+    groups
+}
+
+/// `clip_reveal_many(paths)`: one Explorer window per folder, with all of that folder's files
+/// selected. The same rule as `reveal`: every path must be an existing file, which is checked
+/// before anything opens; nothing is changed. An empty list does nothing. Blocking.
+pub fn reveal_many(paths: &[PathBuf]) -> Result<(), IpcErrorDto> {
+    if let Some(p) = paths.iter().find(|p| !p.is_absolute() || !p.is_file()) {
+        return Err(err(
+            code::NOT_FOUND,
+            format!("{} does not exist.", p.display()),
+        ));
+    }
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let groups = group_by_folder(paths);
+    shell::on_sta_thread(move || {
+        // Every folder is tried; the first failure is reported.
+        let mut first_error = None;
+        for (dir, files) in &groups {
+            if let Err(e) = shell::reveal_in_folder(dir, files) {
+                log::warn!("not shown in Explorer: {} ({e})", dir.display());
+                first_error.get_or_insert(e);
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    })
+    .and_then(|r| r)
+    .map_err(|m| err(code::IO, m))
 }

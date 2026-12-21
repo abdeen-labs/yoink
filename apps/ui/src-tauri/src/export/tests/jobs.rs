@@ -13,7 +13,7 @@ fn success_sends_one_finished_event() {
     let copied: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
     let sink = Arc::clone(&copied);
     let copier: Copier = Box::new(move |p| {
-        sink.lock().unwrap().push(p.to_path_buf());
+        sink.lock().unwrap().extend_from_slice(p);
         Ok(())
     });
     let mut a = args(&clip, "Clutch 20MB");

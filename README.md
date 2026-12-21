@@ -34,7 +34,8 @@ turn that off. It is free software under the Mozilla Public License 2.0.
 - **Light on the game.** The recorder is a small native program that encodes on the GPU, at up
   to your display's resolution and 120 fps. The window exists only while it is open.
 - **Clip library.** Clips by day with thumbnails, search, a filter by game and hover scrubbing.
-  Rename, copy the file to the clipboard, or delete to the Recycle Bin.
+  Rename, copy the file to the clipboard, or delete to the Recycle Bin. Select several clips to
+  export, copy, show or delete them together.
 - **Editor.** A lane per audio track with its own waveform, gain, mute and solo. Trim, step frame
   by frame, undo and redo. Edits are saved beside the clip; the clip file is never changed.
 - **Export to a size.** Full quality, or 10 MB, 20 MB, 50 MB, 100 MB, 1 GB or a custom size. Yoink
@@ -179,6 +180,17 @@ megabytes with a 3 % margin.
 Every size except **Full quality** mixes the audio into one track, because Discord and most
 players only play the first track of a file. **Full quality** keeps the original video and the
 three separate tracks. Exports never overwrite an existing file.
+
+### Working with several clips
+
+Hover a clip and click the round check at its top right to select it, or click the check beside
+a day to select the whole day. Ctrl+click, Shift+click and Ctrl+A select too. With more than one
+clip selected, a bar at the bottom of the library offers `Export…`, `Copy`, `Show in folder` and
+`Delete` for all of them; Escape clears the selection.
+
+`Export…` exports every selected clip at the size you pick, each with the trim and the track
+volumes you set for it in the editor. Each file is named after its clip, like a single export.
+A clip that is too long for the size is left out, and one that fails does not stop the others.
 
 ### Changing the hotkey
 

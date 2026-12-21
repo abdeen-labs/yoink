@@ -41,6 +41,11 @@
   --clips-scrub-line: 3px;
   --clips-ring: 3px;
   --clips-focus-offset: 8px;
+  /* 5.2 The check on a thumbnail: a 24 px circle 8 from the top-right corner, with a 2 px ring
+     while it is off; it pops in at this scale. */
+  --clips-check: 24px;
+  --clips-check-ring: 2px;
+  --clips-check-pop: 0.6;
   /* 5.4 Hover scrub: the pointer rests this long before a filmstrip is made. Read by scripts. */
   --clips-filmstrip-delay: 300ms;
 
@@ -55,6 +60,18 @@
   --clips-noresults-top: 48px;
   --clips-noresults-gap-buddy: 12px;
 
+  /* 5.5 Selection bar: a pill floating 24 above the bottom of the grid, padding 8, parts 8
+     apart; it rises 16 px as it appears. The grid keeps room for it below the last row. Its
+     progress bar is 200 wide. */
+  --clips-bar-h: 48px;
+  --clips-bar-pad: 8px;
+  --clips-bar-gap: 8px;
+  --clips-bar-bottom: 24px;
+  --clips-bar-rise: 16px;
+  --clips-bar-progress-w: 200px;
+  /* 5.5 The export popover is never taller than the window less 64 (its margins, padding and
+     border, and some air). */
+  --clips-export-max-h: calc(100vh - 64px);
   /* 5.4 Notice banners: 8 below the top bar, inside the 24 px side padding (not in the spec). */
   --clips-notice-top: 8px;
 }

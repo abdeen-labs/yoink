@@ -24,6 +24,7 @@ use windows::Win32::System::Memory::{
     GLOBAL_ALLOC_FLAGS, GMEM_MOVEABLE, GMEM_ZEROINIT, GlobalAlloc, GlobalLock, GlobalUnlock,
 };
 use windows::Win32::System::Ole::{CF_HDROP, DROPEFFECT_COPY};
+use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     DROPFILES, FILEOPERATION_FLAGS, FOF_ALLOWUNDO, FOF_NO_UI, FOFX_EARLYFAILURE,
     FOFX_RECYCLEONDELETE, FileOperation, IFileOperation, IFileOperationProgressSink,
@@ -327,6 +328,46 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     let r = unsafe { SHOpenFolderAndSelectItems(pidl, None, 0) };
     // SAFETY: `pidl` came from ILCreateFromPathW and is freed exactly once.
     unsafe { ILFree(Some(pidl)) };
+    r.map_err(|e| e.message())
+}
+
+/// An absolute item id list from `ILCreateFromPathW`, freed exactly once on drop.
+struct Pidl(*mut ITEMIDLIST);
+
+impl Pidl {
+    fn from_path(path: &Path) -> Result<Pidl, String> {
+        let name = wide(path);
+        // SAFETY: `name` is NUL-terminated and outlives the call.
+        let pidl = unsafe { ILCreateFromPathW(PCWSTR(name.as_ptr())) };
+        if pidl.is_null() {
+            Err(format!("{} cannot be shown.", path.display()))
+        } else {
+            Ok(Pidl(pidl))
+        }
+    }
+}
+
+impl Drop for Pidl {
+    fn drop(&mut self) {
+        // SAFETY: the list came from ILCreateFromPathW (never null here) and this is its only
+        // owner, so it is freed exactly once.
+        unsafe { ILFree(Some(self.0)) };
+    }
+}
+
+/// Opens one Explorer window on `dir` with all of `files` (which lie in it) selected. Call on
+/// an STA thread.
+pub fn reveal_in_folder(dir: &Path, files: &[PathBuf]) -> Result<(), String> {
+    let folder = Pidl::from_path(dir)?;
+    let items = files
+        .iter()
+        .map(|f| Pidl::from_path(f))
+        .collect::<Result<Vec<_>, _>>()?;
+    let list: Vec<*const ITEMIDLIST> = items.iter().map(|p| p.0 as *const ITEMIDLIST).collect();
+    // SAFETY: `folder` and every entry of `list` are valid absolute item id lists, owned by
+    // `folder` and `items`, which outlive the call. The shell accepts absolute lists for the
+    // items as well as ones relative to the folder.
+    let r = unsafe { SHOpenFolderAndSelectItems(folder.0, Some(&list), 0) };
     r.map_err(|e| e.message())
 }
 

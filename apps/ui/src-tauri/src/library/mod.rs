@@ -46,7 +46,7 @@ pub mod code {
     pub const NAME_TAKEN: &str = "name_taken";
     /// The clips directory does not exist.
     pub const MISSING: &str = "missing";
-    /// The path is not an `.mp4` file.
+    /// The path is not an `.mp4` file (or a batch export was given no clips).
     pub const INVALID_PATH: &str = "invalid_path";
     /// A file system or shell call failed.
     pub const IO: &str = "io";

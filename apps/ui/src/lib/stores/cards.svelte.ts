@@ -4,7 +4,7 @@
 // The cards that open over the window (ui-spec 3, Card): reading matter that a button anywhere
 // in the window asks for. At most one is open; `shell/Cards.svelte` draws it.
 
-export type CardName = 'fullscreen-fix' | 'whats-new';
+export type CardName = 'fullscreen-fix' | 'whats-new' | 'export-failures';
 
 class Cards {
   /** The card that is open, if any. */

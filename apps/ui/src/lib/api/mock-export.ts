@@ -13,11 +13,19 @@
 //   fail       FFmpeg fails during pass 1, with output for Details
 //   clipboard  done, but the copy to the clipboard fails
 //   collide    a file with the name exists already: Done shows `name (2).mp4`
+// A batch (several clips from the library) runs each clip in about 1.5 s; `fail` makes its second
+// clip fail and `clipboard` its copy to the clipboard.
 // `window.__yoinkMock.pickFolder` is the folder `Change…` returns (null: the dialog is canceled).
 // Every exported path is kept in `window.__yoinkMock.exports`.
 
 import { BackendError } from './backend';
 import type {
+  ErrorCode,
+  BatchFinished,
+  BatchProgress,
+  BatchResult,
+  BatchStartArgs,
+  BatchStarted,
   ClipOpen,
   ExportDefaults,
   ExportFinished,
@@ -151,14 +159,19 @@ export interface MockExport {
   plans(args: ExportPlansArgs): Promise<ExportPlanRow[]>;
   pickFolder(): Promise<string | null>;
   start(args: ExportStartArgs): Promise<ExportStarted>;
+  startBatch(args: BatchStartArgs): Promise<BatchStarted>;
   cancel(job: number): Promise<void>;
 }
 
 interface Running {
   job: number;
   timer: ReturnType<typeof setInterval> | null;
-  finish: (f: ExportFinished) => void;
+  /** Ends the job as canceled (the timer is already stopped). */
+  canceled: () => void;
 }
+
+/** Length of one clip of a batch (ms). */
+const BATCH_CLIP_MS = 1500;
 
 export function createMockExport(opts: {
   outcome: ExportOutcome;
@@ -167,6 +180,8 @@ export function createMockExport(opts: {
   open: (path: string) => Promise<ClipOpen>;
   progress: (p: ExportProgress) => void;
   finished: (f: ExportFinished) => void;
+  batchProgress: (p: BatchProgress) => void;
+  batchFinished: (f: BatchFinished) => void;
 }): MockExport {
   const state: MockExportState = {
     exportOutcome: opts.outcome,
@@ -194,6 +209,23 @@ export function createMockExport(opts: {
       .replace(/[. ]+$/, '');
     if (!s) throw new BackendError('invalid_name', 'Enter a name.');
     return s.slice(0, 80);
+  }
+
+  function checkDir(arg: string | null): string {
+    const dir = arg ?? settingsDir();
+    const dirKey = dir.toLowerCase();
+    if (arg !== null && dirKey !== settingsDir().toLowerCase() && !allowed.has(dirKey)) {
+      throw new BackendError('dir_not_allowed', `${arg} is not an export folder. Choose it with Change… first.`);
+    }
+    return dir;
+  }
+
+  /** The first free `<stem>.mp4`, `<stem> (2).mp4`, ... in `dir`. */
+  function freeName(dir: string, stem: string): string {
+    let n = 1;
+    const name = () => `${dir}\\${n === 1 ? stem : `${stem} (${n})`}.mp4`;
+    while (existing.has(name().toLowerCase())) n++;
+    return name();
   }
 
   function outcome(): ExportOutcome {
@@ -228,21 +260,14 @@ export function createMockExport(opts: {
     async start(args) {
       await delay(LATENCY_MS);
       if (running) throw new BackendError('busy', 'An export is already running.');
-      const dir = args.dir ?? settingsDir();
-      const dirKey = dir.toLowerCase();
-      if (args.dir !== null && dirKey !== settingsDir().toLowerCase() && !allowed.has(dirKey)) {
-        throw new BackendError('dir_not_allowed', `${args.dir} is not an export folder. Choose it with Change… first.`);
-      }
+      const dir = checkDir(args.dir);
       const open = await opts.open(args.input);
       const plan = mockPlan(sourceOf(open), args.trim, args.tracks, args.preset);
       if (!plan.ok) throw new BackendError(plan.code, plan.message);
       const stem = sanitize(args.file_stem);
       const how = outcome();
       if (how === 'collide') existing.add(`${dir}\\${stem}.mp4`.toLowerCase());
-      let n = 1;
-      const name = () => `${dir}\\${n === 1 ? stem : `${stem} (${n})`}.mp4`;
-      while (existing.has(name().toLowerCase())) n++;
-      const output = name();
+      const output = freeName(dir, stem);
       const job = nextJob++;
       const encoded = !plan.plan.video.copy || how === 'retry' || how === 'fail';
       const stages: ExportStage[] = [];
@@ -271,7 +296,12 @@ export function createMockExport(opts: {
         running = null;
         opts.finished(f);
       };
-      running = { job, timer: null, finish };
+      running = {
+        job,
+        timer: null,
+        canceled: () =>
+          setTimeout(() => finish({ job, ok: false, code: 'canceled', message: 'Export canceled.', details: null }), 60),
+      };
       const tick = () => {
         const stage = stages[index];
         if (!stage) return;
@@ -312,13 +342,99 @@ export function createMockExport(opts: {
       return { job, output };
     },
 
+    async startBatch(args) {
+      await delay(LATENCY_MS);
+      if (running) throw new BackendError('busy', 'An export is already running.');
+      if (args.items.length === 0) throw new BackendError('invalid_path', 'No clips to export.');
+      const dir = checkDir(args.dir);
+      const how = outcome();
+      const job = nextJob++;
+      const items = args.items.length;
+      const results: BatchResult[] = [];
+      let item = 0;
+      let elapsed = 0;
+      let current: { output: string; bytes: number } | BatchResult | null = null;
+      const end = (canceled: boolean) => {
+        if (!running || running.job !== job) return;
+        if (running.timer !== null) clearInterval(running.timer);
+        running = null;
+        const outputs = results.filter((r) => r.ok);
+        const copy = args.copy_to_clipboard && !canceled && outputs.length > 0;
+        const clipboardFails = how === 'clipboard';
+        opts.batchFinished({
+          job,
+          canceled,
+          results: [...results],
+          copied: copy && !clipboardFails,
+          copy_error: copy && clipboardFails ? 'The clipboard is in use by another program.' : null,
+        });
+      };
+      /** Checks the next clip: a plan that cannot work fails at once, like the job. */
+      const prepare = async (i: number) => {
+        const it = args.items[i];
+        if (!it) return null;
+        let open: ClipOpen;
+        try {
+          open = await opts.open(it.input);
+        } catch (e) {
+          const err = BackendError.from(e);
+          return { item: i, ok: false as const, code: err.code, message: err.message, details: null };
+        }
+        const plan = mockPlan(sourceOf(open), it.trim, it.tracks, args.preset);
+        if (!plan.ok) return { item: i, ok: false as const, code: plan.code, message: plan.message, details: null };
+        if (how === 'fail' && i === 1) {
+          return { item: i, ok: false as const, code: 'ffmpeg_failed' as ErrorCode, message: 'FFmpeg failed with exit code 1.', details: 'Conversion failed!' };
+        }
+        let stem: string;
+        try {
+          stem = sanitize(it.file_stem);
+        } catch (e) {
+          const err = BackendError.from(e);
+          return { item: i, ok: false as const, code: err.code, message: err.message, details: null };
+        }
+        const output = freeName(dir, stem);
+        existing.add(output.toLowerCase());
+        return { output, bytes: Math.round(plan.plan.estimated_bytes * 0.98) };
+      };
+      let preparing = false;
+      const tick = () => {
+        if (preparing || !running || running.job !== job) return;
+        if (current === null) {
+          preparing = true;
+          void prepare(item).then((c) => {
+            preparing = false;
+            current = c;
+            elapsed = 0;
+          });
+          return;
+        }
+        if ('ok' in current) {
+          results.push(current);
+        } else {
+          const f = Math.min(1, elapsed / BATCH_CLIP_MS);
+          const stage: ExportStage =
+            f < 0.15 ? { kind: 'mixing' } : f < 0.5 ? { kind: 'encoding', pass: 1, passes: 2 } : f < 0.95 ? { kind: 'encoding', pass: 2, passes: 2 } : { kind: 'finishing' };
+          opts.batchProgress({ job, item, items, stage, fraction: f });
+          elapsed += TICK_MS;
+          if (f < 1) return;
+          mock.exports.push(current.output);
+          results.push({ item, ok: true, output: current.output, bytes: current.bytes });
+        }
+        current = null;
+        item++;
+        if (item >= items) end(false);
+      };
+      running = { job, timer: setInterval(tick, TICK_MS), canceled: () => setTimeout(() => end(true), 60) };
+      return { job, items };
+    },
+
     async cancel(job) {
       await delay(LATENCY_MS);
       const r = running;
       if (!r || r.job !== job) return;
       if (r.timer !== null) clearInterval(r.timer);
       r.timer = null;
-      setTimeout(() => r.finish({ job, ok: false, code: 'canceled', message: 'Export canceled.', details: null }), 60);
+      r.canceled();
     },
   };
 }

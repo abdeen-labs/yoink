@@ -10,6 +10,18 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Added
+
+- **Selecting several clips.** Every clip in the library has a round check at the top right, and
+  every day has one beside its name that selects the whole day. With several clips selected, a
+  bar at the bottom of the library shows how many and how large they are, and exports, copies,
+  shows in folder or deletes them all at once. Right-clicking one of them offers the same for
+  all of them.
+- **Exporting several clips.** Pick one size for all the selected clips. Each clip is exported
+  with the trim and the track volumes set for it in the editor, one after another, and the
+  files can go to the clipboard together. If a clip cannot be exported, the others still are,
+  and **What went wrong** says why.
+
 ### Changed
 
 - **License.** Yoink is now under the Mozilla Public License 2.0 instead of the Apache License 2.0.

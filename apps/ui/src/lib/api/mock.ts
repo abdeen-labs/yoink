@@ -249,6 +249,8 @@ export function createMockBackend(search: string): Backend {
     open: (path) => editor.clipOpen(path),
     progress: (p) => emit('export.progress', p),
     finished: (f) => emit('export.finished', f),
+    batchProgress: (p) => emit('export.batch-progress', p),
+    batchFinished: (f) => emit('export.batch-finished', f),
   });
   const settingsMock = createMockSettings(pickSettingsSwitches(isSettingsMock(search) ? search : ''), {
     settings,
@@ -505,6 +507,7 @@ export function createMockBackend(search: string): Backend {
     },
     clipDelete: (paths) => library.remove(paths),
     clipReveal: (path) => library.reveal(path),
+    clipRevealMany: () => delay(LATENCY_MS),
     clipCopyToClipboard: (paths) => library.copy(paths),
     libraryOpenFolder: () => library.openFolder(),
     ffmpegStatus: () => (isSettingsMock(search) ? settingsMock.ffmpegStatus() : library.ffmpegStatus()),
@@ -522,6 +525,7 @@ export function createMockBackend(search: string): Backend {
     exportPlans: (args) => exporter.plans(args),
     exportPickFolder: () => exporter.pickFolder(),
     exportStart: (args) => exporter.start(args),
+    exportStartBatch: (args) => exporter.startBatch(args),
     exportCancel: (job) => exporter.cancel(job),
 
     settingsEstimate: (s) => settingsMock.estimate(s),

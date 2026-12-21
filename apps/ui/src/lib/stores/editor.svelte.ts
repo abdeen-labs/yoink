@@ -12,11 +12,23 @@ import {
   BackendError,
   type ClipOpen,
   type EditState,
-  type EditorTrack,
   type FilmstripInfo,
   type PeaksDto,
   type TrackRole,
 } from '../api';
+import {
+  audibleLanes,
+  GAIN_MAX_DB,
+  GAIN_MIN_DB,
+  MIN_SELECTION_S,
+  modelFrom,
+  neutralLane,
+  normalizeTrim,
+  type EditModel,
+  type LaneEdit,
+} from '../edit-model';
+
+export { audibleLanes, GAIN_MAX_DB, GAIN_MIN_DB, MIN_SELECTION_S, type EditModel, type LaneEdit };
 
 /** InlineStatus's message (tsc cannot read types exported from .svelte files). */
 export interface StatusMessage {
@@ -29,29 +41,10 @@ export interface StatusMessage {
 const SAVE_DELAY_MS = 400;
 /** Undo history length. */
 const HISTORY_MAX = 200;
-/** Shortest selection (s). */
-export const MIN_SELECTION_S = 0.5;
-export const GAIN_MIN_DB = -60;
-export const GAIN_MAX_DB = 12;
-
 const SAVED_ROLES: readonly TrackRole[] = ['game', 'comms', 'mic'];
 const FFMPEG_MISSING = new Set(['ffmpeg_not_found', 'ffmpeg_unusable']);
 
-export interface LaneEdit {
-  gain_db: number;
-  muted: boolean;
-  solo: boolean;
-}
-
-/** The editable state, by lane (audio track position). Undo works on this. */
-export interface EditModel {
-  trim: { in_s: number; out_s: number } | null;
-  lanes: LaneEdit[];
-}
-
 export type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'error'; message: string } | { state: 'none' };
-
-const neutralLane = (): LaneEdit => ({ gain_db: 0, muted: false, solo: false });
 
 function sameModel(a: EditModel, b: EditModel): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -59,33 +52,6 @@ function sameModel(a: EditModel, b: EditModel): boolean {
 
 function clone(m: EditModel): EditModel {
   return { trim: m.trim ? { ...m.trim } : null, lanes: m.lanes.map((l) => ({ ...l })) };
-}
-
-/** Reads a stored edit state onto the clip's tracks (roles match lanes; others start neutral). */
-function modelFrom(tracks: EditorTrack[], state: EditState, duration: number): EditModel {
-  const used = new Set<TrackRole>();
-  const lanes = tracks.map((t) => {
-    if (t.role === 'other' || used.has(t.role)) return neutralLane();
-    used.add(t.role);
-    const e = state.tracks.find((x) => x.role === t.role);
-    return e ? { gain_db: e.gain_db, muted: e.muted, solo: e.solo } : neutralLane();
-  });
-  return { trim: normalizeTrim(state.trim, duration), lanes };
-}
-
-function normalizeTrim(trim: { in_s: number; out_s: number } | null, duration: number) {
-  if (!trim) return null;
-  const inS = Math.max(0, Math.min(trim.in_s, duration));
-  const outS = Math.max(inS, Math.min(trim.out_s, duration));
-  if (outS - inS < MIN_SELECTION_S) return null;
-  if (inS <= 1e-3 && outS >= duration - 1e-3) return null;
-  return { in_s: inS, out_s: outS };
-}
-
-/** Effective per-lane audibility: mute, solo (additive) and the silent bottom of the slider. */
-export function audibleLanes(lanes: LaneEdit[]): boolean[] {
-  const anySolo = lanes.some((l) => l.solo);
-  return lanes.map((l) => !l.muted && (!anySolo || l.solo) && l.gain_db > GAIN_MIN_DB);
 }
 
 class Editor {

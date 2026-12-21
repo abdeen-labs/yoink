@@ -16,8 +16,9 @@ use yoink_export::{
 };
 
 use super::{
-    Copier, ExportEvents, Exporter, FinishedEvent, PlanRow, PlansArgs, ProgressEvent, Runner,
-    StartArgs, Throttle, free_output, job, numbered_name, same_dir, sanitized_stem,
+    BatchFinishedEvent, BatchProgressEvent, Copier, ExportEvents, Exporter, FinishedEvent, PlanRow,
+    PlansArgs, ProgressEvent, Runner, StartArgs, Throttle, free_output, job, numbered_name,
+    same_dir, sanitized_stem,
 };
 use crate::editor::tests::{STD_TRACKS, TempDir, meta, write_clip};
 use crate::library::{Library, code};
@@ -30,6 +31,8 @@ use crate::library::{Library, code};
 pub(crate) struct Collect {
     pub progress: Mutex<Vec<ProgressEvent>>,
     pub finished: Mutex<Vec<FinishedEvent>>,
+    pub batch_progress: Mutex<Vec<BatchProgressEvent>>,
+    pub batch_finished: Mutex<Vec<BatchFinishedEvent>>,
     cv: Condvar,
 }
 
@@ -40,6 +43,17 @@ impl ExportEvents for Collect {
 
     fn finished(&self, event: &FinishedEvent) {
         self.finished.lock().unwrap().push(event.clone());
+        self.cv.notify_all();
+    }
+
+    fn batch_progress(&self, event: &BatchProgressEvent) {
+        self.batch_progress.lock().unwrap().push(event.clone());
+    }
+
+    fn batch_finished(&self, event: &BatchFinishedEvent) {
+        // Under the lock of `finished`, which the condition variable waits with.
+        let _guard = self.finished.lock().unwrap();
+        self.batch_finished.lock().unwrap().push(event.clone());
         self.cv.notify_all();
     }
 }
@@ -53,6 +67,18 @@ impl Collect {
             .wait_timeout_while(guard, limit, |f| f.len() < n)
             .unwrap();
         guard.clone()
+    }
+
+    /// Waits until `n` batch finished events have arrived; returns them all.
+    pub(crate) fn wait_batch_finished(&self, n: usize, limit: Duration) -> Vec<BatchFinishedEvent> {
+        let guard = self.finished.lock().unwrap();
+        let _ = self
+            .cv
+            .wait_timeout_while(guard, limit, |_| {
+                self.batch_finished.lock().unwrap().len() < n
+            })
+            .unwrap();
+        self.batch_finished.lock().unwrap().clone()
     }
 }
 
@@ -476,6 +502,8 @@ fn throttle_keeps_stage_changes() {
     assert_eq!(n, 10);
 }
 
+#[cfg(test)]
+mod batch;
 #[cfg(test)]
 mod hw;
 #[cfg(test)]

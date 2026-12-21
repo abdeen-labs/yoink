@@ -9,13 +9,14 @@
   import { tick } from 'svelte';
   import { fileNameOf, lastLines, percentText, stageText } from '../../lib/export-presets';
   import { formatBytes } from '../../lib/format';
+  import { batchExport } from '../../lib/stores/batch-export.svelte';
   import { exportPanel } from '../../lib/stores/export.svelte';
   import Buddy from '../../lib/ui/Buddy.svelte';
   import Button from '../../lib/ui/Button.svelte';
   import Confetti from '../../lib/ui/Confetti.svelte';
   import Icon from '../../lib/ui/Icon.svelte';
-  import { SPARK_PATH } from '../../lib/ui/Spark.svelte';
   import Popover from '../../lib/ui/Popover.svelte';
+  import ProgressBar from '../../lib/ui/ProgressBar.svelte';
 
   const DETAIL_LINES = 12;
 
@@ -27,7 +28,6 @@
   const phase = $derived(exportPanel.phase);
   const stage = $derived(exportPanel.stage);
   const percent = $derived(percentText(exportPanel.fraction));
-  const fillWidth = $derived(`${Math.min(1, Math.max(0, exportPanel.fraction)) * 100}%`);
   const details = $derived(exportPanel.failure?.details ? lastLines(exportPanel.failure.details, DETAIL_LINES) : '');
   /** The Details disclosure; closed again for every new failure. */
   let showDetails = $state(false);
@@ -66,22 +66,7 @@
         <span class="stage body" aria-live="polite">{stage ? stageText(stage) : 'Starting'}</span>
         <span class="percent num">{percent}</span>
       </div>
-      <div
-        class="bar"
-        role="progressbar"
-        aria-label="Export progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.floor(exportPanel.fraction * 100)}
-      >
-        <div class="fill" style:width={fillWidth}>
-          <!-- A sparkle riding on the leading end of the fill, outlined in the card's color. -->
-          <svg class="rider" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path class="outline" d={SPARK_PATH} />
-            <path class="spark" d={SPARK_PATH} />
-          </svg>
-        </div>
-      </div>
+      <ProgressBar fraction={exportPanel.fraction} label="Export progress" />
     </div>
     <Button bind:el={cancelEl} large onclick={() => exportPanel.askStop()}>Cancel</Button>
     <Popover bind:open={exportPanel.confirmStop} anchor={cancelEl} placement="top" label="Stop this export?" autofocus={false}>
@@ -141,6 +126,9 @@
     </div>
     <Button bind:el={retryEl} large onclick={() => void exportPanel.start()} disabled={!exportPanel.canExport}>Try again</Button>
   {:else}
+    {#if batchExport.busy}
+      <p class="small waiting">Clips from the library are being exported. This one can be exported when they are done.</p>
+    {/if}
     <Button bind:el={exportEl} variant="primary" large icon="sparkle" disabled={!exportPanel.canExport} onclick={() => void exportPanel.start()}>
       Export
     </Button>
@@ -188,48 +176,9 @@
     font-weight: var(--fw-bold);
   }
 
-  /* A 10 px pill, --bg-4, filled in --accent; the width follows with a 200 ms linear
-     transition. */
-  .bar {
-    height: var(--export-bar-h);
-    border-radius: var(--r-pill);
-    background: var(--bg-4);
-  }
-
-  .fill {
-    position: relative;
-    height: 100%;
-    border-radius: var(--r-pill);
-    background: var(--accent);
-    transition: width var(--export-bar-t) linear;
-  }
-
-  /* The sparkle at 18 px, centered on the fill's leading end, with a 2 px --bg-1 outline. */
-  .rider {
-    position: absolute;
-    top: 50%;
-    right: 0;
-    width: var(--progress-mark);
-    height: var(--progress-mark);
-    overflow: visible;
-    transform: translate(50%, -50%);
-  }
-
-  .rider path {
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .outline {
-    fill: var(--bg-1);
-    stroke: var(--bg-1);
-    stroke-width: calc(var(--export-mark-stroke) + 2 * var(--export-mark-outline));
-  }
-
-  .spark {
-    fill: var(--accent);
-    stroke: var(--accent);
-    stroke-width: var(--export-mark-stroke);
+  .waiting {
+    margin: 0;
+    color: var(--fg-1);
   }
 
   .confirm {

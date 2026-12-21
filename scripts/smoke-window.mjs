@@ -15,7 +15,8 @@
 // Maximize and Restore), status, typeface, settings (with the Game track recording an output
 // device for a few seconds, then put back; the help lines of the game lists; the Save sound row,
 // read without playing anything), subscriptions, an update (below), and
-// a synthetic clip through the library, the editor (scrubbing in the timeline) and an export;
+// a synthetic clip through the library, the editor (scrubbing in the timeline) and an export,
+// then it and a copy selected with their checks and exported together from the selection bar;
 // closed with WM_CLOSE. Run B: the window starts the recorder itself (the first launch), comes
 // back at the size and place run A left, and is closed with the page's own Close button.
 //
@@ -34,7 +35,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -74,6 +75,8 @@ const PROFILE = 'smoke';
 /** A hotkey no keyboard has, so the test recorder never competes with an installed copy. */
 const SMOKE_HOTKEY = 'Ctrl+Alt+Shift+F24';
 const CLIP_NAME = 'Desktop 2026-12-18 10-00-00.mp4';
+/** A copy of the synthetic clip under another name, for exporting several clips at once. */
+const CLIP2_NAME = 'Desktop 2026-12-18 10-01-00.mp4';
 /** The synthetic clip's frame rate (makeClip). */
 const CLIP_FPS = 30;
 const EXPORT_LIMIT = 10_000_000;
@@ -1285,6 +1288,91 @@ let updateServer = null;
 let expectedUpdaterErrors = 0;
 const UPDATER_ENDPOINT_ERROR = /ERROR \[tauri_plugin_updater::updater\] update endpoint did not respond with a successful status code/;
 
+/**
+ * Exporting several clips (ui-spec 5.5): the synthetic clip (`sel`) and its copy selected with
+ * their checks, exported at 10 MB from the selection bar's popover, the two files checked in the
+ * export folder, then Done and Clear. Never the clipboard and never Show in folder.
+ */
+async function batchExport(run, win, sel, ffmpegOk) {
+  const names = [
+    'select both clips with their checks',
+    'export both at 10 MB from the selection bar',
+    'both exported files exist and are at most 10 MB',
+    'done, then clear the selection',
+  ];
+  if (ffmpegOk === false) {
+    for (const n of names) report('skip', n, 'the window reports FFmpeg as not usable');
+    return;
+  }
+  const page = () => run.page;
+  const sel2 = `[role="option"][data-path$=${JSON.stringify('\\' + CLIP2_NAME)}]`;
+  const bar = `document.querySelector('.bar-slot .bar')`;
+  await run.step(names[0], async () => {
+    await page().until(`document.querySelector(${JSON.stringify(sel2)}) ? true : null`, 10_000, 'the copy is not listed', win);
+    // Only the clips that are not selected yet: a click on a selected clip's check takes it out.
+    await page().js(
+      `(() => { for (const s of [${JSON.stringify(sel)}, ${JSON.stringify(sel2)}]) { const c = document.querySelector(s); if (c.getAttribute('aria-selected') !== 'true') c.querySelector('.check').click(); } })()`,
+    );
+    return page().until(`(() => { const b = ${bar}; return b && /\\b2 selected\\b/.test(__smoke.text(b)) ? __smoke.text(b) : null; })()`, 5_000, 'the selection bar does not say 2 selected', win);
+  });
+  let exportDir = null;
+  let before = new Set();
+  await run.step(names[1], async () => {
+    exportDir = (await page().invoke('export_defaults'))?.dir ?? null;
+    if (!exportDir) throw new Error('no export folder');
+    before = new Set(existsSync(exportDir) ? readdirSync(exportDir) : []);
+    await page().js(`__smoke.button(${bar}, /^Export…$/).click()`);
+    const pop = `[...document.querySelectorAll('[role="dialog"][aria-label="Export clips"]')].find((d) => d.matches(':popover-open'))`;
+    const tile = await page().until(
+      `(() => { const p = ${pop}; if (!p) return null; const t = [...p.querySelectorAll('[role="radio"]')].find((x) => /^10 MB\\b/.test(__smoke.text(x))); if (!t) return null; t.click(); return t.getAttribute('aria-checked') === 'true' ? __smoke.text(t) : null; })()`,
+      10_000,
+      'the 10 MB tile could not be chosen',
+      win,
+    );
+    // Never the clipboard: the seeded settings turn the copy off; make sure the box agrees.
+    const copy = await page().js(
+      `(() => { const p = ${pop}; const c = [...(p?.querySelectorAll('input[type="checkbox"]') ?? [])].find((i) => /clipboard/i.test(i.closest('label')?.innerText ?? '')); if (c?.checked) c.click(); return c ? c.checked : 'no checkbox'; })()`,
+    );
+    if (copy !== false) throw new Error(`the clipboard box is ${copy}; not exporting`);
+    await page().until(
+      `(() => { const b = __smoke.button(${pop}, /^Export 2 clips$/); if (!b || b.disabled) return null; b.click(); return true; })()`,
+      30_000,
+      'the Export 2 clips button is missing or disabled',
+      win,
+    );
+    const end = await page().until(
+      `(() => { const r = document.querySelector('.bar-slot .result[role="status"]'); return r ? __smoke.text(r) : null; })()`,
+      240_000,
+      'the export of the two clips did not finish',
+      win,
+    );
+    if (!/^Saved 2 clips\b/.test(end)) throw new Error(`the bar says: ${end}`);
+    return { preset: tile, result: end };
+  });
+  await run.step(names[2], async () => {
+    if (!exportDir) throw new Error('no export folder');
+    const rel = path.relative(dataDir, exportDir);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`the export folder is outside the data folder: ${exportDir}`);
+    const added = readdirSync(exportDir).filter((n) => !before.has(n));
+    const left = added.filter((n) => n.includes('.yoink-') || n.includes('.part'));
+    if (left.length > 0) throw new Error(`partial files left: ${left.join(', ')}`);
+    const files = added.filter((n) => n.toLowerCase().endsWith('.mp4'));
+    if (files.length !== 2) throw new Error(`${files.length} new files: ${added.join(', ')}`);
+    return files.map((n) => {
+      const size = statSync(path.join(exportDir, n)).size;
+      if (size > EXPORT_LIMIT) throw new Error(`${n}: ${size} bytes, more than ${EXPORT_LIMIT}`);
+      if (size < 1000) throw new Error(`${n}: ${size} bytes, suspiciously small`);
+      return `${n}, ${size} bytes`;
+    });
+  });
+  await run.step(names[3], async () => {
+    await page().js(`__smoke.button(${bar}, /^Done$/)?.click()`);
+    await page().until(`(() => { const b = ${bar}; return b && /\\b2 selected\\b/.test(__smoke.text(b)) ? true : null; })()`, 5_000, 'Done did not return to the selection', win);
+    await page().js(`__smoke.button(${bar}, /^Clear selection$/).click()`);
+    return page().until(`${bar} ? null : 'the bar is gone'`, 5_000, 'the selection bar is still there', win);
+  });
+}
+
 async function runA() {
   header('Run A: the recorder is running when the window starts');
   // The clip is in place before anything starts.
@@ -1295,8 +1383,9 @@ async function runA() {
   } else {
     try {
       const size = makeClip(ffmpeg, clipPath);
+      copyFileSync(clipPath, path.join(path.dirname(clipPath), CLIP2_NAME));
       haveClip = true;
-      report('ok', 'synthetic clip made with FFmpeg', `${CLIP_NAME}, ${size} bytes`);
+      report('ok', 'synthetic clip made with FFmpeg', `${CLIP_NAME} and a copy, ${size} bytes each`);
     } catch (e) {
       report('fail', 'synthetic clip made with FFmpeg', String(e.message || e));
     }
@@ -1468,6 +1557,7 @@ async function runA() {
         win,
       );
     });
+    await batchExport(run, win, sel, ffmpegOk);
   } else {
     for (const n of ['the library lists the clip', 'the clip has a thumbnail', 'open the clip in the editor', 'export'])
       report('skip', n, 'no synthetic clip (FFmpeg missing or failed)');

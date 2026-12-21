@@ -33,6 +33,7 @@ import {
   type PlanLine,
   type PresetId,
 } from '../export-presets';
+import { batchExport } from './batch-export.svelte';
 import { editor } from './editor.svelte';
 import { nav } from './nav.svelte';
 import { updateSettings } from './settings-io';
@@ -119,6 +120,7 @@ class ExportPanel {
   get canExport(): boolean {
     return (
       !this.busy &&
+      !batchExport.busy &&
       editor.open !== null &&
       !editor.ffmpegMissing &&
       this.fileName.trim() !== '' &&

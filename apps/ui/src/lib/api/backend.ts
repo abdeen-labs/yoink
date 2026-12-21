@@ -7,6 +7,8 @@
 import type {
   AppInfo,
   BackendEvent,
+  BatchStartArgs,
+  BatchStarted,
   BackendEvents,
   BufferEstimate,
   ClipEntry,
@@ -72,6 +74,8 @@ export interface Backend {
   clipDelete(paths: string[]): Promise<DeleteResult>;
   /** Explorer with the file selected. */
   clipReveal(path: string): Promise<void>;
+  /** Explorer with the files selected: one window per folder. Any existing files (exports too). */
+  clipRevealMany(paths: string[]): Promise<void>;
   /** Puts files on the clipboard (as files). */
   clipCopyToClipboard(paths: string[]): Promise<void>;
   /** Opens the clips directory in Explorer; rejects with `missing` if it does not exist. */
@@ -99,7 +103,12 @@ export interface Backend {
   exportPickFolder(): Promise<string | null>;
   /** Starts the one export job; progress and the end arrive as `export.*` events. */
   exportStart(args: ExportStartArgs): Promise<ExportStarted>;
-  /** Asks a job to stop; it ends with a `canceled` finished event. */
+  /**
+   * Starts several clips as one job, one after the other (the same slot as `exportStart`);
+   * progress and the end arrive as `export.batch-*` events.
+   */
+  exportStartBatch(args: BatchStartArgs): Promise<BatchStarted>;
+  /** Asks a job (also a batch) to stop; it ends with a `canceled` finished event. */
   exportCancel(job: number): Promise<void>;
 
   // The settings page (architecture 14.3). None of these talks to the recorder.

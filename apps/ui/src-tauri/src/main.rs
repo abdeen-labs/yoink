@@ -130,6 +130,7 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             library::commands::clip_rename,
             library::commands::clip_delete,
             library::commands::clip_reveal,
+            library::commands::clip_reveal_many,
             library::commands::clip_copy_to_clipboard,
             library::commands::library_open_folder,
             library::commands::ffmpeg_status,
@@ -144,6 +145,7 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             export::commands::export_plans,
             export::commands::export_pick_folder,
             export::commands::export_start,
+            export::commands::export_start_batch,
             export::commands::export_cancel,
             // The settings page (settings/commands.rs).
             settings::commands::settings_estimate,

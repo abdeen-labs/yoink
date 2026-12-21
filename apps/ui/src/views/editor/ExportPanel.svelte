@@ -15,8 +15,10 @@
   import Checkbox from '../../lib/ui/Checkbox.svelte';
   import PathText from '../../lib/ui/PathText.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
+  import { detailLine, PRESET_ROWS, shortPlan } from '../../lib/export-presets';
+  import { formatBytes } from '../../lib/format';
+  import SizeTiles from '../../lib/ui/SizeTiles.svelte';
   import ExportActions from './ExportActions.svelte';
-  import SizeTiles from './SizeTiles.svelte';
 
   let presets: SizeTiles | undefined = $state();
 
@@ -25,6 +27,16 @@
   const tracks = $derived(editor.open?.tracks ?? []);
   const lanes = $derived(editor.model.lanes);
   const anySolo = $derived(lanes.some((l) => l.solo));
+
+  // What the size tiles say: the plan of each size, the full file's size, the selected size's line.
+  const tileLines = $derived(PRESET_ROWS.map((r, i) => (r.id === 'full' ? exportPanel.line(i) : shortPlan(exportPanel.line(i)))));
+  const fullRow = $derived(exportPanel.rows[0] ?? null);
+  const fullSize = $derived(fullRow?.ok ? formatBytes(fullRow.plan.estimated_bytes, { precise: true }) : '');
+  const detail = $derived.by(() => {
+    const d = detailLine(exportPanel.rows[exportPanel.selectedIndex] ?? null, exportPanel.presetId, exportPanel.keepTracks);
+    const size = d.bytes === null ? '' : `${d.exact ? '' : '≈ '}${formatBytes(d.bytes, { precise: true })}`;
+    return { text: d.text, warn: d.warn, size };
+  });
 
   // Opening: read the preferences, then focus the selected row.
   void exportPanel.opened().then(async () => {
@@ -73,7 +85,18 @@
   <div class="scroll">
     <section class="part">
       <h3 class="caption" id="export-size-caption">Size</h3>
-      <SizeTiles bind:this={presets} disabled={busy} labelledby="export-size-caption" />
+      <SizeTiles
+        bind:this={presets}
+        presetId={exportPanel.presetId}
+        customMb={exportPanel.customMb}
+        lines={tileLines}
+        {fullSize}
+        {detail}
+        disabled={busy}
+        labelledby="export-size-caption"
+        onselect={(id) => exportPanel.select(id)}
+        oncustom={(mb) => exportPanel.setCustomMb(mb)}
+      />
     </section>
 
     <section class="part" aria-labelledby="export-audio-caption">

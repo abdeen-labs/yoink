@@ -16,6 +16,7 @@
   import type { ClipEntry, FilmstripInfo } from '../lib/api/types';
   import ClipCell from './clips/ClipCell.svelte';
   import DayHeader from './clips/DayHeader.svelte';
+  import SelectionBar from './clips/SelectionBar.svelte';
   import { CANDY_TOKENS, gameColor } from '../lib/game-color';
   import AppList from '../lib/ui/AppList.svelte';
   import GameDot from '../lib/ui/GameDot.svelte';
@@ -956,30 +957,51 @@
 
   <!-- Library cells -->
   <section>
-    <h2 class="caption">Clip cell (5.2) and day headers (5.1)</h2>
+    <h2 class="caption">Clip cell (5.2), day headers (5.1) and the selection bar (5.5)</h2>
     <p class="small muted">Hover the first cell to scrub through its filmstrip.</p>
     <div class="clip-cells">
-      <div class="clip-case"><span class="small muted">rest (filmstrip cached)</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} strip={demoStrip} /></div>
-      <div class="clip-case"><span class="small muted">hover</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} demo="hover" /></div>
-      <div class="clip-case"><span class="small muted">selected</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected /></div>
-      <div class="clip-case"><span class="small muted">selected, hover</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected demo="hover" /></div>
-      <div class="clip-case"><span class="small muted">focused</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} demo="focus" /></div>
-      <div class="clip-case"><span class="small muted">selected, focused</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected demo="focus" /></div>
-      <div class="clip-case"><span class="small muted">selected, custom name</span><ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} selected /></div>
-      <div class="clip-case"><span class="small muted">renaming</span><ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} renaming demo="" /></div>
+      <div class="clip-case"><span class="small muted">rest (filmstrip cached)</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} strip={demoStrip} oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">hover</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} demo="hover" oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">selected</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">several selected, this one not</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selecting oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">several selected, this one too</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected selecting oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">selected, hover</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected demo="hover" oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">focused</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} demo="focus" oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">selected, focused</span><ClipCell clip={demoClip} thumb={backendUrl(demoThumb)} selected demo="focus" oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">selected, custom name</span><ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} selected oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">renaming</span><ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} renaming demo="" oncheck={() => {}} /></div>
       <div class="clip-case">
         <span class="small muted">renaming, name taken</span>
-        <ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} renaming renameError="A clip with this name already exists." demo="" />
+        <ClipCell clip={demoCustom} thumb={backendUrl(demoThumb)} renaming renameError="A clip with this name already exists." demo="" oncheck={() => {}} />
       </div>
-      <div class="clip-case"><span class="small muted">frozen picture</span><ClipCell clip={demoFrozen} thumb={backendUrl(demoThumb)} /></div>
-      <div class="clip-case"><span class="small muted">unreadable</span><ClipCell clip={demoUnreadable} /></div>
-      <div class="clip-case"><span class="small muted">no thumbnail (FFmpeg missing)</span><ClipCell clip={demoClip} noThumb /></div>
-      <div class="clip-case"><span class="small muted">thumbnail loading</span><ClipCell clip={demoClip} /></div>
-      <div class="clip-case"><span class="small muted">desktop</span><ClipCell clip={demoDesktop} thumb={backendUrl(demoThumb)} /></div>
-      <div class="clip-case"><span class="small muted">desktop, custom name</span><ClipCell clip={demoDesktopCustom} thumb={backendUrl(demoThumb)} /></div>
+      <div class="clip-case"><span class="small muted">frozen picture</span><ClipCell clip={demoFrozen} thumb={backendUrl(demoThumb)} oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">unreadable</span><ClipCell clip={demoUnreadable} oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">no thumbnail (FFmpeg missing)</span><ClipCell clip={demoClip} noThumb oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">thumbnail loading</span><ClipCell clip={demoClip} oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">desktop</span><ClipCell clip={demoDesktop} thumb={backendUrl(demoThumb)} oncheck={() => {}} /></div>
+      <div class="clip-case"><span class="small muted">desktop, custom name</span><ClipCell clip={demoDesktopCustom} thumb={backendUrl(demoThumb)} oncheck={() => {}} /></div>
     </div>
     <div class="day-headers">
       {#each dayHeaders as [label, count] (label)}<DayHeader {label} {count} />{/each}
+      <DayHeader label="Several selected" count={4} selecting onselectday={() => {}} />
+      <DayHeader label="Several selected, the whole day" count={4} selecting allSelected onselectday={() => {}} />
+    </div>
+    <div class="selection-bar">
+      <SelectionBar
+        count={3}
+        bytes={412_000_000}
+        allSelected={false}
+        canExport
+        canCopy
+        onselectall={() => {}}
+        onclear={() => {}}
+        onexport={() => {}}
+        oncopy={() => {}}
+        onreveal={() => {}}
+        ondelete={() => {}}
+        onrevealexports={() => {}}
+        onfailures={() => {}}
+      />
     </div>
     <div class="game-dots">
       <span class="small muted row-label">Game dot</span>
@@ -1062,6 +1084,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--s-12);
+  }
+
+  .selection-bar {
+    display: flex;
+    margin-top: var(--s-24);
   }
 
   .game-dots {

@@ -102,6 +102,13 @@ pub async fn clip_reveal(path: String) -> Result<(), IpcErrorDto> {
     blocking(move || ops::reveal(&PathBuf::from(path))).await?
 }
 
+/// Opens Explorer with several files selected: one window per folder.
+#[tauri::command]
+pub async fn clip_reveal_many(paths: Vec<String>) -> Result<(), IpcErrorDto> {
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    blocking(move || ops::reveal_many(&paths)).await?
+}
+
 /// Puts clip files on the clipboard (`CF_HDROP`).
 #[tauri::command]
 pub async fn clip_copy_to_clipboard(

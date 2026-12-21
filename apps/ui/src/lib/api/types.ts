@@ -690,6 +690,57 @@ export type ExportFinished =
       details: string | null;
     };
 
+/** One clip of `export_start_batch`, with its own trim and mix. */
+export interface BatchItem {
+  input: string;
+  trim: Trim | null;
+  tracks: TrackMix[];
+  /** Without `.mp4`; sanitized, and numbered when the name is taken, like a single export. */
+  file_stem: string;
+}
+
+/** `export_start_batch`: several clips in one job, one after the other, at one size. */
+export interface BatchStartArgs {
+  items: BatchItem[];
+  preset: ExportPreset;
+  /** null: the export folder of the settings; else a folder `export_pick_folder` returned. */
+  dir: string | null;
+  /** All saved files go on the clipboard together at the end (not after a stop). */
+  copy_to_clipboard: boolean;
+}
+
+export interface BatchStarted {
+  job: number;
+  items: number;
+}
+
+/** `export://batch-progress`: the clip being exported and its progress. */
+export interface BatchProgress {
+  job: number;
+  /** Index into the items, from 0. */
+  item: number;
+  items: number;
+  stage: ExportStage;
+  /** 0..1 of this clip. */
+  fraction: number;
+}
+
+/** How one clip of a batch ended. */
+export type BatchResult =
+  | { item: number; ok: true; output: string; bytes: number }
+  | { item: number; ok: false; code: ErrorCode; message: string; details: string | null };
+
+/** `export://batch-finished`, sent exactly once per batch. */
+export interface BatchFinished {
+  job: number;
+  /** Stopped by the user: the clip that was running and the ones after it are not listed. */
+  canceled: boolean;
+  /** One per clip that was tried, in order. */
+  results: BatchResult[];
+  copied: boolean;
+  copy_error: string | null;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Updates (apps/ui/src-tauri/src/update)
 
@@ -744,6 +795,10 @@ export interface BackendEvents {
   'export.progress': ExportProgress;
   /** `export://finished` (UI backend), once per job. */
   'export.finished': ExportFinished;
+  /** `export://batch-progress` (UI backend). */
+  'export.batch-progress': BatchProgress;
+  /** `export://batch-finished` (UI backend), once per batch. */
+  'export.batch-finished': BatchFinished;
   /** `update://status` (UI backend): the whole status, whenever anything in it changes. */
   'update.status': UpdateStatus;
 }

@@ -14,7 +14,7 @@ use yoink_proto::Paths;
 
 use super::guard::library_file;
 use super::names::*;
-use super::ops::{rename_file, renamed_path};
+use super::ops::{group_by_folder, rename_file, renamed_path, reveal_many};
 use super::scan::{DirState, is_clip_name, walk};
 use super::shell::drop_files_bytes;
 use super::{Library, code};
@@ -505,6 +505,61 @@ fn delete_refuses_outside_paths_without_touching_them() {
     assert_eq!(r.failed.len(), 3);
     assert!(outside.exists());
     assert!(t.path().join("clips").join("keep.mp4").exists());
+}
+
+/// Several files are shown one Explorer window per folder: folders compare ignoring case and in
+/// order of first appearance, a file given twice is selected once, and a folder below another is
+/// a folder of its own.
+#[test]
+fn reveal_groups_files_by_folder() {
+    let p = PathBuf::from;
+    let groups = group_by_folder(&[
+        p(r"C:\Clips\Game A\one.mp4"),
+        p(r"C:\Clips\Exports\x.mp4"),
+        p(r"c:\clips\GAME A\two.mp4"),
+        p(r"C:\Clips\Exports\y.mp4"),
+        p(r"C:\CLIPS\game a\ONE.mp4"),
+        p(r"C:\Clips\Game A\Sub\three.mp4"),
+        p(r"D:\one.mp4"),
+    ]);
+    assert_eq!(
+        groups,
+        vec![
+            (
+                p(r"C:\Clips\Game A"),
+                vec![p(r"C:\Clips\Game A\one.mp4"), p(r"c:\clips\GAME A\two.mp4")]
+            ),
+            (
+                p(r"C:\Clips\Exports"),
+                vec![p(r"C:\Clips\Exports\x.mp4"), p(r"C:\Clips\Exports\y.mp4")]
+            ),
+            (
+                p(r"C:\Clips\Game A\Sub"),
+                vec![p(r"C:\Clips\Game A\Sub\three.mp4")]
+            ),
+            (p(r"D:\"), vec![p(r"D:\one.mp4")]),
+        ]
+    );
+    assert!(group_by_folder(&[]).is_empty());
+}
+
+/// Every path is checked before anything opens: these calls never reach Explorer.
+#[test]
+fn reveal_many_checks_every_path_first() {
+    let t = TempDir::new("reveal-many");
+    let file = t.path().join("a.mp4");
+    touch(&file);
+    let missing = t.path().join("missing.mp4");
+    let e = reveal_many(&[file.clone(), missing.clone()]).unwrap_err();
+    assert_eq!(e.code, code::NOT_FOUND);
+    assert_eq!(e.message, format!("{} does not exist.", missing.display()));
+    // A relative path, and a folder, are not files that can be shown.
+    let e = reveal_many(&[PathBuf::from("a.mp4"), file.clone()]).unwrap_err();
+    assert_eq!(e.code, code::NOT_FOUND);
+    let e = reveal_many(&[file, t.path().to_path_buf()]).unwrap_err();
+    assert_eq!(e.code, code::NOT_FOUND);
+    // An empty list does nothing.
+    reveal_many(&[]).unwrap();
 }
 
 #[test]
