@@ -10,6 +10,8 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
 ### Added
 
 - **Share.** Send a clip to a friend without exporting it. **Share** makes a copy small enough
@@ -17,8 +19,8 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
   Ctrl+V in your chat. Nothing is added to your exports folder, and Yoink removes the copy after a
   day. It is on every clip when you point at it, in the menu of a right-click, in the bar for
   selected clips and in the editor.
-- **Share size.** Settings, Clips and sharing has the size that Share aims for, 20 MB to start with. After
-  sharing you can pick another size for that clip in the bar.
+- **Share size.** Settings, Clips and sharing has the size that Share aims for, 20 MB to start
+  with. After sharing you can pick another size for that clip in the bar.
 - **Drag to select.** Drag a box over clips in the library to select them.
 - **Quality.** Settings, Video starts with a choice of qualities from Small to Best. One click sets
   the resolution, the frame rate and the bitrate together.
@@ -137,7 +139,8 @@ The first release.
 - Export to a file size, such as 10 MB for Discord.
 - An installer for the current user, and a portable zip. Both include FFmpeg.
 
-[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/abdeen-labs/yoink/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/abdeen-labs/yoink/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/abdeen-labs/yoink/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/abdeen-labs/yoink/compare/v0.3.0...v0.4.0
