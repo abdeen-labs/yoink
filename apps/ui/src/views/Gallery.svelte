@@ -1041,7 +1041,7 @@
           <span class="w96"><NumberField label="Replay length" aria-labelledby={id} bind:value={seconds} min={5} max={600} unit="s" /></span>
         {/snippet}
       </SettingRow>
-      <SettingRow label="Save replay" status={hotkeyMessage ? { tone: 'err', text: hotkeyMessage } : { tone: 'ok', text: 'Registered' }}>
+      <SettingRow label="Hotkey" status={hotkeyMessage ? { tone: 'err', text: hotkeyMessage } : { tone: 'ok', text: 'Registered' }}>
         {#snippet children(id)}
           <HotkeyField
             value={hotkey}

@@ -20,8 +20,11 @@
     bitratePosition,
     BITRATE_STOPS,
     captureDisplay,
+    currentQuality,
     encoderOptions,
     outputHeight,
+    qualityTiles,
+    type QualityTile,
     RESOLUTIONS,
     suggestedBitrateMbps,
     suggestionNote,
@@ -34,6 +37,8 @@
   import Select from '../../lib/ui/Select.svelte';
   import Slider from '../../lib/ui/Slider.svelte';
   import Toggle from '../../lib/ui/Toggle.svelte';
+  import Group from './Group.svelte';
+  import QualityTiles from './QualityTiles.svelte';
   import Row from './Row.svelte';
 
   interface Props {
@@ -91,6 +96,19 @@
   let encoders: EncoderInfo[] = $state([]);
   const encoderList = $derived(encoderOptions(encoders, recorder.status?.video?.encoder ?? null, s.video.encoder));
 
+  // The Quality tiles stand for three settings; each can still be changed on its own.
+  const QUALITY_PATHS = ['video.resolution', 'video.fps', 'video.bitrate_kbps'] as const;
+  const tiles = $derived(qualityTiles(displayHeight));
+  const quality = $derived(currentQuality(s.video, displayHeight));
+
+  function setQuality(q: QualityTile) {
+    settingsStore.change((x) => {
+      x.video.resolution = q.resolution;
+      x.video.fps = q.fps;
+      x.video.bitrate_kbps = q.bitrate_kbps;
+    }, QUALITY_PATHS);
+  }
+
   function setBitrate(kbps: number) {
     settingsStore.change((x) => (x.video.bitrate_kbps = kbps));
   }
@@ -103,137 +121,154 @@
   });
 </script>
 
-<Row label="Replay memory" keywords={['RAM', 'MB', 'estimate']}>
-  {#snippet children()}
-    <span class="estimate">
-      <span class="num">{estimate ? `${approxMb(estimate.typical_bytes)} for ${s.replay.seconds} s` : '–'}</span>
-      {#if estimate}<span class="small limit">at most {Math.round(estimate.limit_bytes / 1e6)} MB</span>{/if}
-    </span>
-  {/snippet}
-</Row>
+<Group>
+  <Row
+    label="Quality"
+    help="Better quality makes larger files."
+    wide
+    paths={QUALITY_PATHS}
+    keywords={['resolution', 'fps', 'preset', ...tiles.flatMap((t) => [t.name, t.text])]}
+  >
+    {#snippet children()}
+      <QualityTiles {tiles} value={quality} label="Quality" disabled={off} onchange={setQuality} />
+    {/snippet}
+    {#snippet below()}
+      <!-- Always one line, so nothing below moves when a tile is chosen. -->
+      <span class="small limit">
+        {quality === null ? 'You have a mix of your own, set under Fine-tuning.' : 'This sets the resolution, the frame rate and the bitrate for you.'}
+      </span>
+    {/snippet}
+  </Row>
 
-<Row label="Resolution" paths={['video.resolution']} keywords={['size', ...RESOLUTIONS.map((r) => r.label)]}>
-  {#snippet children(id)}
-    <Select
-      options={resolutionOptions}
-      value={s.video.resolution}
-      aria-labelledby={id}
-      disabled={off}
-      onchange={(v: Resolution) => settingsStore.change((x) => (x.video.resolution = v))}
-    />
-  {/snippet}
-</Row>
+  <Row label="Replay memory" help="What the replay takes of your PC's memory while it records." keywords={['RAM', 'MB', 'estimate']}>
+    {#snippet children()}
+      <span class="estimate">
+        <span class="num">{estimate ? `${approxMb(estimate.typical_bytes)} for ${s.replay.seconds} s` : '–'}</span>
+        {#if estimate}<span class="small limit">at most {Math.round(estimate.limit_bytes / 1e6)} MB</span>{/if}
+      </span>
+    {/snippet}
+  </Row>
 
-<Row label="Frame rate" paths={['video.fps']} keywords={['fps', ...fpsOptions.map((o) => o.label)]}>
-  {#snippet children()}
-    <Segmented
-      options={fpsOptions}
-      value={s.video.fps}
-      label="Frame rate"
-      disabled={off}
-      onchange={(v) => settingsStore.change((x) => (x.video.fps = v))}
-    />
-  {/snippet}
-</Row>
-
-<Row label="Bitrate" paths={['video.bitrate_kbps']} keywords={['Mbps', 'quality', 'Use suggested']}>
-  {#snippet children(id)}
-    <span class="slider">
-      <Slider
-        value={bitratePosition(s.video.bitrate_kbps)}
-        min={0}
-        max={BITRATE_STOPS.length - 1}
-        step={1}
-        aria-labelledby={id}
-        valueText={(p) => `${bitrateAt(p) / 1000} megabits per second`}
-        disabled={off}
-        oninput={(p) => setBitrate(bitrateAt(p))}
-      />
-    </span>
-    <span class="number">
-      <NumberField
-        value={mbps}
-        min={2}
-        max={150}
-        unit="Mbps"
-        label="Bitrate in megabits per second"
-        disabled={off}
-        onchange={(v) => setBitrate(v * 1000)}
-      />
-    </span>
-  {/snippet}
-  {#snippet below()}
-    <!-- The line is always there (one row height while the slider moves): the button, or the
-         note naming the height and frame rate the suggestion is for. -->
-    <span class="suggestion">
-      {#if mbps !== suggested}
-        <Button variant="ghost" disabled={off} onclick={() => setBitrate(suggested * 1000)}>
-          Use suggested ({suggested} Mbps)
-        </Button>
-      {:else}
-        <span class="small limit">{suggestionNote(height, s.video.fps)}</span>
-      {/if}
-    </span>
-  {/snippet}
-</Row>
-
-<Row label="Rate control" paths={['video.rate_control']} keywords={rateOptions.map((o) => o.label)}>
-  {#snippet children()}
-    <Segmented
-      options={rateOptions}
-      value={s.video.rate_control}
-      label="Rate control"
-      disabled={off}
-      onchange={(v) => settingsStore.change((x) => (x.video.rate_control = v))}
-    />
-  {/snippet}
-</Row>
-
-<Row label="Encoder" paths={['video.encoder']} keywords={['GPU', 'NVIDIA', 'AMD', 'Intel', 'H.264', ...encoderList.map((o) => o.label)]}>
-  {#snippet children(id)}
-    <Select
-      options={encoderList}
-      value={s.video.encoder}
-      aria-labelledby={id}
-      disabled={off}
-      onchange={(v) => settingsStore.change((x) => (x.video.encoder = v))}
-    />
-  {/snippet}
-</Row>
-
-<Row label="Encoder preset" paths={['video.preset']} keywords={presetOptions.map((o) => o.label)}>
-  {#snippet children()}
-    <Segmented
-      options={presetOptions}
-      value={s.video.preset}
-      label="Encoder preset"
-      disabled={off}
-      onchange={(v) => settingsStore.change((x) => (x.video.preset = v))}
-    />
-  {/snippet}
-</Row>
-
-<Row label="HDR" paths={['video.hdr_tonemap']} keywords={['Tone-map HDR to SDR', 'tone mapping']}>
-  {#snippet children()}
-    <label class="toggle-text">
+  <Row label="HDR" help="Keeps the colors right when your screen is in HDR." paths={['video.hdr_tonemap']} keywords={['Tone-map HDR to SDR', 'tone mapping']}>
+    {#snippet children(id)}
       <Toggle
         checked={s.video.hdr_tonemap}
-        aria-label="Tone-map HDR to SDR"
+        aria-labelledby={id}
         disabled={off}
         onchange={(on) => settingsStore.change((x) => (x.video.hdr_tonemap = on))}
       />
-      <span class="body" class:muted={off}>Tone-map HDR to SDR</span>
-    </label>
-  {/snippet}
-</Row>
+    {/snippet}
+  </Row>
+</Group>
+
+<Group title="Fine-tuning" note="The defaults are good. Change these only if you want to.">
+  <Row label="Resolution" help="How sharp the picture is. Never larger than your screen." paths={['video.resolution']} keywords={['size', ...RESOLUTIONS.map((r) => r.label)]}>
+    {#snippet children(id)}
+      <Select
+        options={resolutionOptions}
+        value={s.video.resolution}
+        aria-labelledby={id}
+        disabled={off}
+        onchange={(v: Resolution) => settingsStore.change((x) => (x.video.resolution = v))}
+      />
+    {/snippet}
+  </Row>
+
+  <Row label="Frame rate" help="How smooth movement looks." paths={['video.fps']} keywords={['fps', ...fpsOptions.map((o) => o.label)]}>
+    {#snippet children()}
+      <Segmented
+        options={fpsOptions}
+        value={s.video.fps}
+        label="Frame rate"
+        disabled={off}
+        onchange={(v) => settingsStore.change((x) => (x.video.fps = v))}
+      />
+    {/snippet}
+  </Row>
+
+  <Row label="Bitrate" help="How much detail is kept." paths={['video.bitrate_kbps']} keywords={['Mbps', 'quality', 'Use suggested']}>
+    {#snippet children(id)}
+      <span class="slider">
+        <Slider
+          value={bitratePosition(s.video.bitrate_kbps)}
+          min={0}
+          max={BITRATE_STOPS.length - 1}
+          step={1}
+          aria-labelledby={id}
+          valueText={(p) => `${bitrateAt(p) / 1000} megabits per second`}
+          disabled={off}
+          oninput={(p) => setBitrate(bitrateAt(p))}
+        />
+      </span>
+      <span class="number">
+        <NumberField
+          value={mbps}
+          min={2}
+          max={150}
+          unit="Mbps"
+          label="Bitrate in megabits per second"
+          disabled={off}
+          onchange={(v) => setBitrate(v * 1000)}
+        />
+      </span>
+    {/snippet}
+    {#snippet below()}
+      <!-- The line is always there (one row height while the slider moves): the button, or the
+           note naming the height and frame rate the suggestion is for. -->
+      <span class="suggestion">
+        {#if mbps !== suggested}
+          <Button variant="ghost" disabled={off} onclick={() => setBitrate(suggested * 1000)}>
+            Use suggested ({suggested} Mbps)
+          </Button>
+        {:else}
+          <span class="small limit">{suggestionNote(height, s.video.fps)}</span>
+        {/if}
+      </span>
+    {/snippet}
+  </Row>
+
+  <Row label="Rate control" help="VBR saves space in calm scenes. CBR is always the same size." paths={['video.rate_control']} keywords={rateOptions.map((o) => o.label)}>
+    {#snippet children()}
+      <Segmented
+        options={rateOptions}
+        value={s.video.rate_control}
+        label="Rate control"
+        disabled={off}
+        onchange={(v) => settingsStore.change((x) => (x.video.rate_control = v))}
+      />
+    {/snippet}
+  </Row>
+
+  <Row label="Encoder" help="The part of your graphics card that makes the video." paths={['video.encoder']} keywords={['GPU', 'NVIDIA', 'AMD', 'Intel', 'H.264', ...encoderList.map((o) => o.label)]}>
+    {#snippet children(id)}
+      <Select
+        options={encoderList}
+        value={s.video.encoder}
+        aria-labelledby={id}
+        disabled={off}
+        onchange={(v) => settingsStore.change((x) => (x.video.encoder = v))}
+      />
+    {/snippet}
+  </Row>
+
+  <Row label="Encoder preset" help="Performance is lighter on your graphics card." paths={['video.preset']} keywords={presetOptions.map((o) => o.label)}>
+    {#snippet children()}
+      <Segmented
+        options={presetOptions}
+        value={s.video.preset}
+        label="Encoder preset"
+        disabled={off}
+        onchange={(v) => settingsStore.change((x) => (x.video.preset = v))}
+      />
+    {/snippet}
+  </Row>
+</Group>
 
 <style>
   .estimate {
     display: inline-flex;
     align-items: baseline;
     gap: var(--s-8);
-    min-height: var(--h-control);
-    padding-top: calc((var(--h-control) - var(--lh-num)) / 2);
   }
 
   .limit {
@@ -254,15 +289,5 @@
     display: flex;
     align-items: center;
     min-height: var(--h-control);
-  }
-
-  .toggle-text {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--s-8);
-  }
-
-  .muted {
-    color: var(--fg-3);
   }
 </style>

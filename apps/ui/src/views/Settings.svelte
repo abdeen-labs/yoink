@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
-  The settings page (ui-spec 8, 8.1): a section index that stays put and follows the scroll,
-  and the sections as cards in one scrolling column. No Save button: the store sends each change
-  shortly after the last edit. Audio meters and Performance numbers are subscribed only while
-  their section is on screen, and released when it leaves or the view closes.
+  The settings page (ui-spec 8, 8.1): an index of sections that stays put, and one section at a
+  time beside it, as cards under a heading that says what the section is about. No Save button: the
+  store sends each change shortly after the last edit. Every section stays mounted; the ones not
+  shown are hidden. Audio meters and Performance numbers are subscribed only while their section is
+  on screen, and released when it leaves or the view closes.
 
-  The search field heads the index (8.1): typing hides the rows, track blocks and sections that
-  are not found (still mounted, so nothing loses its state), marks the found words, and
+  The search field heads the index (8.1): typing shows every section with something found, and hides
+  the rows, cards and sections that are not found (still mounted, so nothing loses its state), marks the found words, and
   announces the number of results. Ctrl+F focuses it, Escape clears it (and, when empty, goes
   back to the page), Enter or Down goes to the first found control.
 -->
@@ -16,18 +17,20 @@
   import '../styles/tokens-settings.css';
   import { backend } from '../lib/api';
   import type { DisplayInfo, SettingsInfo } from '../lib/api/types';
+  import type { IconName } from '../lib/icons';
   import { highlightParts, resultsText } from '../lib/settings-search';
   import { nav } from '../lib/stores/nav.svelte';
   import { recorder } from '../lib/stores/recorder.svelte';
   import { settingsStore } from '../lib/stores/settings.svelte';
   import Buddy from '../lib/ui/Buddy.svelte';
   import Button from '../lib/ui/Button.svelte';
+  import Icon from '../lib/ui/Icon.svelte';
   import NoticeBar from '../lib/ui/NoticeBar.svelte';
   import TextField from '../lib/ui/TextField.svelte';
   import AboutSection from './settings/AboutSection.svelte';
   import AudioSection from './settings/AudioSection.svelte';
+  import GamesSection from './settings/GamesSection.svelte';
   import GeneralSection from './settings/GeneralSection.svelte';
-  import HotkeySection from './settings/HotkeySection.svelte';
   import PerformanceSection from './settings/PerformanceSection.svelte';
   import RecordingSection from './settings/RecordingSection.svelte';
   import { SettingsSearch } from './settings/search.svelte';
@@ -35,25 +38,36 @@
   import StorageSection from './settings/StorageSection.svelte';
   import VideoSection from './settings/VideoSection.svelte';
 
-  const SECTIONS: readonly { id: string; title: string; note?: string }[] = [
-    { id: 'recording', title: 'Recording' },
-    { id: 'video', title: 'Video', note: 'Changing video settings restarts the recording.' },
-    { id: 'audio', title: 'Audio', note: 'Using Wave Link, Sonar or Voicemeeter? Set Game and Comms to its outputs.' },
-    { id: 'hotkey', title: 'Hotkey' },
-    { id: 'storage', title: 'Storage' },
-    { id: 'performance', title: 'Performance' },
-    { id: 'general', title: 'General' },
-    { id: 'about', title: 'About' },
+  /** The sections in order, each with its icon, its color and what it is about. */
+  const SECTIONS: readonly { id: string; title: string; icon: IconName; color: string; note: string }[] = [
+    { id: 'recording', title: 'Recording', icon: 'record', color: 'var(--candy-1)', note: 'How far back a clip goes, and how you save one.' },
+    { id: 'games', title: 'Games', icon: 'gamepad', color: 'var(--candy-2)', note: 'When Yoink records, and what counts as a game.' },
+    { id: 'video', title: 'Video', icon: 'camera', color: 'var(--candy-3)', note: 'How your clips look. A change here restarts the recording.' },
+    {
+      id: 'audio',
+      title: 'Audio',
+      icon: 'speaker',
+      color: 'var(--candy-4)',
+      note: 'Three tracks, so you can change each one later. Using Wave Link, Sonar or Voicemeeter? Set Game and Comms to its outputs.',
+    },
+    { id: 'storage', title: 'Clips and sharing', icon: 'folder', color: 'var(--candy-5)', note: 'Where your clips go, and how large a shared one can be.' },
+    { id: 'general', title: 'General', icon: 'sliders', color: 'var(--candy-6)', note: 'Starting up, updates and FFmpeg.' },
+    { id: 'performance', title: 'Performance', icon: 'gauge', color: 'var(--candy-2)', note: 'How little of your PC Yoink uses.' },
+    { id: 'about', title: 'About', icon: 'info', color: 'var(--candy-3)', note: 'Your version, what is new, and the fine print.' },
   ];
 
   const search = new SettingsSearch();
   const scopes = Object.fromEntries(SECTIONS.map((s) => [s.id, search.section(s.id, s.title)]));
-  /** The sections that have something to show (all of them without a query). */
-  const shownSections = $derived(SECTIONS.filter((s) => scopes[s.id]!.shown));
+  /** The sections shown: the current one, or every one with something found. */
+  const shownSections = $derived(SECTIONS.filter((s) => (search.active ? scopes[s.id]!.shown : s.id === page)));
   const noResults = $derived(search.active && search.hits.length === 0);
   let searchEl: HTMLInputElement | undefined = $state();
 
-  let current: string = $state(SECTIONS[0]!.id);
+  /** The section shown while nothing is searched. */
+  let page: string = $state(SECTIONS[0]!.id);
+  /** While searching: the section at the top of the results. */
+  let atTop: string = $state(SECTIONS[0]!.id);
+  const current = $derived(search.active ? atTop : page);
   let starting = $state(false);
   let content: HTMLDivElement | undefined = $state();
   /** Sections at least partly on screen. */
@@ -71,21 +85,25 @@
     );
   }
 
-  function show(id: string, focus: boolean) {
+  /** Shows a section from its top; among search results, scrolls to it. */
+  async function show(id: string, focus: boolean) {
+    if (search.active) atTop = id;
+    else page = id;
+    await tick();
     const el = content?.querySelector<HTMLElement>(`#settings-${id}`);
     if (!el || !content) return;
-    current = id;
     const top = el.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop;
-    content.scrollTo({ top: top - parseFloat(getComputedStyle(content).paddingTop) });
+    content.scrollTo({ top: search.active ? top - parseFloat(getComputedStyle(content).paddingTop) : 0 });
     if (focus) el.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
   }
 
-  /** The current section: the last one whose card is at or above a line near the top.
+  /** Among search results, the current section is the last one that starts at or above a line near
+   *  the top.
    *  Coalesced to one layout read per animation frame while scrolling. */
   let followRaf = 0;
   function followNow() {
     followRaf = 0;
-    if (!content) return;
+    if (!content || !search.active) return;
     const top = content.getBoundingClientRect().top + content.clientHeight / 4;
     const list = shownSections;
     if (list.length === 0) return;
@@ -98,7 +116,7 @@
     // A page that does not scroll (a short search result) keeps the first one.
     const scrolls = content.scrollHeight > content.clientHeight;
     if (scrolls && content.scrollTop + content.clientHeight >= content.scrollHeight - 1) at = list[list.length - 1]!.id;
-    current = at;
+    atTop = at;
   }
 
   function follow() {
@@ -120,12 +138,12 @@
       const filtering = untrack(() => search.active);
       search.query = '';
       if (filtering) landing = { id, focus: true };
-      else show(id, true);
+      else void show(id, true);
     }
   });
 
-  // A query shows its results from the top. Clearing it brings every section back and lands at
-  // the top of the section of the row focused last while searching, or at the top of the page.
+  // A query shows its results from the top. Clearing it lands on the section of the row focused last
+  // while searching, or on the section shown before.
   $effect(() => {
     const active = search.active;
     void search.terms;
@@ -138,13 +156,7 @@
         const to = landing ?? (focusedSection ? { id: focusedSection, focus: false } : null);
         landing = null;
         focusedSection = null;
-        void tick().then(() => {
-          if (to) show(to.id, to.focus);
-          else {
-            content?.scrollTo({ top: 0 });
-            current = SECTIONS[0]!.id;
-          }
-        });
+        void show(to?.id ?? page, to?.focus ?? false);
       }
       wasActive = active;
     });
@@ -290,15 +302,18 @@
     <nav class="index" aria-label="Settings sections">
       {#each SECTIONS as s (s.id)}
         <a
-          class={current === s.id ? 'label' : 'body'}
+          class="label"
+          style:--c={s.color}
           href="#settings-{s.id}"
           hidden={!scopes[s.id]!.shown}
           aria-current={current === s.id ? 'true' : undefined}
           onclick={(e) => {
             e.preventDefault();
-            show(s.id, true);
-          }}>{s.title}</a
+            void show(s.id, true);
+          }}
         >
+          <span class="badge" aria-hidden="true"><Icon name={s.icon} size="var(--set-badge-icon)" /></span>{s.title}
+        </a>
       {/each}
     </nav>
   </div>
@@ -327,26 +342,30 @@
       {/if}
       {#each SECTIONS as s (s.id)}
         <section
-          class="card"
+          class="section"
+          style:--c={s.color}
           id="settings-{s.id}"
           data-section={s.id}
           aria-labelledby="settings-{s.id}-title"
-          hidden={!scopes[s.id]!.shown}
+          hidden={search.active ? !scopes[s.id]!.shown : s.id !== page}
         >
           <div class="head">
-            <h2 class="title-s" id="settings-{s.id}-title" tabindex="-1">{@render marked(s.title)}</h2>
-            {#if s.note}<p class="small note">{s.note}</p>{/if}
+            <span class="badge large" aria-hidden="true"><Icon name={s.icon} size="var(--set-badge-l-icon)" /></span>
+            <div class="text">
+              <h2 class="title" id="settings-{s.id}-title" tabindex="-1">{@render marked(s.title)}</h2>
+              <p class="body note">{s.note}</p>
+            </div>
           </div>
-          <div class="rows">
+          <div class="cards">
             <SearchScopeProvider scope={scopes[s.id]!}>
               {#if s.id === 'recording'}
                 <RecordingSection {displays} {refreshDisplays} />
+              {:else if s.id === 'games'}
+                <GamesSection />
               {:else if s.id === 'video'}
                 <VideoSection {displays} />
               {:else if s.id === 'audio'}
                 <AudioSection live={visible.audio === true && scopes.audio!.shown} />
-              {:else if s.id === 'hotkey'}
-                <HotkeySection />
               {:else if s.id === 'storage'}
                 <StorageSection {info} />
               {:else if s.id === 'performance'}
@@ -414,11 +433,33 @@
   .index {
     display: flex;
     flex-direction: column;
+    gap: var(--set-index-entry-gap);
+  }
+
+  /* A section's emblem: its icon in its color on a tint of it. */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--set-badge);
+    height: var(--set-badge);
+    border-radius: var(--set-badge-r);
+    background: color-mix(in srgb, var(--c) var(--tint), transparent);
+    color: var(--c);
+    transition: transform var(--t-fast) var(--ease-spring);
+  }
+
+  .badge.large {
+    width: var(--set-badge-l);
+    height: var(--set-badge-l);
+    border-radius: var(--set-badge-l-r);
   }
 
   .index a {
     display: flex;
     align-items: center;
+    gap: var(--set-index-name-gap);
     flex: none;
     height: var(--set-index-entry-h);
     padding: 0 var(--set-index-entry-pad);
@@ -433,6 +474,10 @@
 
   .index a[hidden] {
     display: none;
+  }
+
+  .index a:hover .badge {
+    transform: scale(var(--set-badge-hover)) rotate(var(--set-badge-turn));
   }
 
   .index a:hover,
@@ -456,6 +501,9 @@
      view while they scroll. */
   .notice {
     flex: none;
+    align-self: center;
+    width: 100%;
+    box-sizing: border-box;
     max-width: calc(var(--set-content-max) + 2 * var(--set-content-pad-x));
     padding: var(--set-content-pad-top) var(--set-content-pad-x) 0;
   }
@@ -468,28 +516,48 @@
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     padding: var(--set-content-pad-top) var(--set-content-pad-x) var(--set-content-pad-bottom);
   }
 
-  .card[hidden] {
+  /* A section slides up a little as it appears. */
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--set-card-gap);
+    flex: none;
+    width: 100%;
+    max-width: var(--set-content-max);
+    margin: 0 auto;
+    animation: arrive var(--t-panel) var(--ease);
+  }
+
+  .section[hidden] {
     display: none;
   }
 
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--set-head-to-rows);
-    flex: none;
-    max-width: var(--set-content-max);
-    padding: var(--set-card-pad-y) var(--set-card-pad-x);
-    border-radius: var(--r-3);
-    background: var(--bg-1);
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(var(--s-8));
+    }
   }
 
   .head {
     display: flex;
-    flex-direction: column;
+    align-items: center;
     gap: var(--set-head-gap);
+    padding: var(--set-head-pad);
+  }
+
+  .text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .text > * {
+    margin: 0;
   }
 
   .head h2 {
@@ -506,10 +574,10 @@
     color: var(--fg-1);
   }
 
-  .rows {
+  .cards {
     display: flex;
     flex-direction: column;
-    gap: var(--set-row-gap);
+    gap: var(--set-card-gap);
     min-width: 0;
   }
 
@@ -523,6 +591,7 @@
   /* No results (8.1, in the pattern of the library's, 5.4): a centered block over the cards'
      column, 48 px from its top. */
   .noresults {
+    align-self: center;
     display: flex;
     flex-direction: column;
     align-items: center;

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
-  Settings, Hotkey (ui-spec 8, 8.1). Capture suspends the registered hotkey so pressing it does
+  The hotkey's rows in Settings, Recording (ui-spec 8, 8.1). Capture suspends the registered hotkey so pressing it does
   not save a clip; leaving capture (or the view) restores it.
 -->
 <script lang="ts">
@@ -66,7 +66,13 @@
   ];
 </script>
 
-<Row label="Save replay" paths={['replay.hotkey']} {status} keywords={['hotkey', 'shortcut', 'key', 'clip', s.replay.hotkey]}>
+<Row
+  label="Hotkey"
+  help="Press it any time to save a clip. Click it to change it."
+  paths={['replay.hotkey']}
+  {status}
+  keywords={['Save replay', 'shortcut', 'key', 'clip', s.replay.hotkey]}
+>
   {#snippet children(id)}
     <HotkeyField
       value={s.replay.hotkey}
@@ -82,7 +88,7 @@
 </Row>
 
 <Row
-  label="Mode"
+  label="Hotkey mode"
   help="Use Compatibility if a game swallows the hotkey."
   paths={['replay.hotkey_mode']}
   keywords={modeOptions.map((o) => o.label)}

@@ -108,11 +108,12 @@ tray menu and delete the folder. Clips and exports are never removed for you.
    Yoink** in the tray menu to stop it.
 
 The recorder starts with Windows by default. Turn that off in **Settings, General, Start with
-Windows**. The replay length, and whether Yoink records always or only while a game is in front,
-are in **Settings, Recording**. To find any other setting, type a word into the search field at
+Windows**. The replay length and the hotkey are in **Settings, Recording**, and whether Yoink
+records always or only while a game is in front is in **Settings, Games**. How your clips look is one
+choice, **Settings, Video, Quality**, from Small to Best. To find any other setting, type a word into the search field at
 the top of Settings (**Ctrl+F** jumps to it).
 
-![Settings, with the search field above the list of sections, open at Recording: the recording switch, the replay length, when to record, the game lists and the display](.github/screenshots/settings.png)
+![Settings, with the search field above the list of topics, open at Video: four qualities to choose from, the replay memory, HDR, and the finer settings below](.github/screenshots/settings.png)
 
 ## Using Yoink
 
@@ -130,7 +131,7 @@ A clip is an ordinary MP4: H.264 video with three AAC stereo tracks named Game, 
 Most players play only the first track, Game.
 
 Over a game in exclusive fullscreen the notification is not shown, because a window on top would
-minimize the game. Choose a sound under **Settings, General, Save sound** for a confirmation
+minimize the game. Choose a sound under **Settings, Recording, Save sound** for a confirmation
 there: Glint, Bloop or Marimba. Choosing one plays it, and so does the play button beside them.
 
 Some games in real (exclusive) fullscreen take the display for themselves and send their picture
@@ -172,7 +173,7 @@ makes a copy at most 20 MB large, with the trim and the track volumes you set, a
 clipboard. When it says **Ready to paste**, press Ctrl+V in Discord or any other chat.
 
 Another size picked in the bar afterwards makes that copy again. The size Yoink starts with is in
-**Settings, General, Share size**. Shared copies are not exports: they are kept out of your exports
+**Settings, Clips and sharing, Share size**. Shared copies are not exports: they are kept out of your exports
 folder and removed after a day.
 
 ### Exporting for Discord
@@ -207,13 +208,13 @@ A clip that is too long for the size is left out, and one that fails does not st
 
 ### Changing the hotkey
 
-In **Settings, Hotkey**, click the **Save replay** field and press the new combination. The line
-next to it says "In use by another app" when another program already holds it.
+In **Settings, Recording**, click the **Hotkey** field and press the new combination. The line
+next to its name says "In use by another app" when another program already holds it.
 
 - The hotkey works everywhere, so in the default **Standard** mode `Alt+S` does not reach other
   programs while the recorder runs. Choose another combination if that gets in the way, but avoid
   `Alt+F9` and `Alt+F10`, which belong to NVIDIA's overlay.
-- If a game swallows the hotkey, set **Mode** to **Compatibility**. The key then still reaches
+- If a game swallows the hotkey, set **Hotkey mode** to **Compatibility**. The key then still reaches
   the program in front.
 
 ## Audio tracks
@@ -272,7 +273,7 @@ gives the best quality at small export sizes.
 
 | What | Where |
 |---|---|
-| Clips | `%USERPROFILE%\Videos\Yoink\` (change it in Settings, Storage) |
+| Clips | `%USERPROFILE%\Videos\Yoink\` (change it in Settings, Clips and sharing) |
 | Exports | `Exports` inside the clips folder |
 | Settings and saved edits | `%APPDATA%\Yoink\` |
 | Logs | `%LOCALAPPDATA%\Yoink\logs\` (`yoinkd.log`, `yoink-ui.log`) |
@@ -287,7 +288,7 @@ logs.
 **The hotkey does nothing in a game**
 
 - Another program holds the combination. The tray tooltip says so; choose another one.
-- The game swallows registered hotkeys. Set **Settings, Hotkey, Mode** to **Compatibility**.
+- The game swallows registered hotkeys. Set **Settings, Recording, Hotkey mode** to **Compatibility**.
 - The game runs as administrator. Windows does not pass key presses to a normal program then.
   Quit Yoink from the tray, right-click `yoinkd.exe` and choose **Run as administrator**.
 - The recorder is paused, starting, or waiting for a game. The notification gives the reason.
@@ -314,11 +315,11 @@ game:
    `.exe`, under Compatibility), turn it off.
 
 **How to fix** in the window opens a card with the same steps: in the recorder status, on such a
-clip in the editor, and in **Settings, Recording, Fullscreen games**.
+clip in the editor, and in **Settings, Games, Fullscreen games**.
 
 **A game is not recognized, or clips are named "Desktop"**
 
-Add the game to **Always a game** in **Settings, Recording**. A program wrongly taken for a game
+Add the game to **Always a game** in **Settings, Games**. A program wrongly taken for a game
 goes on **Never a game**.
 
 **No sound on a track**
@@ -347,7 +348,7 @@ Feature Pack.
 
 **HDR looks wrong**
 
-Clips are always SDR. Make sure **Settings, Video, HDR, "Tone-map HDR to SDR"** is on.
+Clips are always SDR. Make sure **Settings, Video, HDR** is on.
 
 ## Performance
 

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
-  Settings, Audio (ui-spec 8, 8.1): one block per track, then the audio bitrate. The meters run
+  Settings, Audio (ui-spec 8, 8.1): one card per track, then the audio bitrate. The meters run
   only while `live` (the section is on screen): the page subscribes to `meters` then and
   releases it when the section leaves the screen or the view closes. Game and Comms record
   either apps or one output device (`An output`); a track's app list is only hidden while it
@@ -9,7 +9,7 @@
   mounts (and when the recorder comes back) and when their Select gets focus, never polled.
   For the search (8.1) each track block is a scope named after the track: a query naming the
   track shows the whole block, any other shows the block's found rows under its header line,
-  and a block with nothing found is hidden with the hairline before it.
+  and a block with nothing found is hidden.
 -->
 <script lang="ts">
   import { backend } from '../../lib/api';
@@ -34,9 +34,9 @@
   import Select from '../../lib/ui/Select.svelte';
   import Slider from '../../lib/ui/Slider.svelte';
   import Toggle from '../../lib/ui/Toggle.svelte';
+  import Group from './Group.svelte';
   import Row from './Row.svelte';
   import { currentScope } from './search.svelte';
-  import SearchScopeProvider from './SearchScopeProvider.svelte';
   import { listSessions } from './sessions';
 
   interface Props {
@@ -186,10 +186,9 @@
   </div>
 {/snippet}
 
-<div class="group" hidden={!scopes.game.shown}>
-  <SearchScopeProvider scope={scopes.game}>
-  {@render header('game', 'Game')}
-  <Row label="Source" paths={['audio.game.source']} dim={!enabled('game')} keywords={['chat', 'voice', ...gameSources.map((o) => o.label)]}>
+<Group scope={scopes.game}>
+  {#snippet head()}{@render header('game', 'Game')}{/snippet}
+  <Row label="Source" help="What goes on this track." paths={['audio.game.source']} dim={!enabled('game')} keywords={['chat', 'voice', ...gameSources.map((o) => o.label)]}>
     {#snippet children()}
       <Segmented
         options={gameSources}
@@ -222,13 +221,11 @@
       {/snippet}
     </Row>
   {/if}
-  </SearchScopeProvider>
-</div>
+</Group>
 
-<div class="group" hidden={!scopes.comms.shown}>
-  <SearchScopeProvider scope={scopes.comms}>
-  {@render header('comms', 'Comms')}
-  <Row label="Source" paths={['audio.comms.source']} dim={!enabled('comms')} keywords={commsSources.map((o) => o.label)}>
+<Group scope={scopes.comms}>
+  {#snippet head()}{@render header('comms', 'Comms')}{/snippet}
+  <Row label="Source" help="Where you hear your friends." paths={['audio.comms.source']} dim={!enabled('comms')} keywords={commsSources.map((o) => o.label)}>
     {#snippet children()}
       <Segmented
         options={commsSources}
@@ -242,7 +239,7 @@
   {#if s.audio.comms.source === 'device'}
     {@render output('comms', commsOutputs, sameSound)}
   {:else}
-    <Row label="Apps" paths={['audio.comms.apps']} dim={!enabled('comms')} keywords={['Chosen apps', 'Add app', 'chat', 'voice', 'Discord', 'exe']}>
+    <Row label="Apps" help="The programs you talk in." wide paths={['audio.comms.apps']} dim={!enabled('comms')} keywords={['Chosen apps', 'Add app', 'chat', 'voice', 'Discord', 'exe']}>
       {#snippet children(id)}
         <AppList
           apps={s.audio.comms.apps}
@@ -255,13 +252,11 @@
       {/snippet}
     </Row>
   {/if}
-  </SearchScopeProvider>
-</div>
+</Group>
 
-<div class="group" hidden={!scopes.mic.shown}>
-  <SearchScopeProvider scope={scopes.mic}>
-  {@render header('mic', 'Mic')}
-  <Row label="Device" paths={['audio.mic.device']} dim={!enabled('mic')} keywords={['microphone', 'input', ...micChoices.map((o) => o.label)]}>
+<Group scope={scopes.mic}>
+  {#snippet head()}{@render header('mic', 'Mic')}{/snippet}
+  <Row label="Device" help="The microphone you speak into." paths={['audio.mic.device']} dim={!enabled('mic')} keywords={['microphone', 'input', ...micChoices.map((o) => o.label)]}>
     {#snippet children(id)}
       <Select
         options={micChoices}
@@ -273,7 +268,7 @@
       />
     {/snippet}
   </Row>
-  <Row label="Gain" paths={['audio.mic.gain_db']} dim={!enabled('mic')} keywords={['microphone', 'volume', 'level', 'dB', 'decibels']}>
+  <Row label="Gain" help="Louder or quieter, only in your clips." paths={['audio.mic.gain_db']} dim={!enabled('mic')} keywords={['microphone', 'volume', 'level', 'dB', 'decibels']}>
     {#snippet children(id)}
       <span class="slider">
         <Slider
@@ -310,12 +305,10 @@
       </span>
     {/snippet}
   </Row>
-  </SearchScopeProvider>
-</div>
+</Group>
 
-<div class="group" hidden={!scopes.bitrate.shown}>
-  <SearchScopeProvider scope={scopes.bitrate}>
-  <Row label="Audio bitrate" paths={['audio.bitrate_kbps']} keywords={['kbps', 'quality', ...bitrateOptions.map((o) => o.label)]}>
+<Group scope={scopes.bitrate}>
+  <Row label="Audio bitrate" help="How much detail of the sound is kept." paths={['audio.bitrate_kbps']} keywords={['kbps', 'quality', ...bitrateOptions.map((o) => o.label)]}>
     {#snippet children()}
       <Segmented
         options={bitrateOptions}
@@ -327,28 +320,9 @@
       <span class="small unit">kbps</span>
     {/snippet}
   </Row>
-  </SearchScopeProvider>
-</div>
+</Group>
 
 <style>
-  /* A group of rows that belong to one thing (a track, then the audio bitrate): split from the
-     one before by a hairline with 16 px above (the rows' gap) and below. */
-  .group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--set-row-gap);
-  }
-
-  .group[hidden] {
-    display: none;
-  }
-
-  /* Between shown groups only, so a hidden group leaves no hairline behind (8.1, search). */
-  .group:not([hidden]) ~ .group:not([hidden]) {
-    padding-top: var(--set-group-gap);
-    border-top: var(--hairline) solid var(--line-1);
-  }
-
   /* The track's line: badge, name, status, then at the right the meter and the Toggle. */
   .track-head {
     display: flex;

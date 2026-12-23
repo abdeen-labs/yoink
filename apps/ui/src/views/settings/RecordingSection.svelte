@@ -1,29 +1,33 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- Settings, Recording (ui-spec 8, 8.1). -->
+<!-- Settings, Recording (ui-spec 8, 8.1). The save sound is played by the recorder, also when it is
+     only being tried out here. -->
 <script lang="ts">
   import { backend, BackendError } from '../../lib/api';
-  import type { CaptureWhen, DisplayInfo } from '../../lib/api/types';
+  import type { DisplayInfo, SaveSoundKind } from '../../lib/api/types';
   import {
     displayLabel,
     REPLAY_MAX_S,
     REPLAY_MIN_S,
     REPLAY_PRESETS,
     replayPreset,
+    SAVE_SOUNDS,
+    saveSoundChoice,
+    saveSoundLabel,
+    setSaveSoundChoice,
+    type SaveSoundChoice,
   } from '../../lib/settings-format';
   import { recorder } from '../../lib/stores/recorder.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
-  import { FIX_ACTION, SETTINGS_HELP, SETTINGS_KEYWORDS, SETTINGS_LABEL } from '../../lib/fullscreen';
-  import { cards } from '../../lib/stores/cards.svelte';
-  import AppList from '../../lib/ui/AppList.svelte';
   import Button from '../../lib/ui/Button.svelte';
   import type { StatusMessage } from '../../lib/ui/InlineStatus.svelte';
   import NumberField from '../../lib/ui/NumberField.svelte';
   import Segmented from '../../lib/ui/Segmented.svelte';
   import Select from '../../lib/ui/Select.svelte';
   import Toggle from '../../lib/ui/Toggle.svelte';
+  import Group from './Group.svelte';
+  import HotkeyRows from './HotkeyRows.svelte';
   import Row from './Row.svelte';
-  import { listSessions } from './sessions';
 
   interface Props {
     displays: DisplayInfo[];
@@ -55,10 +59,6 @@
   }
 
   const presetOptions = REPLAY_PRESETS.map((p) => ({ value: p.value, label: p.label }));
-  const whenOptions: { value: CaptureWhen; label: string }[] = [
-    { value: 'always', label: 'Always' },
-    { value: 'games_only', label: 'Only in games' },
-  ];
 
   // Names of the displays seen while the page is open, for one that is later unplugged.
   const knownDisplays = new Map<string, string>();
@@ -76,120 +76,117 @@
     return out;
   });
 
-  // Displays are loaded by Settings.svelte when the recorder connects.
+  const sound = $derived(saveSoundChoice(s.general));
+
+  /** Plays a save sound once. The recorder plays it, so it is heard exactly as after a save. */
+  function hear(kind: SaveSoundKind) {
+    backend.request('sound.preview', { kind }).catch((e: unknown) => {
+      console.warn('sound.preview failed', e);
+    });
+  }
+
+  /** The two settings of the Save sound row. */
+  const SOUND_PATHS = ['general.save_sound', 'general.save_sound_kind'] as const;
+
+  function chooseSound(choice: SaveSoundChoice) {
+    // Both paths, so a "Not applied" left on either goes away with the new choice.
+    settingsStore.change((x) => setSaveSoundChoice(x.general, choice), SOUND_PATHS);
+    if (choice !== 'off') hear(choice);
+  }
 </script>
 
-<Row label="Recording" status={pauseStatus} keywords={['pause', 'resume', 'on', 'off']}>
-  {#snippet children(id)}
-    <Toggle
-      checked={buffering}
-      aria-labelledby={id}
-      disabled={!recorder.connection.connected || status === null || pausing}
-      onchange={(on) => void setBuffering(on)}
-    />
-  {/snippet}
-</Row>
-
-<Row label="Replay length" paths={['replay.seconds']} keywords={['seconds', 'duration', 'minutes', ...presetOptions.map((o) => o.label)]}>
-  {#snippet children(id)}
-    <Segmented
-      options={presetOptions}
-      value={replayPreset(s.replay.seconds) ?? 0}
-      label="Replay length presets"
-      disabled={off}
-      onchange={(v) => settingsStore.change((x) => (x.replay.seconds = v))}
-    />
-    <span class="number">
-      <NumberField
-        value={s.replay.seconds}
-        min={REPLAY_MIN_S}
-        max={REPLAY_MAX_S}
-        step={5}
-        fineStep={1}
-        unit="s"
+<Group>
+  <Row label="Recording" help="Yoink always remembers the last moments. Turn it off to take a break." status={pauseStatus} keywords={['pause', 'resume', 'on', 'off']}>
+    {#snippet children(id)}
+      <Toggle
+        checked={buffering}
         aria-labelledby={id}
+        disabled={!recorder.connection.connected || status === null || pausing}
+        onchange={(on) => void setBuffering(on)}
+      />
+    {/snippet}
+  </Row>
+
+  <Row label="Replay length" help="How far back a clip goes." paths={['replay.seconds']} keywords={['seconds', 'duration', 'minutes', ...presetOptions.map((o) => o.label)]}>
+    {#snippet children(id)}
+      <Segmented
+        options={presetOptions}
+        value={replayPreset(s.replay.seconds) ?? 0}
+        label="Replay length presets"
         disabled={off}
         onchange={(v) => settingsStore.change((x) => (x.replay.seconds = v))}
       />
-    </span>
-  {/snippet}
-</Row>
+      <span class="number">
+        <NumberField
+          value={s.replay.seconds}
+          min={REPLAY_MIN_S}
+          max={REPLAY_MAX_S}
+          step={5}
+          fineStep={1}
+          unit="s"
+          aria-labelledby={id}
+          disabled={off}
+          onchange={(v) => settingsStore.change((x) => (x.replay.seconds = v))}
+        />
+      </span>
+    {/snippet}
+  </Row>
+  <HotkeyRows />
+</Group>
 
-<Row
-  label="When to record"
-  help="Only in games waits until a game is in front."
-  paths={['capture.when']}
-  keywords={whenOptions.map((o) => o.label)}
->
-  {#snippet children()}
-    <Segmented
-      options={whenOptions}
-      value={s.capture.when}
-      label="When to record"
-      disabled={off}
-      onchange={(v) => settingsStore.change((x) => (x.capture.when = v))}
-    />
-  {/snippet}
-</Row>
+<Group title="When a clip is saved">
+  <Row label="Save notification" help="A small “Yoinked!” in the corner. It is never in the clip." paths={['general.save_toast']} keywords={['toast', 'popup']}>
+    {#snippet children(id)}
+      <Toggle
+        checked={s.general.save_toast}
+        aria-labelledby={id}
+        disabled={off}
+        onchange={(on) => settingsStore.change((x) => (x.general.save_toast = on))}
+      />
+    {/snippet}
+  </Row>
 
-<Row label="Always a game" help="For games Yoink does not recognize." paths={['games.always']} keywords={['Add app', 'exe', 'detection']}>
-  {#snippet children(id)}
-    <AppList
-      apps={s.games.always}
-      label="Always a game"
-      aria-labelledby={id}
-      sessions={listSessions}
-      disabled={off}
-      onchange={(apps) => settingsStore.change((x) => (x.games.always = apps))}
-    />
-  {/snippet}
-</Row>
+  <!-- One row for the switch and the choice (D-54): choosing a sound turns it on and plays it. -->
+  <Row label="Save sound" help="Pick one to hear it." paths={SOUND_PATHS} keywords={['play', ...SAVE_SOUNDS.map((o) => o.label)]}>
+    {#snippet children()}
+      <Segmented options={SAVE_SOUNDS} value={sound} label="Save sound" disabled={off} onchange={chooseSound} />
+      <Button
+        icon="play"
+        label={sound === 'off' ? 'Play the save sound' : `Play ${saveSoundLabel(sound)}`}
+        disabled={off || sound === 'off'}
+        onclick={() => sound !== 'off' && hear(sound)}
+      />
+    {/snippet}
+  </Row>
+</Group>
 
-<Row label="Never a game" help="For programs Yoink wrongly takes for games." paths={['games.never']} keywords={['Add app', 'exe', 'detection']}>
-  {#snippet children(id)}
-    <AppList
-      apps={s.games.never}
-      label="Never a game"
-      aria-labelledby={id}
-      sessions={listSessions}
-      disabled={off}
-      onchange={(apps) => settingsStore.change((x) => (x.games.never = apps))}
-    />
-  {/snippet}
-</Row>
+<Group title="Picture">
+  <Row label="Display" help="The screen that is recorded." paths={['capture.display']} keywords={['monitor', 'screen', ...displayOptions.map((o) => o.label)]}>
+    {#snippet children(id)}
+      <Select
+        options={displayOptions}
+        value={s.capture.display}
+        aria-labelledby={id}
+        disabled={off}
+        onfocus={refreshDisplays}
+        onchange={(v) => settingsStore.change((x) => (x.capture.display = v))}
+      />
+    {/snippet}
+  </Row>
 
-<Row label="Display" paths={['capture.display']} keywords={['monitor', 'screen', ...displayOptions.map((o) => o.label)]}>
-  {#snippet children(id)}
-    <Select
-      options={displayOptions}
-      value={s.capture.display}
-      aria-labelledby={id}
-      disabled={off}
-      onfocus={refreshDisplays}
-      onchange={(v) => settingsStore.change((x) => (x.capture.display = v))}
-    />
-  {/snippet}
-</Row>
-
-<Row label="Show cursor" paths={['capture.cursor']} keywords={['mouse', 'pointer']}>
-  {#snippet children(id)}
-    <Toggle
-      checked={s.capture.cursor}
-      aria-labelledby={id}
-      disabled={off}
-      onchange={(on) => settingsStore.change((x) => (x.capture.cursor = on))}
-    />
-  {/snippet}
-</Row>
-
-<Row label={SETTINGS_LABEL} help={SETTINGS_HELP} keywords={SETTINGS_KEYWORDS}>
-  {#snippet children(id)}
-    <Button aria-describedby={id} aria-haspopup="dialog" onclick={() => cards.show('fullscreen-fix')}>{FIX_ACTION}</Button>
-  {/snippet}
-</Row>
+  <Row label="Show cursor" help="Your mouse pointer is part of the picture." paths={['capture.cursor']} keywords={['mouse', 'pointer']}>
+    {#snippet children(id)}
+      <Toggle
+        checked={s.capture.cursor}
+        aria-labelledby={id}
+        disabled={off}
+        onchange={(on) => settingsStore.change((x) => (x.capture.cursor = on))}
+      />
+    {/snippet}
+  </Row>
+</Group>
 
 <style>
-
   .number {
     flex: none;
     width: var(--set-seconds-w);

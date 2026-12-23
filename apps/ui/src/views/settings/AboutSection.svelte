@@ -11,6 +11,7 @@
   import { aboutState } from '../../lib/update-format';
   import Button from '../../lib/ui/Button.svelte';
   import type { StatusMessage } from '../../lib/ui/InlineStatus.svelte';
+  import Group from './Group.svelte';
   import Row from './Row.svelte';
   import UpdatePopover from '../../shell/UpdatePopover.svelte';
 
@@ -47,61 +48,65 @@
   });
 </script>
 
-<Row label="Version" status={refusal} keywords={['update', 'Check now', 'Yoink', version]}>
-  {#snippet children()}
-    <span class="num value">{version ?? '–'}</span>
-    <span class="small state {checkState?.tone ?? ''}" aria-live="polite">{checkState?.text ?? ''}</span>
-  {/snippet}
-  {#snippet below()}
-    {#if update?.channel === 'off'}
-      <span class="small quiet">This copy does not check for updates (a development build or a test profile).</span>
-    {:else if update}
-      <Button disabled={updates.busy} onclick={() => void updates.check()}>Check now</Button>
-      {#if update.available}
-        <Button bind:el={updateEl} aria-haspopup="dialog" aria-expanded={updateOpen} onclick={() => (updateOpen = !updateOpen)}>
-          Update…
-        </Button>
+<Group>
+  <Row label="Version" status={refusal} keywords={['update', 'Check now', 'Yoink', version]}>
+    {#snippet children()}
+      <span class="num value">{version ?? '–'}</span>
+      <span class="small state {checkState?.tone ?? ''}" aria-live="polite">{checkState?.text ?? ''}</span>
+    {/snippet}
+    {#snippet below()}
+      {#if update?.channel === 'off'}
+        <span class="small quiet">This copy does not check for updates (a development build or a test profile).</span>
+      {:else if update}
+        <Button disabled={updates.busy} onclick={() => void updates.check()}>Check now</Button>
+        {#if update.available}
+          <Button bind:el={updateEl} aria-haspopup="dialog" aria-expanded={updateOpen} onclick={() => (updateOpen = !updateOpen)}>
+            Update…
+          </Button>
+        {/if}
       {/if}
-    {/if}
-  {/snippet}
-</Row>
-<UpdatePopover bind:open={updateOpen} anchor={updateEl} placement="bottom-start" />
+    {/snippet}
+  </Row>
+  <UpdatePopover bind:open={updateOpen} anchor={updateEl} placement="bottom-start" />
 
-<Row label="What's new" keywords={['changelog', 'release notes', 'Show']}>
-  {#snippet children()}
-    <!-- The row's label already says what this shows; the button says what it does. -->
-    <Button aria-label="Show what's new" aria-haspopup="dialog" onclick={() => cards.show('whats-new')}>Show</Button>
-  {/snippet}
-</Row>
+  <Row label="What's new" keywords={['changelog', 'release notes', 'Show']}>
+    {#snippet children()}
+      <!-- The row's label already says what this shows; the button says what it does. -->
+      <Button aria-label="Show what's new" aria-haspopup="dialog" onclick={() => cards.show('whats-new')}>Show</Button>
+    {/snippet}
+  </Row>
+</Group>
 
-<Row label="License" keywords={['MPL-2.0']}>
-  {#snippet children()}
-    <span class="body value">MPL-2.0</span>
-  {/snippet}
-</Row>
+<Group>
+  <Row label="License" keywords={['MPL-2.0']}>
+    {#snippet children()}
+      <span class="body value">MPL-2.0</span>
+    {/snippet}
+  </Row>
 
-<Row label="Third-party notices" status={noticesStatus} keywords={['licenses', 'Open']}>
-  {#snippet children()}
-    <span title={info && !info.notices ? 'The notices file is not next to the program.' : undefined}>
-      <!-- The row's label already says what this opens; the button says what it does. -->
-      <Button
-        aria-label="Open third-party notices"
-        disabled={!info?.notices}
-        onclick={() => void run(() => backend.openNotices(), (m) => (noticesStatus = m))}
-      >
-        Open
+  <Row label="Third-party notices" status={noticesStatus} keywords={['licenses', 'Open']}>
+    {#snippet children()}
+      <span title={info && !info.notices ? 'The notices file is not next to the program.' : undefined}>
+        <!-- The row's label already says what this opens; the button says what it does. -->
+        <Button
+          aria-label="Open third-party notices"
+          disabled={!info?.notices}
+          onclick={() => void run(() => backend.openNotices(), (m) => (noticesStatus = m))}
+        >
+          Open
+        </Button>
+      </span>
+    {/snippet}
+  </Row>
+
+  <Row label="Logs" status={logsStatus} keywords={['Open logs folder']}>
+    {#snippet children()}
+      <Button onclick={() => void run(() => backend.openLogsFolder(), (m) => (logsStatus = m))}>
+        Open logs folder
       </Button>
-    </span>
-  {/snippet}
-</Row>
-
-<Row label="Logs" status={logsStatus} keywords={['Open logs folder']}>
-  {#snippet children()}
-    <Button onclick={() => void run(() => backend.openLogsFolder(), (m) => (logsStatus = m))}>
-      Open logs folder
-    </Button>
-  {/snippet}
-</Row>
+    {/snippet}
+  </Row>
+</Group>
 
 <style>
   .value {

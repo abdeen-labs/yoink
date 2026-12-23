@@ -761,6 +761,7 @@ class Run {
   /** Settings, General and About: the switch, the state line and What's new (run A). */
   async updateSettings() {
     await this.step('General: Check for updates is a switch that is on', async () => {
+      await this.settingsSection('general');
       const r = await this.page.js(`(() => {
         const row = [...document.querySelectorAll('main *')].find((e) => e.children.length === 0 && e.innerText?.trim() === 'Check for updates');
         const scope = row?.closest('[class*="row"]') ?? row?.parentElement?.parentElement;
@@ -775,6 +776,7 @@ class Run {
       return 'on, and the recorder stores it';
     });
     await this.step("About: the version's state line, Check now, Update… and What's new from the built-in changelog", async () => {
+      await this.settingsSection('about');
       const info = await this.page.invoke('app_info');
       const r = await this.page.js(`(async () => {
         const main = document.querySelector('main');
@@ -896,7 +898,7 @@ class Run {
   }
 
   async settingsScroll() {
-    return this.step('scroll every Settings section into view (about 1 s each)', async () => {
+    return this.step('show every Settings section from the index, one at a time (about 1 s each)', async () => {
       const ids = await this.page.until(
         `(() => { const h = [...document.querySelectorAll('section.settings h2[id^="settings-"]')]; return h.length ? h.map((x) => x.id) : null; })()`,
         5_000,
@@ -906,11 +908,58 @@ class Run {
       const seen = [];
       for (const id of ids) {
         if (!alive(this.win)) throw new Error(`the window exited at ${id}`);
-        const t = await this.page.js(`(() => { const h = document.getElementById(${JSON.stringify(id)}); h.scrollIntoView({ block: 'start' }); return h.innerText.trim(); })()`);
+        const section = id.replace(/-title$/, '');
+        const clicked = await this.page.js(`(() => { const a = document.querySelector('section.settings nav.index a[href="#${section}"]'); a?.click(); return !!a; })()`);
+        if (!clicked) throw new Error(`no index entry for ${section}`);
         await sleep(1000);
-        seen.push(t);
+        const now = await this.page.js(`(() => ({
+          shown: [...document.querySelectorAll('section.settings [data-section]')].filter((s) => s.offsetParent !== null).map((s) => s.id),
+          current: document.querySelector('section.settings nav.index a[aria-current]')?.getAttribute('href'),
+          title: document.getElementById(${JSON.stringify(id)}).innerText.trim(),
+        }))()`);
+        if (now.shown.join() !== section || now.current !== '#' + section) throw new Error(`after a click on ${section}: ${JSON.stringify(now)}`);
+        seen.push(now.title);
       }
       return seen;
+    });
+  }
+
+  /** Shows one section of Settings, as a click on its index entry does. */
+  async settingsSection(id) {
+    const at = await this.page.js(`(async () => { document.querySelector('section.settings nav.index a[href="#settings-${id}"]')?.click(); await __smoke.wait(100); return document.getElementById('settings-${id}')?.offsetParent !== null; })()`);
+    if (!at) throw new Error(`Settings does not show ${id}`);
+  }
+
+  /** Settings, Video: a Quality tile sets the size, the frame rate and the bitrate at once. */
+  async quality() {
+    return this.step('Video: the Quality tile Small sets 720p, 30 fps and 5 Mbps in the recorder, and the old choice comes back', async () => {
+      await this.settingsSection('video');
+      const get = async () => {
+        const s = await this.page.invoke('daemon_request', { method: 'settings.get', params: {} });
+        const v = (s?.settings ?? s).video;
+        return `${v.resolution} ${v.fps} ${v.bitrate_kbps}`;
+      };
+      const tiles = `[...document.querySelectorAll('#settings-video [role="radiogroup"][aria-label="Quality"] [role="radio"]')]`;
+      const chosen = () => this.page.js(`${tiles}.findIndex((t) => t.getAttribute('aria-checked') === 'true')`);
+      const until = async (want) => {
+        const end = Date.now() + 8_000;
+        let got = '';
+        while (Date.now() < end) {
+          got = await get();
+          if (got === want) return;
+          await sleep(200);
+        }
+        throw new Error(`the recorder has ${got}, expected ${want}`);
+      };
+      const before = await get();
+      const old = await chosen();
+      if (old < 1) throw new Error(`tile ${old} is on for ${before}`);
+      await this.page.js(`${tiles}[0].click()`);
+      await until('720p 30 5000');
+      if ((await chosen()) !== 0) throw new Error('Small is not on');
+      await this.page.js(`${tiles}[${old}].click()`);
+      await until(before);
+      return { before, small: '720p 30 5000' };
     });
   }
 
@@ -926,11 +975,12 @@ class Run {
     });
   }
 
-  /** Settings, Recording: each game list has its own help line (ui-spec 8.1). */
+  /** Settings, Games: each game list has its own help line (ui-spec 8.1). */
   async gameListHelp() {
-    return this.step('Recording: Always a game and Never a game each have their help line', async () => {
+    return this.step('Games: Always a game and Never a game each have their help line', async () => {
+      await this.settingsSection('games');
       const help = await this.page.js(`(() => {
-        const rows = [...document.querySelectorAll('#settings-recording .row')];
+        const rows = [...document.querySelectorAll('#settings-games .row')];
         const help = (label) => { const r = rows.find((x) => x.querySelector('.name')?.innerText.trim() === label); return r ? (r.querySelector('.help')?.innerText.trim() ?? '') : null; };
         return { always: help('Always a game'), never: help('Never a game') };
       })()`);
@@ -941,13 +991,14 @@ class Run {
   }
 
   /**
-   * Settings, General: the Save sound row (D-54). Nothing is clicked and no sound is played: the
+   * Settings, Recording: the Save sound row (D-54). Nothing is clicked and no sound is played: the
    * row is read, and the recorder is asked for a sound that does not exist.
    */
   async saveSound() {
-    await this.step('General: Save sound offers Off, Glint, Bloop and Marimba; Off is chosen and the play button is off', async () => {
+    await this.step('Recording: Save sound offers Off, Glint, Bloop and Marimba; Off is chosen and the play button is off', async () => {
+      await this.settingsSection('recording');
       const row = await this.page.js(`(() => {
-        const g = document.querySelector('#settings-general [role="radiogroup"][aria-label="Save sound"]');
+        const g = document.querySelector('#settings-recording [role="radiogroup"][aria-label="Save sound"]');
         if (!g) return null;
         const play = g.closest('.line')?.querySelector('button.btn');
         return {
@@ -1089,6 +1140,7 @@ class Run {
     let before = null;
     let shownBefore = null;
     await this.step('Audio: Game Source and Comms Source have two options each', async () => {
+      await this.settingsSection('audio');
       before = await settingsGet();
       if (!before?.audio?.game) throw new Error(`settings.get has no audio.game: ${JSON.stringify(before).slice(0, 200)}`);
       shownBefore = await this.page.until(`(() => { const g = ${GAME}; return g && g.sources.length && g.sources.every((s) => !s.disabled) && g.never ? g : null; })()`, 10_000, 'the Game block is not ready', this.win);
@@ -1429,6 +1481,7 @@ async function runA() {
   await run.updateSettings();
   await run.hotkeyMatches();
   await run.gameListHelp();
+  await run.quality();
   await run.saveSound();
   await run.audioOutput();
   await run.subscriptions();

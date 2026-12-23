@@ -26,6 +26,8 @@ import {
   sessionChoices,
   shortVersion,
   suggestedBitrateMbps,
+  qualityTiles,
+  currentQuality,
   suggestionNote,
 } from './settings-format.ts';
 
@@ -59,6 +61,18 @@ eq(outputHeight('1080p', 2160), 1080, 'explicit resolution');
 eq(outputHeight('2160p', 1440), 1440, 'never above the display');
 eq(suggestionNote(1080, 60), 'Suggested for 1080p at 60 fps', 'suggestion note');
 eq(suggestionNote(outputHeight('native', 1440) ?? 0, 30), 'Suggested for 1440p at 30 fps', 'Native names its height');
+
+// Quality tiles.
+eq(qualityTiles(2160).map((t) => `${t.name}: ${t.text}, ${t.bitrate_kbps}`), ['Small: 720p · 30 fps, 5000', 'Balanced: 1080p · 60 fps, 20000', 'Sharp: 1440p · 60 fps, 30000', 'Best: 2160p · 60 fps, 50000'], 'tiles on a 4K display');
+eq(qualityTiles(1440).map((t) => t.id), ['small', 'balanced', 'best'], '1440p: Best is Sharp, so Sharp is left out');
+eq(qualityTiles(1080).map((t) => t.id), ['small', 'best'], '1080p: Best is Balanced');
+eq(qualityTiles(null).map((t) => t.text), ['720p · 30 fps', '1080p · 60 fps', '1440p · 60 fps', 'Screen size · 60 fps'], 'no display known');
+eq(currentQuality({ resolution: '1080p', fps: 60, bitrate_kbps: 20000 }, 2160), 'balanced', 'the defaults are Balanced');
+eq(currentQuality({ resolution: '1080p', fps: 60, bitrate_kbps: 20000 }, 1080), 'best', 'the defaults on a 1080p display are Best');
+eq(currentQuality({ resolution: '1080p', fps: 60, bitrate_kbps: 20000 }, null), 'balanced', 'the defaults with no display known');
+eq(currentQuality({ resolution: '1080p', fps: 120, bitrate_kbps: 20000 }, 2160), null, 'another frame rate is a mix of its own');
+eq(currentQuality({ resolution: '1080p', fps: 60, bitrate_kbps: 25000 }, 2160), null, 'another bitrate is a mix of its own');
+for (const h of [720, 1080, 1440, 2160]) for (const t of qualityTiles(h)) eq(currentQuality(t, h), t.id, `${t.id} on ${h}p is itself`);
 
 // Slider stops: 1 Mbps to 50, then 5 Mbps to 150.
 eq([BITRATE_STOPS[0], BITRATE_STOPS[48], BITRATE_STOPS[49], BITRATE_STOPS[BITRATE_STOPS.length - 1]], [2, 50, 55, 150], 'stops');

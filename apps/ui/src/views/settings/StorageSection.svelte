@@ -1,15 +1,18 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
-<!-- Settings, Storage (ui-spec 8, 8.1). -->
+<!-- Settings, Clips and sharing (ui-spec 8, 8.1): the size of shared copies, and the folders. -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { backend, BackendError } from '../../lib/api';
   import type { SettingsInfo } from '../../lib/api/types';
   import { formatBytes, formatCount } from '../../lib/format';
+  import { parseShareSize, SHARE_SIZES } from '../../lib/share';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import Button from '../../lib/ui/Button.svelte';
   import type { StatusMessage } from '../../lib/ui/InlineStatus.svelte';
   import PathText from '../../lib/ui/PathText.svelte';
+  import Select from '../../lib/ui/Select.svelte';
+  import Group from './Group.svelte';
   import Row from './Row.svelte';
   import SearchItem from './SearchItem.svelte';
 
@@ -74,60 +77,84 @@
   });
 </script>
 
-<Row
-  label="Clips folder"
-  help="New clips are saved here. Existing clips stay where they are."
-  paths={['general.clips_dir']}
-  status={clipsStatus}
-  keywords={['Change', 'Open', 'directory', 'path', 'location']}
->
-  {#snippet children(id)}
-    <span class="folder" role="group" aria-labelledby={id}>
-      <PathText path={clipsDir} />
-      <span class="buttons">
-        <Button disabled={off} onclick={() => void change('clips')}>Change…</Button>
-        <Button onclick={() => void open('clips')}>Open</Button>
-      </span>
-    </span>
-  {/snippet}
-</Row>
+<Group>
+  <Row
+    label="Share size"
+    help="How large a clip can be when you share it. After sharing you can pick another size for that clip."
+    paths={['export.share_preset']}
+    keywords={['compression', 'compress', 'quality', 'MB', 'chat', 'copy', ...SHARE_SIZES.map((o) => o.label)]}
+  >
+    {#snippet children(id)}
+      <Select
+        options={SHARE_SIZES}
+        value={parseShareSize(s.export.share_preset)}
+        aria-labelledby={id}
+        disabled={off}
+        onchange={(v) => settingsStore.change((x) => (x.export.share_preset = v))}
+      />
+    {/snippet}
+  </Row>
+</Group>
 
-<Row
-  label="Exports folder"
-  paths={['export.dir']}
-  status={exportsStatus}
-  keywords={['Change', 'Open', 'Use default', 'directory', 'path', 'location']}
->
-  {#snippet children(id)}
-    <span class="folder" role="group" aria-labelledby={id}>
-      <PathText path={exportsDir} />
-      <span class="buttons">
-        <Button disabled={off} onclick={() => void change('exports')}>Change…</Button>
-        <Button onclick={() => void open('exports')}>Open</Button>
+<Group title="Folders">
+  <Row
+    label="Clips folder"
+    wide
+    help="New clips are saved here. Existing clips stay where they are."
+    paths={['general.clips_dir']}
+    status={clipsStatus}
+    keywords={['Change', 'Open', 'directory', 'path', 'location']}
+  >
+    {#snippet children(id)}
+      <span class="folder" role="group" aria-labelledby={id}>
+        <PathText path={clipsDir} />
+        <span class="buttons">
+          <Button disabled={off} onclick={() => void change('clips')}>Change…</Button>
+          <Button onclick={() => void open('clips')}>Open</Button>
+        </span>
       </span>
-    </span>
-  {/snippet}
-  {#snippet below()}
-    {#if !exportsIsDefault}
-      <Button variant="ghost" disabled={off} onclick={() => settingsStore.change((x) => (x.export.dir = null))}>
-        Use default
-      </Button>
-    {/if}
-  {/snippet}
-</Row>
+    {/snippet}
+  </Row>
 
-{#if count}
-  <SearchItem words={['clips', 'library', 'size', count]}>
-    {#snippet children(shown)}<p class="small count" hidden={!shown}>{count}</p>{/snippet}
-  </SearchItem>
-{/if}
+  <Row
+    label="Exports folder"
+    help="Clips you export go here. Shared ones do not."
+    wide
+    paths={['export.dir']}
+    status={exportsStatus}
+    keywords={['Change', 'Open', 'Use default', 'directory', 'path', 'location']}
+  >
+    {#snippet children(id)}
+      <span class="folder" role="group" aria-labelledby={id}>
+        <PathText path={exportsDir} />
+        <span class="buttons">
+          <Button disabled={off} onclick={() => void change('exports')}>Change…</Button>
+          <Button onclick={() => void open('exports')}>Open</Button>
+        </span>
+      </span>
+    {/snippet}
+    {#snippet below()}
+      {#if !exportsIsDefault}
+        <Button variant="ghost" disabled={off} onclick={() => settingsStore.change((x) => (x.export.dir = null))}>
+          Use default
+        </Button>
+      {/if}
+    {/snippet}
+  </Row>
+
+  {#if count}
+    <SearchItem words={['clips', 'library', 'size', count]}>
+      {#snippet children(shown)}<p class="small count" hidden={!shown}>{count}</p>{/snippet}
+    </SearchItem>
+  {/if}
+</Group>
 
 <style>
   .folder {
     display: flex;
     align-items: center;
     gap: var(--s-12);
-    /* The whole line, so a status goes below instead of narrowing the path. */
+    justify-content: space-between;
     flex: 1 1 100%;
     min-width: 0;
   }
@@ -138,9 +165,9 @@
     flex: none;
   }
 
-  /* The library line stands under the folders' controls, in the control column. */
   .count {
-    margin-left: calc(var(--set-label-w) + var(--set-col-gap));
+    margin: 0;
+    padding: 0 0 var(--set-row-pad);
     color: var(--fg-1);
   }
 </style>

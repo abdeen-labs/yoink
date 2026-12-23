@@ -8,35 +8,54 @@
  */
 
 :root {
-  /* 8 Page: the section index (200 wide, padding 8 12, entries 32 high with padding 0 12) and
-     the content column (at most 760 wide, padding 8 24 24). */
-  --set-index-w: 200px;
+  /* 8 Page: the section index (216 wide, padding 8 12, entries 40 high with padding 0 8, 2 apart,
+     10 from the badge to the name) and the content column (at most 720 wide, padding 8 24 24). */
+  --set-index-w: 216px;
   --set-index-pad-y: 8px;
   --set-index-pad-x: 12px;
-  --set-index-entry-h: 32px;
-  --set-index-entry-pad: 12px;
-  --set-content-max: 760px;
+  --set-index-entry-h: 40px;
+  --set-index-entry-pad: 8px;
+  --set-index-entry-gap: 2px;
+  --set-index-name-gap: 10px;
+  --set-content-max: 720px;
   --set-content-pad-top: 8px;
   --set-content-pad-x: 24px;
   --set-content-pad-bottom: 24px;
 
-  /* 8 Cards: padding 20 24, 16 between cards, 16 from the heading to the rows; a note under a
-     heading sits 4 below it. */
-  --set-card-pad-y: 20px;
-  --set-card-pad-x: 24px;
-  --set-card-gap: 16px;
-  --set-head-gap: 4px;
-  --set-head-to-rows: 16px;
+  /* 8 Section badges: a rounded square with a tint of the section's color and its icon in that
+     color, 26 in the index and 44 in the heading. */
+  --set-badge: 26px;
+  --set-badge-r: 9px;
+  --set-badge-icon: 15px;
+  --set-badge-l: 44px;
+  --set-badge-l-r: 14px;
+  --set-badge-l-icon: 24px;
+  /* Pointed at in the index, a badge grows and tilts. */
+  --set-badge-hover: 1.12;
+  --set-badge-turn: -6deg;
 
-  /* 8 Rows: a 240 px label column, 16 to the control, 16 between rows; groups of rows inside a
-     card are split by a hairline with 16 above and below. Inside a row's control line, 8
-     between wrapped lines and 12 between items. */
-  --set-label-w: 240px;
-  --set-col-gap: 16px;
-  --set-row-gap: 16px;
-  --set-group-gap: 16px;
+  /* 8 The heading of a section: 14 from the badge to the text, 4 around it, 16 to the cards. */
+  --set-head-gap: 14px;
+  --set-head-pad: 4px;
+
+  /* 8 Cards: padding 6 24, 12 between cards; 14 above a card's own title. */
+  --set-card-pad-y: 6px;
+  --set-card-pad-x: 24px;
+  --set-card-gap: 12px;
+  --set-group-head-pad: 14px;
+
+  /* 8 Rows: padding 14 above and below, split by hairlines; the text at the left, at least 24 from
+     the control at the right, which is at most 400 wide. Inside a row's control line, 8 between
+     wrapped lines and 12 between items. */
+  --set-row-pad: 14px;
+  --set-col-gap: 24px;
+  --set-control-max: 400px;
   --set-line-gap-y: 8px;
   --set-line-gap-x: 12px;
+
+  /* 8.1 Video: the Quality tiles. */
+  --set-tile-pad-y: 10px;
+  --set-tile-pad-x: 12px;
 
   /* 8 Audio: a track's line (badge, name, status, a 96 px meter, the Toggle). */
   --set-track-gap: 8px;
@@ -47,7 +66,7 @@
      and beside the Replay length presets, the Bitrate and Gain sliders (one fixed width), the
      hotkey field, the Performance value column (fixed so nothing shifts) and its row padding.
      Chosen so that at the smallest window (960 x 600) the Replay length presets and their
-     field share one line, and so do the Bitrate slider, its field and "Buffer restarted". */
+     field share one line, and so do the Bitrate slider and its field. */
   --set-number-w: 96px;
   --set-seconds-w: 72px;
   --set-slider-w: 176px;
@@ -55,7 +74,7 @@
   --set-hotkey-pad: 4px;
   --set-hotkey-prompt-pad: 8px;
   --set-readout-value-w: 280px;
-  --set-readout-pad-y: 4px;
+  --set-readout-pad-y: 6px;
 
   /* 8.1 Search: the field heads the section index, 8 above the entries. A found term in a label
      or help line sits on a lilac tint (--candy-4 at 30 %, on a card --fg-0 keeps 8.3:1 and

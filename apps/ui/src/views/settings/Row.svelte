@@ -22,6 +22,8 @@
     /** A status of the section's own, shown when the store has none for `paths`. */
     status?: StatusMessage | null;
     dim?: boolean;
+    /** The control takes the whole width under the label. */
+    wide?: boolean;
     children: Snippet<[string]>;
     /** A second line under the control (occasional text buttons). */
     below?: Snippet | undefined;
@@ -29,7 +31,7 @@
     keywords?: readonly (string | null | undefined)[];
   }
 
-  let { label, help, paths = [], status = null, dim = false, children: control, below, keywords = [] }: Props = $props();
+  let { label, help, paths = [], status = null, dim = false, wide = false, children: control, below, keywords = [] }: Props = $props();
 
   const search = searchUnit(() => [label, help, ...keywords]);
 
@@ -43,7 +45,7 @@
   }
 </script>
 
-<SettingRow {label} {help} status={shown} {dim} {below} onediting={editing} hidden={!search.shown} terms={search.terms}>
+<SettingRow {label} {help} status={shown} {dim} {wide} {below} onediting={editing} hidden={!search.shown} terms={search.terms}>
   {#snippet children(id: string)}
     {@render control(id)}
   {/snippet}

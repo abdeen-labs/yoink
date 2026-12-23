@@ -17,12 +17,20 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
   Ctrl+V in your chat. Nothing is added to your exports folder, and Yoink removes the copy after a
   day. It is on every clip when you point at it, in the menu of a right-click, in the bar for
   selected clips and in the editor.
-- **Share size.** Settings, General has the size that Share aims for, 20 MB to start with. After
+- **Share size.** Settings, Clips and sharing has the size that Share aims for, 20 MB to start with. After
   sharing you can pick another size for that clip in the bar.
 - **Drag to select.** Drag a box over clips in the library to select them.
+- **Quality.** Settings, Video starts with a choice of qualities from Small to Best. One click sets
+  the resolution, the frame rate and the bitrate together.
 
 ### Changed
 
+- **Friendlier Settings.** Settings shows one topic at a time instead of one long page, each with its
+  own icon and color, and every setting says in plain words what it does. What belongs together
+  stands together: the hotkey, the notification and the save sound are in Recording, the game lists
+  have their own page, Games, and your folders are in Clips and sharing. The finer video settings are
+  in a card of their own, Fine-tuning. Every setting is still there, and the search still finds all
+  of them.
 - **A click opens a clip.** One click on a clip in the library opens it in the editor and no longer
   selects it. To select, use the round check, drag a box, or hold Ctrl or Shift while you click:
   each click then adds or takes out just that clip.

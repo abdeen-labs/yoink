@@ -104,6 +104,55 @@ export function suggestedBitrateMbps(height: number, fps: number): number {
   return row?.mbps[col] ?? 20;
 }
 
+/** The Quality tiles of the Video section: a plain name for a height, a frame rate and the bitrate
+ *  suggested for them. */
+export type QualityId = 'small' | 'balanced' | 'sharp' | 'best';
+
+export interface QualityTile {
+  id: QualityId;
+  name: string;
+  /** `1080p · 60 fps`. */
+  text: string;
+  resolution: Resolution;
+  fps: number;
+  bitrate_kbps: number;
+}
+
+const QUALITIES: readonly { id: QualityId; name: string; resolution: Resolution; fps: number }[] = [
+  { id: 'small', name: 'Small', resolution: '720p', fps: 30 },
+  { id: 'balanced', name: 'Balanced', resolution: '1080p', fps: 60 },
+  { id: 'sharp', name: 'Sharp', resolution: '1440p', fps: 60 },
+  { id: 'best', name: 'Best', resolution: 'native', fps: 60 },
+];
+
+/** The tiles for a display: Best is its own height, and tiles that are not below it are left out. */
+export function qualityTiles(displayHeight: number | null): QualityTile[] {
+  const out: QualityTile[] = [];
+  for (const q of QUALITIES) {
+    const own = RESOLUTIONS.find((r) => r.value === q.resolution)?.height ?? null;
+    if (own !== null && displayHeight !== null && own >= displayHeight) continue;
+    const height = own ?? displayHeight;
+    out.push({
+      ...q,
+      text: `${height === null ? 'Screen size' : `${height}p`} · ${q.fps} fps`,
+      bitrate_kbps: suggestedBitrateMbps(height ?? 1080, q.fps) * 1000,
+    });
+  }
+  return out;
+}
+
+/** The tile the video settings amount to on this display, or null for a mix of the user's own. */
+export function currentQuality(
+  video: { resolution: Resolution; fps: number; bitrate_kbps: number },
+  displayHeight: number | null,
+): QualityId | null {
+  const height = outputHeight(video.resolution, displayHeight);
+  const tile = qualityTiles(displayHeight).find(
+    (t) => outputHeight(t.resolution, displayHeight) === height && t.fps === video.fps && t.bitrate_kbps === video.bitrate_kbps,
+  );
+  return tile?.id ?? null;
+}
+
 /** The note under the bitrate while it equals the suggestion: "Suggested for 1080p at 60 fps". */
 export function suggestionNote(height: number, fps: number): string {
   return `Suggested for ${height}p at ${fps} fps`;

@@ -4,7 +4,7 @@
   What to try when a game in exclusive fullscreen keeps its picture from Windows (D-59, ui-spec
   3, "Fullscreen fix"): why it happens, the steps and a caution, from lib/fullscreen.ts. It is
   the content of the card that "How to fix" opens from the status popover, the editor notice and
-  Settings, Recording. Nothing here opens a page or another program.
+  Settings, Games. Nothing here opens a page or another program.
 -->
 <script lang="ts">
   import { FIX_CAUTION, FIX_STEPS, FIX_WHAT } from '../fullscreen';

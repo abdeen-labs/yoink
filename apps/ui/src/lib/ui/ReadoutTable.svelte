@@ -38,9 +38,10 @@
 </table>
 
 <style>
-  /* Its own width (label column + value column), even as a stretched flex item. */
+  /* As wide as the card: labels at the left, values at the right. */
   .readout {
-    align-self: flex-start;
+    width: 100%;
+    margin: var(--set-readout-pad-y) 0;
     border-collapse: collapse;
   }
 
@@ -56,7 +57,6 @@
   }
 
   th {
-    width: calc(var(--set-label-w) + var(--set-col-gap));
     padding: var(--set-readout-pad-y) var(--set-col-gap) var(--set-readout-pad-y) 0;
     color: var(--fg-1);
     font-weight: var(--fw-medium);
