@@ -1461,8 +1461,8 @@ async function runA() {
     } else {
       report('skip', 'the clip has a thumbnail', 'the window reports FFmpeg as not usable');
     }
-    await run.step('open the clip in the editor (double-click in the page)', async () => {
-      await page().js(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }))`);
+    await run.step('open the clip in the editor (a click in the page)', async () => {
+      await page().js(`document.querySelector(${JSON.stringify(sel)}).click()`);
       return page().until(`document.querySelector('section.editor') ? 'editor shown' : null`, 10_000, 'the editor did not open', win);
     });
     await run.step('the editor is ready (video loaded, three lanes)', () =>

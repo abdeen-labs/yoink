@@ -46,6 +46,13 @@
   --clips-check: 24px;
   --clips-check-ring: 2px;
   --clips-check-pop: 0.6;
+  /* 5.6 Share on a thumbnail: a 28 px circle 8 from the bottom-left corner. */
+  --clips-share: 28px;
+  /* 5.5 The selection box: a press becomes a box after 5 px; within 40 px of the top or bottom
+     of the grid it scrolls, up to 1200 px a second. Read by scripts. */
+  --clips-box-threshold: 5px;
+  --clips-box-edge: 40px;
+  --clips-box-speed: 1200px;
   /* 5.4 Hover scrub: the pointer rests this long before a filmstrip is made. Read by scripts. */
   --clips-filmstrip-delay: 300ms;
 

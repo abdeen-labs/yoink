@@ -172,6 +172,8 @@ interface Running {
 
 /** Length of one clip of a batch (ms). */
 const BATCH_CLIP_MS = 1500;
+/** Where the backend puts copies made for sharing. */
+const SHARED_DIR = 'C:\\Users\\you\\AppData\\Local\\Yoink\\cache\\shared';
 
 export function createMockExport(opts: {
   outcome: ExportOutcome;
@@ -237,7 +239,7 @@ export function createMockExport(opts: {
     async defaults() {
       await delay(LATENCY_MS);
       const s = opts.settings().export;
-      return { dir: settingsDir(), copy_to_clipboard: s.copy_to_clipboard, last_preset: s.last_preset };
+      return { dir: settingsDir(), copy_to_clipboard: s.copy_to_clipboard, last_preset: s.last_preset, share_preset: s.share_preset };
     },
 
     async plans(args) {
@@ -346,7 +348,7 @@ export function createMockExport(opts: {
       await delay(LATENCY_MS);
       if (running) throw new BackendError('busy', 'An export is already running.');
       if (args.items.length === 0) throw new BackendError('invalid_path', 'No clips to export.');
-      const dir = checkDir(args.dir);
+      const dir = args.share ? SHARED_DIR : checkDir(args.dir);
       const how = outcome();
       const job = nextJob++;
       const items = args.items.length;
@@ -359,7 +361,7 @@ export function createMockExport(opts: {
         if (running.timer !== null) clearInterval(running.timer);
         running = null;
         const outputs = results.filter((r) => r.ok);
-        const copy = args.copy_to_clipboard && !canceled && outputs.length > 0;
+        const copy = (args.copy_to_clipboard || args.share === true) && !canceled && outputs.length > 0;
         const clipboardFails = how === 'clipboard';
         opts.batchFinished({
           job,

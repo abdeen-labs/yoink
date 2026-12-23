@@ -49,7 +49,7 @@ function base(): Settings {
     },
     games: { always: [], never: [] },
     performance: { gpu_priority: 'low' },
-    export: { ffmpeg_path: null, dir: null, copy_to_clipboard: true, last_preset: '20mb' },
+    export: { ffmpeg_path: null, dir: null, copy_to_clipboard: true, last_preset: '20mb', share_preset: '20mb' },
   };
 }
 

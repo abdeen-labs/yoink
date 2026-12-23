@@ -2,14 +2,16 @@
      Copyright 2026 Abdeen Industries -->
 <!-- The editor header in the top bar (ui-spec 6.1): back to Clips; 16 px on, the game dot and the
      clip's name (click to rename, library clips only) with its metadata under it, both lines
-     centered in the bar; at the right a status slot, Show in folder and Export…. -->
+     centered in the bar; at the right a status slot, Show in folder, Share and Export…. -->
 <script lang="ts">
   import '../../styles/tokens-editor.css';
   import { tick } from 'svelte';
   import { backend, BackendError } from '../../lib/api';
   import { formatBytes, formatClock, formatDayHeader, formatVideoMode } from '../../lib/format';
   import { editor } from '../../lib/stores/editor.svelte';
-  import { EXPORT_BUTTON_ID, exportPanel } from '../../lib/stores/export.svelte';
+  import { SHARE_TIP } from '../../lib/share';
+  import { batchExport } from '../../lib/stores/batch-export.svelte';
+  import { EXPORT_BUTTON_ID, exportPanel, shareOpenClip } from '../../lib/stores/export.svelte';
   import { library } from '../../lib/stores/library.svelte';
   import { nav } from '../../lib/stores/nav.svelte';
   import Button from '../../lib/ui/Button.svelte';
@@ -145,7 +147,16 @@
   </div>
   <div class="actions" data-tauri-drag-region>
     <InlineStatus message={editor.status} />
-    <Button disabled={!clip} onclick={reveal}>Show in folder</Button>
+    <Button icon="folder" label="Show in folder" disabled={!clip} onclick={reveal} />
+    <span class="export-wrap" class:missing={editor.ffmpegMissing} use:tooltip={editor.ffmpegMissing ? 'FFmpeg was not found' : SHARE_TIP}>
+      <Button
+        icon="share"
+        disabled={!open || editor.ffmpegMissing || batchExport.busy || exportPanel.busy}
+        onclick={shareOpenClip}
+      >
+        Share
+      </Button>
+    </span>
     <span class="export-wrap" class:missing={editor.ffmpegMissing} use:tooltip={editor.ffmpegMissing ? 'FFmpeg was not found' : ''}>
       <Button
         id={EXPORT_BUTTON_ID}

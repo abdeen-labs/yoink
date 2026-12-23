@@ -551,6 +551,16 @@ not break without saying so.
 
 **Library, editor and export**
 
+- A click on a clip opens it in the editor and never selects it. Selecting is always deliberate: a
+  check, a box dragged over clips, Ctrl+click or Shift+click, or the keys. Ctrl+click and
+  Shift+click add or take out exactly the clip that was clicked, never the ones in between.
+- Share makes copies at the size in Settings (`export.share_preset`, 20 MB by default) with each
+  clip's saved edit and one mixed track, writes them to `cache\shared` in the local data folder,
+  never to the exports folder, and always puts them on the clipboard. A size picked in the bar
+  afterwards is for that share only.
+- Shared copies are removed when they are older than a day, at the next share or when the window
+  next tidies its cache. They must outlive the paste, because the clipboard holds only their
+  paths.
 - Delete only ever moves clips to the Recycle Bin. If Windows would delete a file permanently,
   Yoink refuses.
 - The clip file is never changed by editing. Edits are saved automatically and restored when the
@@ -622,7 +632,8 @@ not break without saying so.
   the updater's state (`update.json`) and the window's WebView2 data are in
   `%LOCALAPPDATA%\Yoink\`.
 - The cache removes files that belong to clips that no longer exist after a day, and stays under
-  1 GiB by dropping the least recently used files. Saved edits are not cache and are never
+  1 GiB by dropping the least recently used files. Shared copies are kept for a day and do not
+  count toward that limit. Saved edits are not cache and are never
   removed automatically.
 - Each log is limited to 1 MiB, and one older copy (`.old`) is kept.
 

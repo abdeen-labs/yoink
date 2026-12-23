@@ -33,7 +33,7 @@ import {
   type PlanLine,
   type PresetId,
 } from '../export-presets';
-import { batchExport } from './batch-export.svelte';
+import { batchExport, shareSource } from './batch-export.svelte';
 import { editor } from './editor.svelte';
 import { nav } from './nav.svelte';
 import { updateSettings } from './settings-io';
@@ -278,7 +278,8 @@ class ExportPanel {
     );
   }
 
-  private request() {
+  /** The clip on screen with its trim and mix, as an export or a share takes them. */
+  request() {
     const open = editor.open;
     if (!open) return null;
     return {
@@ -454,3 +455,15 @@ class ExportPanel {
 }
 
 export const exportPanel = new ExportPanel();
+
+/** Shares the clip in the editor as it is trimmed and mixed on screen (ui-spec 5.6). */
+export function shareOpenClip(): void {
+  const open = editor.open;
+  if (!open || exportPanel.busy) return;
+  const path = open.clip.path;
+  const live = () => {
+    const now = exportPanel.request();
+    return now?.input === path ? { trim: now.trim, tracks: now.tracks } : null;
+  };
+  void batchExport.share([{ ...shareSource(open.clip), live }]);
+}

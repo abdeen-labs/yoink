@@ -163,6 +163,11 @@ impl Paths {
         self.cache_dir().join("strips")
     }
 
+    /// `local_dir\cache\shared` (copies made for sharing, removed after a day).
+    pub fn shared_dir(&self) -> PathBuf {
+        self.cache_dir().join("shared")
+    }
+
     /// `local_dir\logs`.
     pub fn logs_dir(&self) -> PathBuf {
         self.local_dir.join("logs")
@@ -259,6 +264,7 @@ mod tests {
         assert_eq!(p.peaks_dir(), p.cache_dir().join("peaks"));
         assert_eq!(p.audio_cache_dir(), p.cache_dir().join("audio"));
         assert_eq!(p.strips_dir(), p.cache_dir().join("strips"));
+        assert_eq!(p.shared_dir(), p.cache_dir().join("shared"));
         assert_eq!(
             p.logs_dir(),
             PathBuf::from(r"C:\Users\me\AppData\Local\Yoink\logs")

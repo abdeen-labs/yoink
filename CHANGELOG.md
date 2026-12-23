@@ -10,6 +10,26 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Added
+
+- **Share.** Send a clip to a friend without exporting it. **Share** makes a copy small enough
+  for Discord, with the trim and the track volumes you set, and puts it on the clipboard: press
+  Ctrl+V in your chat. Nothing is added to your exports folder, and Yoink removes the copy after a
+  day. It is on every clip when you point at it, in the menu of a right-click, in the bar for
+  selected clips and in the editor.
+- **Share size.** Settings, General has the size that Share aims for, 20 MB to start with. After
+  sharing you can pick another size for that clip in the bar.
+- **Drag to select.** Drag a box over clips in the library to select them.
+
+### Changed
+
+- **A click opens a clip.** One click on a clip in the library opens it in the editor and no longer
+  selects it. To select, use the round check, drag a box, or hold Ctrl or Shift while you click:
+  each click then adds or takes out just that clip.
+- The bar at the bottom of the library appears as soon as one clip is selected, and leaves as
+  smoothly as it comes.
+- **Show in folder** is a folder button without words in the editor and in the bar.
+
 ## [0.6.0] - 2026-12-20
 
 ### Added

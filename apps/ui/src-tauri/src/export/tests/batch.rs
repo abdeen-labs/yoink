@@ -6,9 +6,10 @@
 //! Stand-ins for FFmpeg and the clipboard (see the parent module).
 
 use std::sync::atomic::AtomicUsize;
+use std::time::SystemTime;
 
 use super::*;
-use crate::export::{BatchArgs, BatchItem, BatchResult, BatchStarted};
+use crate::export::{BatchArgs, BatchItem, BatchResult, BatchStarted, shared};
 
 /// A second library clip, in another game's folder.
 fn second_clip(t: &TempDir) -> PathBuf {
@@ -37,6 +38,7 @@ fn batch(items: Vec<BatchItem>) -> BatchArgs {
         preset: Preset::TargetSize { bytes: 20_000_000 },
         dir: None,
         copy_to_clipboard: false,
+        share: false,
     }
 }
 
@@ -542,6 +544,69 @@ fn batch_start_checks() {
     assert!(wait_until(WAIT, || ex.running().is_none()));
 }
 
+/// Copies for sharing (D-61): into the cache, never the export folder, and always onto the
+/// clipboard; copies older than a day go away, newer ones and other files stay.
+#[test]
+fn shared_copies_go_to_the_cache_and_the_clipboard() {
+    let (t, ex, clip) = setup("batch-share");
+    let dir = t.paths().shared_dir();
+    std::fs::create_dir_all(dir.join("folder.mp4")).unwrap();
+    let day = Duration::from_secs(24 * 60 * 60);
+    let now = SystemTime::now();
+    let put = |name: &str, age: Duration| {
+        std::fs::write(dir.join(name), b"x").unwrap();
+        let f = std::fs::File::options()
+            .write(true)
+            .open(dir.join(name))
+            .unwrap();
+        f.set_modified(now - age).unwrap();
+    };
+    put("old.mp4", day + Duration::from_secs(60));
+    put("left.yoink-3-0.part.mp4", 3 * day);
+    put("clip.mp4", day / 2);
+    put("notes.txt", 3 * day);
+
+    // A run whose file carries the clip's own old time, like a plain file copy.
+    let write = writing_runner(300);
+    let runner: Runner = Arc::new(move |info, req, caps, on_progress, cancel| {
+        let r = write(info, req, caps, on_progress, cancel)?;
+        let f = std::fs::File::options().write(true).open(&r.output)?;
+        f.set_modified(now - 5 * day)?;
+        Ok(r)
+    });
+    let copies: Arc<Mutex<Vec<Vec<PathBuf>>>> = Arc::default();
+    let events = Arc::new(Collect::default());
+    let mut a = batch(vec![item(&clip, "clip")]);
+    a.share = true;
+    // Neither counts for a share: a folder that is not allowed, and no clipboard.
+    a.dir = Some(t.path().join("nope").to_string_lossy().into_owned());
+    ex.start_batch(
+        fake_caps(),
+        a,
+        runner,
+        Some(recording_copier(Arc::clone(&copies))),
+        events.clone(),
+    )
+    .unwrap();
+    let fin = one_batch_event(&events);
+    let output = dir.join("clip (2).mp4");
+    assert_eq!(saved(&fin.results[0]), (0, output.clone(), 300));
+    assert!(fin.copied);
+    assert_eq!(*copies.lock().unwrap(), vec![vec![output.clone()]]);
+    assert!(!ex.settings_dir().exists());
+    assert!(!t.path().join("nope").exists());
+    assert_eq!(
+        files_in(&dir),
+        vec!["clip (2).mp4", "clip.mp4", "folder.mp4", "notes.txt"]
+    );
+
+    // Kept for a day from when it was made, not from the clip's time.
+    assert_eq!(shared::prune(&dir, SystemTime::now()), 0);
+    assert_eq!(shared::prune(&dir, now + day * 2), 2);
+    assert_eq!(files_in(&dir), vec!["folder.mp4", "notes.txt"]);
+    assert_eq!(shared::prune(&dir.join("missing"), now), 0);
+}
+
 #[test]
 fn batch_wire_shapes() {
     let a: BatchArgs = serde_json::from_value(serde_json::json!({
@@ -564,6 +629,7 @@ fn batch_wire_shapes() {
     assert_eq!(a.preset, Preset::TargetSize { bytes: 10_000_000 });
     assert!(a.dir.is_none());
     assert!(a.copy_to_clipboard);
+    assert!(!a.share, "left out: an export");
 
     assert_eq!(
         serde_json::to_value(BatchStarted { job: 7, items: 2 }).unwrap(),

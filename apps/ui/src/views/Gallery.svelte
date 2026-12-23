@@ -996,6 +996,7 @@
         onselectall={() => {}}
         onclear={() => {}}
         onexport={() => {}}
+        onshare={() => {}}
         oncopy={() => {}}
         onreveal={() => {}}
         ondelete={() => {}}

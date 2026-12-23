@@ -5,8 +5,8 @@
   selection or takes it out, on a day header it does that for the whole day. A 24 px circle;
   off, a 2 px ring (on a thumbnail over --dim, so it reads on any picture) and a faint check on
   hover; on, --accent with an --accent-ink check that pops in. A pointer shortcut: the keyboard
-  selects with Space, Ctrl+Space, Shift and Ctrl+A, so the check is hidden from assistive tech
-  and takes no focus. A double click on it never reaches the clip (it would open the editor).
+  selects with Space, Shift+arrow and Ctrl+A, so the check is hidden from assistive tech and
+  takes no focus. A click on it never reaches the clip (it would open the editor).
 -->
 <script lang="ts">
   import '../../styles/tokens-clips.css';
@@ -16,7 +16,7 @@
     on: boolean;
     /** Drawn on a thumbnail (a dimmed fill) rather than on the window background. */
     onThumb?: boolean;
-    onclick: (e: MouseEvent) => void;
+    onclick: () => void;
   }
 
   let { on, onThumb = false, onclick }: Props = $props();
@@ -24,7 +24,7 @@
   function click(e: MouseEvent) {
     e.stopPropagation();
     e.preventDefault();
-    onclick(e);
+    onclick();
   }
 </script>
 
@@ -35,7 +35,6 @@
   class:thumb={onThumb}
   aria-hidden="true"
   onclick={click}
-  ondblclick={(e) => e.stopPropagation()}
 >
   <Icon name="check" />
 </span>

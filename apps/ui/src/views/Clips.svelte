@@ -2,8 +2,8 @@
      Copyright 2026 Abdeen Industries -->
 <!--
   The clip library (ui-spec 5): toolbar, the grid grouped by day, selection, keyboard, rename,
-  delete, the context menu and the empty, no-results, folder and FFmpeg states, and with several
-  clips selected the selection bar and its actions (5.5), exporting several clips among them. The
+  delete, the context menu and the empty, no-results, folder and FFmpeg states, and with clips
+  selected the selection bar and its actions (5.5), exporting and sharing (5.6) among them. The
   data lives in lib/stores/library.svelte.ts and lib/stores/batch-export.svelte.ts; each cell is
   views/clips/ClipCell.svelte.
 -->
@@ -12,7 +12,7 @@
   import { onMount, tick } from 'svelte';
   import { backend, BackendError, type ClipEntry } from '../lib/api';
   import { formatBytes, formatCount, formatDayHeader } from '../lib/format';
-  import { batchExport } from '../lib/stores/batch-export.svelte';
+  import { batchExport, shareSource } from '../lib/stores/batch-export.svelte';
   import { cards } from '../lib/stores/cards.svelte';
   import { library, matchesGame, matchesNormalizedQuery, type GameFilter } from '../lib/stores/library.svelte';
   import { nav } from '../lib/stores/nav.svelte';
@@ -27,11 +27,15 @@
   import Popover from '../lib/ui/Popover.svelte';
   import Select from '../lib/ui/Select.svelte';
   import TextField from '../lib/ui/TextField.svelte';
+  import { dropSecondClick } from '../lib/ui/second-click';
   import { tokenPx } from '../lib/ui/tokens';
   import type { MenuEntry, Option } from '../lib/ui/types';
   import BatchExportForm from './clips/BatchExportForm.svelte';
+  import { barOut } from './clips/bar-out';
   import ClipCell from './clips/ClipCell.svelte';
   import DayHeader from './clips/DayHeader.svelte';
+  import { overlaps } from './clips/marquee-box';
+  import { Marquee } from './clips/marquee.svelte';
   import SelectionBar from './clips/SelectionBar.svelte';
   import { ThumbLoader } from './clips/thumb-loader';
 
@@ -99,8 +103,8 @@
   /** The selection in grid order (only clips that are shown); every action works on this. */
   const selection = $derived(shown.filter((c) => library.selected.has(c.path)));
   const selectionBytes = $derived(selection.reduce((n, c) => n + c.bytes, 0));
-  /** Several clips are selected: the checks show on every clip and the selection bar appears. */
-  const selecting = $derived(selection.length > 1);
+  /** Some clip is selected: the checks show on every clip and the selection bar appears. */
+  const selecting = $derived(selection.length > 0);
   const barShown = $derived(selecting || batchExport.phase !== 'idle');
 
   const tabStopPath = $derived(
@@ -211,29 +215,17 @@
   // ---------------------------------------------------------------------------------------------
   // Selection
 
-  function selectOnly(path: string) {
-    library.selected.clear();
-    library.selected.add(path);
-    library.anchor = path;
-    library.focus = path;
-  }
+  // Only a deliberate act selects: a check, Ctrl or Shift with a click, a box, or the keys. Each
+  // adds or takes out exactly the clips it touches, and nothing in between.
 
-  function selectRange(to: string, add: boolean) {
-    const from = library.anchor !== null && indexOf.has(library.anchor) ? library.anchor : to;
-    const a = indexOf.get(from) ?? 0;
-    const b = indexOf.get(to) ?? 0;
-    if (!add) library.selected.clear();
-    for (let i = Math.min(a, b); i <= Math.max(a, b); i++) {
-      const c = shown[i];
-      if (c) library.selected.add(c.path);
-    }
-    library.anchor = from;
-    library.focus = to;
+  function toggle(path: string) {
+    if (library.selected.has(path)) library.selected.delete(path);
+    else library.selected.add(path);
+    library.focus = path;
   }
 
   function clearSelection() {
     library.selected.clear();
-    library.anchor = null;
   }
 
   /** Clear (or Escape) on the selection bar: the bar goes away, so focus that was in it moves
@@ -245,20 +237,9 @@
     if (inBar && to) void focusCell(to);
   }
 
-  /** The selection in grid order (only clips that are shown). */
-  function selectedShown(): ClipEntry[] {
-    return selection;
-  }
-
-  /** The check on a clip (5.5): it joins the selection or leaves it; Shift adds a range. */
-  function onCheck(e: MouseEvent, clip: ClipEntry) {
-    if (e.shiftKey) selectRange(clip.path, true);
-    else {
-      if (library.selected.has(clip.path)) library.selected.delete(clip.path);
-      else library.selected.add(clip.path);
-      library.anchor = clip.path;
-      library.focus = clip.path;
-    }
+  /** What a key acts on: the selected clips, or the focused one when none is selected. */
+  function targets(focused: ClipEntry): ClipEntry[] {
+    return selection.length > 0 ? selection : [focused];
   }
 
   /** The check on a day header: the whole day joins the selection, or leaves it when all of it was in. */
@@ -269,10 +250,7 @@
       else library.selected.add(c.path);
     }
     const first = g.clips[0];
-    if (first && !all) {
-      library.anchor = first.path;
-      library.focus = first.path;
-    }
+    if (first && !all) library.focus = first.path;
   }
 
   function selectAll() {
@@ -287,15 +265,58 @@
     el?.scrollIntoView({ block: 'nearest' });
   }
 
+  /** A click opens the clip; with Ctrl or Shift it selects it, or takes it out. */
   function onCellClick(e: MouseEvent, clip: ClipEntry) {
-    if (e.shiftKey) selectRange(clip.path, e.ctrlKey);
-    else if (e.ctrlKey) {
-      if (library.selected.has(clip.path)) library.selected.delete(clip.path);
-      else library.selected.add(clip.path);
-      library.anchor = clip.path;
-      library.focus = clip.path;
-    } else selectOnly(clip.path);
+    if (renaming === clip.path) return;
+    if (e.ctrlKey || e.shiftKey) toggle(clip.path);
+    else if (clip.readable) {
+      dropSecondClick(e);
+      open(clip);
+    }
   }
+
+  // Drawing a box over the clips (5.5).
+  /** What was selected before the box, for Escape. */
+  let before: string[] = [];
+  /** What stays selected whatever the box covers (Ctrl or Shift held at its start). */
+  let kept = new Set<string>();
+
+  const marquee = new Marquee({
+    area: () => area,
+    begin: (add) => {
+      before = [...library.selected];
+      kept = new Set(add ? before : []);
+    },
+    change: (box) => {
+      const now = new Set(kept);
+      for (const day of listbox?.querySelectorAll<HTMLElement>('.day') ?? []) {
+        // Days outside the box are skipped, so clips far away are not measured.
+        if (!overlaps(day.getBoundingClientRect(), box)) continue;
+        for (const el of day.querySelectorAll<HTMLElement>('[data-path]')) {
+          const path = el.dataset['path'];
+          if (path && overlaps(el.getBoundingClientRect(), box)) now.add(path);
+        }
+      }
+      for (const p of [...library.selected]) if (!now.has(p)) library.selected.delete(p);
+      for (const p of now) library.selected.add(p);
+    },
+    end: () => {
+      // The keys work on the clips just selected.
+      const first = selection[0]?.path;
+      if (!first) return;
+      library.focus = first;
+      cellEl(first)?.focus({ preventScroll: true });
+    },
+    cancel: () => {
+      library.selected.clear();
+      for (const p of before) library.selected.add(p);
+    },
+    tap: (e) => {
+      // A click beside the clips clears the selection.
+      if (e.ctrlKey || e.shiftKey) return;
+      if (e.target instanceof Element && !e.target.closest('.cell')) clearSelection();
+    },
+  });
 
   function open(clip: ClipEntry) {
     if (clip.readable) nav.openEditor(clip.path);
@@ -356,18 +377,18 @@
         e.preventDefault();
         const to = target(current, e.key);
         if (!to) return;
-        if (e.shiftKey) selectRange(to, ctrl);
-        else if (ctrl) library.focus = to;
-        else selectOnly(to);
+        // Shift selects the clip it starts from and the one it comes to.
+        if (e.shiftKey) {
+          library.selected.add(current);
+          library.selected.add(to);
+        }
         void focusCell(to);
         return;
       }
       case ' ':
         if (!clip) return;
         e.preventDefault();
-        if (ctrl && library.selected.has(clip.path)) library.selected.delete(clip.path);
-        else if (ctrl) library.selected.add(clip.path);
-        else selectOnly(clip.path);
+        toggle(clip.path);
         return;
       case 'Enter':
         if (!clip) return;
@@ -382,8 +403,7 @@
       case 'Delete':
         if (!clip) return;
         e.preventDefault();
-        if (!library.selected.has(clip.path) && library.selected.size === 0) selectOnly(clip.path);
-        askDelete(cellEl(selectedShown()[0]?.path ?? clip.path) ?? undefined);
+        askDelete(targets(clip), cellEl(targets(clip)[0]?.path ?? clip.path) ?? undefined);
         return;
       case 'Escape':
         if (library.selected.size > 0) {
@@ -407,7 +427,7 @@
       selectAll();
     } else if (ctrl && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
       e.preventDefault();
-      void copy(selectedShown());
+      if (clip) void copy(targets(clip));
     }
   }
 
@@ -435,10 +455,10 @@
 
   function startRename(clip: ClipEntry) {
     if (batchExport.includes(clip.path)) {
-      say(BUSY_EXPORTING);
+      say(busyText());
       return;
     }
-    selectOnly(clip.path);
+    library.focus = clip.path;
     renameError = null;
     renaming = clip.path;
   }
@@ -483,13 +503,17 @@
   let deletePlacement: Placement = $state('bottom-start');
 
   /** What the toolbar says when a clip that is being exported would be renamed or deleted. */
-  const BUSY_EXPORTING = 'Wait until the export is done to change the clips in it';
+  function busyText(): string {
+    return batchExport.kind === 'share'
+      ? 'Wait until the copy is ready to change the clip'
+      : 'Wait until the export is done to change the clips in it';
+  }
 
-  function askDelete(anchor: HTMLElement | undefined, placement: Placement = 'bottom-start') {
-    const paths = selectedShown().map((c) => c.path);
+  function askDelete(clips: ClipEntry[], anchor: HTMLElement | undefined, placement: Placement = 'bottom-start') {
+    const paths = clips.map((c) => c.path);
     if (paths.length === 0 || !anchor) return;
     if (paths.some((p) => batchExport.includes(p))) {
-      say(BUSY_EXPORTING);
+      say(busyText());
       return;
     }
     deletePlacement = placement;
@@ -500,7 +524,7 @@
 
   async function confirmDelete() {
     const paths = deletePaths;
-    // The clip after the last deleted one (else the one before the first) gets the selection.
+    // The clip after the last deleted one (else the one before the first) gets the focus.
     const gone = new Set(paths);
     const last = Math.max(...paths.map((p) => indexOf.get(p) ?? -1));
     const first = Math.min(...paths.map((p) => indexOf.get(p) ?? shown.length));
@@ -513,12 +537,7 @@
     deleteBusy = false;
     deleteOpen = false;
     if (failed > 0) say(`${formatCount(failed, 'clip')} could not be deleted`);
-    if (next && indexOf.has(next)) {
-      selectOnly(next);
-      await focusCell(next);
-    } else if (failed === 0) {
-      clearSelection();
-    }
+    if (next && indexOf.has(next)) await focusCell(next);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -530,34 +549,36 @@
 
   function openMenu(clip: ClipEntry, anchor: Anchor | undefined) {
     if (!anchor) return;
-    if (!library.selected.has(clip.path)) selectOnly(clip.path);
-    else library.focus = clip.path;
+    library.focus = clip.path;
     const cell = cellEl(clip.path) ?? undefined;
-    // Within a selection of several clips, the menu acts on all of them (5.5).
+    // On a clip of a selection of several, the menu acts on all of them (5.5); on any other clip
+    // it acts on that one and leaves the selection alone.
     const many = selection.length > 1 && library.selected.has(clip.path);
     if (many) {
       const n = selection.length;
       const open1: MenuEntry[] = clip.readable ? [{ label: 'Open', shortcut: 'Enter', onselect: () => open(clip) }] : [];
       menuItems = [
         ...open1,
+        { label: `Share ${n} clips`, disabled: !canExportSelection, onselect: () => share(selection) },
         { label: `Export ${n} clips…`, disabled: !canExportSelection, onselect: () => void openExport() },
         { label: 'Show in folder', onselect: () => void revealSelection() },
         { label: 'Copy files', shortcut: 'Ctrl C', disabled: !canCopySelection, onselect: () => void copy(selection) },
-        { label: `Delete ${n} clips`, shortcut: 'Del', onselect: () => askDelete(cell) },
+        { label: `Delete ${n} clips`, shortcut: 'Del', onselect: () => askDelete(selection, cell) },
       ];
       menuAnchor = anchor;
       menuOpen = true;
       return;
     }
     const rename: MenuEntry = { label: 'Rename', shortcut: 'F2', onselect: () => startRename(clip) };
-    const remove: MenuEntry = { label: 'Delete', shortcut: 'Del', onselect: () => askDelete(cell) };
+    const remove: MenuEntry = { label: 'Delete', shortcut: 'Del', onselect: () => askDelete([clip], cell) };
     const reveal: MenuEntry = { label: 'Show in folder', onselect: () => void revealClip(clip) };
     menuItems = clip.readable
       ? [
           { label: 'Open', shortcut: 'Enter', onselect: () => open(clip) },
+          { label: 'Share', disabled: library.ffmpegMissing, onselect: () => share([clip]) },
           { label: 'Export…', onselect: () => open(clip) },
           reveal,
-          { label: 'Copy file', shortcut: 'Ctrl C', onselect: () => void copy(selectedShown()) },
+          { label: 'Copy file', shortcut: 'Ctrl C', onselect: () => void copy([clip]) },
           rename,
           remove,
         ]
@@ -580,6 +601,15 @@
     } catch (e) {
       say(BackendError.from(e).message);
     }
+  }
+
+  /** Copies small enough for a chat, on the clipboard and not in the export folder (5.6). */
+  function share(clips: ClipEntry[]) {
+    if (batchExport.busy) {
+      say(batchExport.kind === 'share' ? 'Wait until the last copy is ready' : 'Wait until the export is done');
+      return;
+    }
+    void batchExport.share(clips.filter((c) => c.readable).map(shareSource));
   }
 
   /** Explorer with the selected clips selected: one window for each folder they are in. */
@@ -651,6 +681,10 @@
       // Back from the editor: where the list was.
       await tick();
       if (area) area.scrollTop = library.scrollTop;
+      // The keys work at once on the clip that was open.
+      if (library.focus !== null && document.activeElement === document.body) {
+        cellEl(library.focus)?.focus({ preventScroll: true });
+      }
     });
     void library.checkFfmpeg();
     const unsubscribe = backend.subscribe(['clips']);
@@ -662,6 +696,8 @@
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      marquee.destroy();
+      batchExport.seen();
       unsubscribe();
       offSaved();
       window.removeEventListener('focus', onFocus);
@@ -717,10 +753,14 @@
     <Button onclick={openFolder} disabled={listing?.state !== 'ok'}>Open folder</Button>
   </div>
 
+  <!-- svelte-ignore a11y_no_static_element_interactions (drawing a box is a pointer shortcut; the keys are the listbox's) -->
   <div
     class="grid-area"
     bind:this={area}
     bind:clientWidth={areaWidth}
+    onpointerdown={(e) => {
+      if (page === 'grid') marquee.down(e);
+    }}
     onscroll={() => {
       if (area) library.scrollTop = area.scrollTop;
     }}
@@ -781,9 +821,9 @@
                   onnear={onNear(clip.path)}
                   onrest={() => void library.loadStrip(clip.path)}
                   onclick={(e) => onCellClick(e, clip)}
-                  ondblclick={() => open(clip)}
                   oncontextmenu={(e) => onContextMenu(e, clip)}
-                  oncheck={(e) => onCheck(e, clip)}
+                  oncheck={() => toggle(clip.path)}
+                  onshare={library.ffmpegMissing ? undefined : () => share([clip])}
                   onfocus={() => (library.focus = clip.path)}
                   onrenamecommit={(name) => void commitRename(clip.path, name)}
                   onrenamecancel={cancelRename}
@@ -794,10 +834,21 @@
         {/each}
       </div>
     {/if}
+    {#if marquee.box}
+      {@const b = marquee.box}
+      <div
+        class="box"
+        aria-hidden="true"
+        style:left={`${b.left}px`}
+        style:top={`${b.top}px`}
+        style:width={`${b.right - b.left}px`}
+        style:height={`${b.bottom - b.top}px`}
+      ></div>
+    {/if}
   </div>
 
   {#if barShown && page === 'grid'}
-    <div class="bar-slot" bind:this={barSlot}>
+    <div class="bar-slot" bind:this={barSlot} out:barOut>
       <SelectionBar
         count={selection.length}
         bytes={selectionBytes}
@@ -808,9 +859,10 @@
         onselectall={selectAll}
         onclear={clearFromBar}
         onexport={() => void openExport()}
+        onshare={() => share(selection)}
         oncopy={() => void copy(selection)}
         onreveal={() => void revealSelection()}
-        ondelete={(anchor) => askDelete(anchor, 'top')}
+        ondelete={(anchor) => askDelete(selection, anchor, 'top')}
         onrevealexports={() => void revealExports()}
         onfailures={() => cards.show('export-failures')}
       />
@@ -881,9 +933,20 @@
   }
 
   .grid-area {
+    position: relative;
     flex: 1;
     min-height: 0;
     overflow: auto;
+  }
+
+  /* The selection box (5.5), in the content of the grid, so it scrolls with it. */
+  .box {
+    position: absolute;
+    border: var(--hairline) solid var(--accent);
+    border-radius: var(--r-1);
+    background: var(--accent-soft);
+    box-sizing: border-box;
+    pointer-events: none;
   }
 
   /* The grid's padding (8 24 24). The 24 px at the sides sit inside each day group, so the lift
@@ -891,13 +954,15 @@
      (content-visibility). */
   .days {
     padding: var(--clips-grid-pad-top) 0 var(--clips-grid-pad-bottom);
+    transition: padding-bottom var(--t-panel) var(--ease);
   }
 
   .days:focus {
     outline: none;
   }
 
-  /* Room under the last row for the selection bar (5.5). */
+  /* Room under the last row for the selection bar (5.5). It goes with the bar, so a list at its
+     end glides back instead of jumping. */
   .days.room {
     padding-bottom: calc(var(--clips-bar-h) + 2 * var(--clips-bar-bottom));
   }

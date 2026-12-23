@@ -1,18 +1,22 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!-- The clip editor (ui-spec 6): notices, the preview card and the timeline card (transport,
-     lanes, footer), and the export panel's card at the right when it is open; its header lives in
-     the top bar (EditorHeader). Owns the preview engine, whose frame callback writes the
+     lanes, footer), the export panel's card at the right when it is open, and the bar of a share
+     over the preview (5.6); its header lives in the top bar (EditorHeader). Owns the preview engine, whose frame callback writes the
      playhead, time and meters straight to the DOM. -->
 <script lang="ts">
   import '../styles/tokens-editor.css';
   import { onDestroy, untrack } from 'svelte';
   import { backend } from '../lib/api';
   import { editor } from '../lib/stores/editor.svelte';
+  import { batchExport } from '../lib/stores/batch-export.svelte';
   import { exportPanel } from '../lib/stores/export.svelte';
   import { nav } from '../lib/stores/nav.svelte';
   import { FIX_ACTION, FROZEN_NOTICE } from '../lib/fullscreen';
   import { cards } from '../lib/stores/cards.svelte';
+  import { barOut } from './clips/bar-out';
+  import FloatingBar from './clips/FloatingBar.svelte';
+  import JobStatus from './clips/JobStatus.svelte';
   import NoticeBar from '../lib/ui/NoticeBar.svelte';
   import EditorFooter from './editor/EditorFooter.svelte';
   import ExportPanel from './editor/ExportPanel.svelte';
@@ -36,6 +40,7 @@
 
   onDestroy(() => {
     void editor.close();
+    batchExport.seen();
   });
 
   const open = $derived(editor.open);
@@ -371,6 +376,12 @@
       <Timeline bind:this={timeline} {seek} playhead={playheadTime} {pause} />
       <EditorFooter />
     </div>
+
+    {#if batchExport.kind === 'share' && batchExport.phase !== 'idle'}
+      <div class="share-slot" out:barOut>
+        <FloatingBar label="Share"><JobStatus onfailures={() => cards.show('export-failures')} /></FloatingBar>
+      </div>
+    {/if}
   </div>
   {#if editor.exportOpen}
     <ExportPanel />
@@ -389,12 +400,29 @@
   }
 
   .main {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--ed-card-gap);
     flex: 1;
     min-width: 0;
     min-height: 0;
+  }
+
+  /* The bar of a share (5.6): centered over the bottom of the preview; only the bar itself takes
+     the pointer. */
+  .share-slot {
+    position: absolute;
+    left: var(--s-16);
+    right: var(--s-16);
+    bottom: calc(var(--ed-timeline-h) + var(--ed-card-gap) + var(--s-16));
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .share-slot > :global(*) {
+    pointer-events: auto;
   }
 
   /* The preview card: what is left, at least 200 px; its corners clip the video. */

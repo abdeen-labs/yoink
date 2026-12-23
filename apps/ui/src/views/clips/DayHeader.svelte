@@ -5,7 +5,7 @@
   number of clips of that day in a pill. The day's text alone names the group (`id`); the count
   is visual, a screen reader counts the options itself. With `onselectday`, a round check after
   the count (5.5) selects the whole day, or takes it out of the selection when all of it is
-  selected; it shows on hover and while several clips are selected.
+  selected; it shows on hover and while any clip is selected.
 -->
 <script lang="ts">
   import '../../styles/tokens-clips.css';
@@ -18,7 +18,7 @@
     id?: string | undefined;
     /** Every clip of the day is selected. */
     allSelected?: boolean;
-    /** Several clips are selected: the check shows without hover. */
+    /** Some clip is selected: the check shows without hover. */
     selecting?: boolean;
     onselectday?: (() => void) | undefined;
   }

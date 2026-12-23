@@ -35,7 +35,9 @@ turn that off. It is free software under the Mozilla Public License 2.0.
   to your display's resolution and 120 fps. The window exists only while it is open.
 - **Clip library.** Clips by day with thumbnails, search, a filter by game and hover scrubbing.
   Rename, copy the file to the clipboard, or delete to the Recycle Bin. Select several clips to
-  export, copy, show or delete them together.
+  share, export, copy, show or delete them together.
+- **Share without exporting.** One click makes a copy small enough for Discord and puts it on the
+  clipboard, ready to paste. Nothing is added to your exports, and the copy is removed after a day.
 - **Editor.** A lane per audio track with its own waveform, gain, mute and solo. Trim, step frame
   by frame, undo and redo. Edits are saved beside the clip; the clip file is never changed.
 - **Export to a size.** Full quality, or 10 MB, 20 MB, 50 MB, 100 MB, 1 GB or a custom size. Yoink
@@ -100,8 +102,8 @@ tray menu and delete the folder. Clips and exports are never removed for you.
    saucer with its beam on while it records.
 2. Press `Alt+S`. A "Yoinked!" notification appears and the clip is saved in
    `%USERPROFILE%\Videos\Yoink\`, in a folder named after the game (or `Desktop`).
-3. Open the window, double-click the clip to edit it, and click `Export…` to make a file small
-   enough to share.
+3. Open the window, point at the clip and click the paper plane to share it: paste it into your
+   chat with Ctrl+V. Or click the clip to edit it, and click `Export…` to keep a file.
 4. Close the window when you are done. The recorder keeps recording in the tray; choose **Quit
    Yoink** in the tray menu to stop it.
 
@@ -145,7 +147,7 @@ recording, open the clips folder or quit.
 
 ### Editing
 
-Double-click a clip in the library to open it in the editor. Each audio track has a lane with its
+Click a clip in the library to open it in the editor. Each audio track has a lane with its
 waveform, a gain slider, `M` (mute) and `S` (solo). Click anywhere in the timeline to move the
 playhead, and drag the grips at the ends of the video strip to trim.
 
@@ -162,6 +164,16 @@ playhead, and drag the grips at the ends of the video strip to trim.
 | Ctrl+E | Open the export panel |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
 | Escape | Close the export panel, or go back to Clips |
+
+### Sharing a clip
+
+Point at a clip in the library and click the paper plane, or click `Share` in the editor. Yoink
+makes a copy at most 20 MB large, with the trim and the track volumes you set, and puts it on the
+clipboard. When it says **Ready to paste**, press Ctrl+V in Discord or any other chat.
+
+Another size picked in the bar afterwards makes that copy again. The size Yoink starts with is in
+**Settings, General, Share size**. Shared copies are not exports: they are kept out of your exports
+folder and removed after a day.
 
 ### Exporting for Discord
 
@@ -183,10 +195,11 @@ three separate tracks. Exports never overwrite an existing file.
 
 ### Working with several clips
 
-Hover a clip and click the round check at its top right to select it, or click the check beside
-a day to select the whole day. Ctrl+click, Shift+click and Ctrl+A select too. With more than one
-clip selected, a bar at the bottom of the library offers `Export…`, `Copy`, `Show in folder` and
-`Delete` for all of them; Escape clears the selection.
+Drag a box over clips to select them, or hover a clip and click the round check at its top right.
+The check beside a day selects the whole day, Ctrl+click and Shift+click add or take out just the
+clip you click, and Ctrl+A selects everything. While clips are selected, a bar at the bottom of the
+library offers `Export…`, `Share`, `Copy`, show in folder and `Delete` for all of them; Escape
+clears the selection.
 
 `Export…` exports every selected clip at the size you pick, each with the trim and the track
 volumes you set for it in the editor. Each file is named after its clip, like a single export.
@@ -263,7 +276,7 @@ gives the best quality at small export sizes.
 | Exports | `Exports` inside the clips folder |
 | Settings and saved edits | `%APPDATA%\Yoink\` |
 | Logs | `%LOCALAPPDATA%\Yoink\logs\` (`yoinkd.log`, `yoink-ui.log`) |
-| Cache (thumbnails, waveforms, preview audio) | `%LOCALAPPDATA%\Yoink\` |
+| Cache (thumbnails, waveforms, preview audio, shared copies for a day) | `%LOCALAPPDATA%\Yoink\` |
 | Program files (installer) | `%LOCALAPPDATA%\Yoink\` unless you chose another folder |
 
 The cache cleans itself up and is safe to delete. **Settings, About, Open logs folder** opens the

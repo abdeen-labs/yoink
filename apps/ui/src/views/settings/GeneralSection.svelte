@@ -17,11 +17,13 @@
     setSaveSoundChoice,
     type SaveSoundChoice,
   } from '../../lib/settings-format';
+  import { parseShareSize, SHARE_SIZES } from '../../lib/share';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import Button from '../../lib/ui/Button.svelte';
   import type { StatusMessage } from '../../lib/ui/InlineStatus.svelte';
   import PathText from '../../lib/ui/PathText.svelte';
   import Segmented from '../../lib/ui/Segmented.svelte';
+  import Select from '../../lib/ui/Select.svelte';
   import Toggle from '../../lib/ui/Toggle.svelte';
   import Row from './Row.svelte';
 
@@ -123,6 +125,23 @@
       label={sound === 'off' ? 'Play the save sound' : `Play ${saveSoundLabel(sound)}`}
       disabled={off || sound === 'off'}
       onclick={() => sound !== 'off' && hear(sound)}
+    />
+  {/snippet}
+</Row>
+
+<Row
+  label="Share size"
+  help="How large a clip can be when you share it. After sharing you can pick another size for that clip."
+  paths={['export.share_preset']}
+  keywords={['compression', 'compress', 'quality', 'MB', 'chat', 'copy', ...SHARE_SIZES.map((o) => o.label)]}
+>
+  {#snippet children(id)}
+    <Select
+      options={SHARE_SIZES}
+      value={parseShareSize(s.export.share_preset)}
+      aria-labelledby={id}
+      disabled={off}
+      onchange={(v) => settingsStore.change((x) => (x.export.share_preset = v))}
     />
   {/snippet}
 </Row>

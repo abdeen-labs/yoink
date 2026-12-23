@@ -5,7 +5,9 @@
 //! for the export panel's presets, the folder dialog, and one export job at a time on its own
 //! thread, with throttled progress events and exactly one finished event per job. A job is either
 //! one clip (`export_start`) or a batch of clips from the library, exported one after another
-//! with the same preset (`export_start_batch`); both share the one job slot.
+//! with the same preset (`export_start_batch`); both share the one job slot. A batch can also be
+//! made for sharing: its files go to the cache's `shared` folder instead of the export folder
+//! and always to the clipboard (`shared`).
 //!
 //! The page never passes an output path: the folder must be the settings' export folder or one
 //! the folder dialog returned in this run, and the file name goes through the rename rules. An
@@ -19,6 +21,7 @@
 mod batch;
 pub mod commands;
 mod job;
+pub mod shared;
 
 #[cfg(test)]
 mod tests;
@@ -26,7 +29,7 @@ mod tests;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -100,6 +103,8 @@ pub struct ExportDefaults {
     pub copy_to_clipboard: bool,
     /// `full`, `10mb`, `20mb`, `50mb`, `100mb`, `1gb` or `custom:<megabytes>`.
     pub last_preset: String,
+    /// The size of the copies made for sharing, in the same form.
+    pub share_preset: String,
 }
 
 /// Arguments of `export_plans`.
@@ -244,6 +249,10 @@ pub struct BatchArgs {
     /// `None`: the settings' export folder.
     pub dir: Option<String>,
     pub copy_to_clipboard: bool,
+    /// Copies for sharing: into the `shared` folder of the cache (`dir` is not looked at) and
+    /// onto the clipboard, whatever `copy_to_clipboard` says.
+    #[serde(default)]
+    pub share: bool,
 }
 
 /// One clip of a batch.
@@ -488,6 +497,7 @@ impl Exporter {
             dir: self.lib.paths.export_dir(&s).to_string_lossy().into_owned(),
             copy_to_clipboard: s.export.copy_to_clipboard,
             last_preset: s.export.last_preset,
+            share_preset: s.export.share_preset,
         }
     }
 
@@ -675,7 +685,13 @@ impl Exporter {
         if args.items.is_empty() {
             return Err(err(code::INVALID_PATH, "No clips to export."));
         }
-        let dir = self.resolve_dir(args.dir.as_deref())?;
+        let dir = if args.share {
+            let dir = self.lib.paths.shared_dir();
+            shared::prune(&dir, SystemTime::now());
+            dir
+        } else {
+            self.resolve_dir(args.dir.as_deref())?
+        };
         create_dir(&dir)?;
 
         let items = args.items.len();
@@ -687,13 +703,19 @@ impl Exporter {
             dir,
             lib: Arc::clone(&self.lib),
             runner,
-            copier: if args.copy_to_clipboard { copier } else { None },
+            copier: if args.copy_to_clipboard || args.share {
+                copier
+            } else {
+                None
+            },
+            share: args.share,
             events,
             cancel: Arc::clone(&reserved.cancel),
             slot: Arc::clone(&self.slot),
         };
         log::info!(
-            "export {id}: batch of {items} clips -> {} ({:?})",
+            "export {id}: {} of {items} clips -> {} ({:?})",
+            if args.share { "share" } else { "batch" },
             spec.dir.display(),
             spec.preset
         );

@@ -4,8 +4,8 @@
   One clip in the library grid (ui-spec 5.2): thumbnail with the duration pill, title, and the
   game dot with the time and size line. Hovering a clip with a cached filmstrip scrubs through
   it. The round check at the top right (5.5) shows on hover, on a selected clip and on every clip
-  while several are selected. Selection, keyboard and menus belong to the grid (Clips.svelte);
-  this cell only reports pointer events.
+  while any is selected; the round Share at the bottom left (5.6) shows on hover. Selection,
+  keyboard and menus belong to the grid (Clips.svelte); this cell only reports pointer events.
 -->
 <script lang="ts">
   import '../../styles/tokens-clips.css';
@@ -15,6 +15,8 @@
   import { FROZEN_BADGE, FROZEN_BADGE_TIP, showFrozenBadge } from '../../lib/fullscreen';
   import GameDot from '../../lib/ui/GameDot.svelte';
   import Spark from '../../lib/ui/Spark.svelte';
+  import Icon from '../../lib/ui/Icon.svelte';
+  import { SHARE_TIP } from '../../lib/share';
   import Check from './Check.svelte';
   import TextField from '../../lib/ui/TextField.svelte';
   import { tokenMs } from '../../lib/ui/tokens';
@@ -29,7 +31,7 @@
     /** No thumbnail can be made (FFmpeg missing): a sparkle stands in for it. */
     noThumb?: boolean;
     selected?: boolean;
-    /** Several clips are selected: the check shows on every clip. */
+    /** Some clip is selected: the check shows on every clip. */
     selecting?: boolean;
     /** Holds the grid's roving tab stop. */
     tabStop?: boolean;
@@ -43,12 +45,12 @@
     onnear?: ((el: HTMLElement) => () => void) | undefined;
     /** The pointer rested on the cell (ui-spec 5.4: make a filmstrip). */
     onrest?: (() => void) | undefined;
-    onpointerdown?: ((e: PointerEvent) => void) | undefined;
     onclick?: ((e: MouseEvent) => void) | undefined;
-    ondblclick?: ((e: MouseEvent) => void) | undefined;
     oncontextmenu?: ((e: MouseEvent) => void) | undefined;
     /** The check was clicked: the clip joins the selection or leaves it. */
-    oncheck?: ((e: MouseEvent) => void) | undefined;
+    oncheck?: (() => void) | undefined;
+    /** Share on the thumbnail was clicked. */
+    onshare?: (() => void) | undefined;
     onfocus?: (() => void) | undefined;
     onrenamecommit?: ((name: string) => void) | undefined;
     onrenamecancel?: (() => void) | undefined;
@@ -69,11 +71,10 @@
     demo,
     onnear,
     onrest,
-    onpointerdown,
     onclick,
-    ondblclick,
     oncontextmenu,
     oncheck,
+    onshare,
     onfocus,
     onrenamecommit,
     onrenamecancel,
@@ -206,9 +207,7 @@
   tabindex={tabStop ? 0 : -1}
   data-path={clip.path}
   data-state={demo}
-  {onpointerdown}
   {onclick}
-  {ondblclick}
   {oncontextmenu}
   {onfocus}
 >
@@ -235,7 +234,19 @@
       <span class="duration num-s" aria-hidden="true">{formatDuration(clip.duration_s)}</span>
     {/if}
     {#if oncheck}
-      <span class="check-slot" class:shown={selected || selecting}><Check on={selected} onThumb onclick={oncheck} /></span>
+      <span class="check-slot" class:shown={selected || selecting}><Check on={selected} onThumb onclick={() => oncheck?.()} /></span>
+    {/if}
+    {#if onshare && clip.readable}
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (a pointer shortcut; the menu has it for the keyboard) -->
+      <span
+        class="share"
+        aria-hidden="true"
+        use:tooltip={SHARE_TIP}
+        onclick={(e) => {
+          e.stopPropagation();
+          onshare?.();
+        }}><Icon name="share" /></span
+      >
     {/if}
     {#if frozen}
       <span class="frozen micro" aria-hidden="true" use:tooltip={FROZEN_BADGE_TIP}>{FROZEN_BADGE}</span>
@@ -397,6 +408,37 @@
   .thumb.hover .check-slot,
   .check-slot.shown {
     opacity: 1;
+  }
+
+  /* Share (5.6): a round button 8 px from the bottom-left corner, shown on hover. */
+  .share {
+    position: absolute;
+    left: var(--clips-duration-inset);
+    bottom: var(--clips-duration-inset);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--clips-share);
+    height: var(--clips-share);
+    border-radius: var(--r-pill);
+    background: var(--dim);
+    color: var(--fg-0);
+    cursor: pointer;
+    opacity: 0;
+    transition:
+      opacity var(--t-fast) var(--ease),
+      background-color var(--t-fast) var(--ease),
+      color var(--t-fast) var(--ease);
+  }
+
+  .cell:hover .share,
+  .thumb.hover .share {
+    opacity: 1;
+  }
+
+  .share:hover {
+    background: var(--accent);
+    color: var(--accent-ink);
   }
 
   .name {

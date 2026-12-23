@@ -26,8 +26,6 @@ class Library {
   readonly selected = new SvelteSet<string>();
   /** The clip that holds the roving tab stop. */
   focus: string | null = $state(null);
-  /** Shift+click and Shift+arrow extend from here. */
-  anchor: string | null = $state(null);
   /**
    * Thumbnail URLs by clip path. Filled lazily as cells come near the viewport, also for
    * thumbnails the listing reports as cached, so 1,000 clips do not load 1,000 images at once.
@@ -103,7 +101,6 @@ class Library {
     const present = new Set(listing.clips.map((c) => c.path));
     for (const p of [...this.selected]) if (!present.has(p)) this.selected.delete(p);
     if (this.focus && !present.has(this.focus)) this.focus = null;
-    if (this.anchor && !present.has(this.anchor)) this.anchor = null;
     // A game filter whose clips are all gone falls back to all games.
     if (this.game !== 'all' && !listing.clips.some((c) => matchesGame(c, this.game))) this.game = 'all';
   }
@@ -158,7 +155,6 @@ class Library {
       const wasSelected = this.selected.delete(path);
       if (wasSelected) this.selected.add(entry.path);
       if (this.focus === path) this.focus = entry.path;
-      if (this.anchor === path) this.anchor = entry.path;
       // Cache files are named by clip id, size and time, which a rename keeps.
       const thumb = this.thumbs[path];
       if (thumb && !entry.thumb) this.thumbs[entry.path] = thumb;

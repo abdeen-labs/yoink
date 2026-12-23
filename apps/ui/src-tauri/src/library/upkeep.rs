@@ -8,6 +8,8 @@
 //!   readable, a pass on a background thread at background priority deletes the files that
 //!   belong to no listed clip and are older than a day, then, while the cache is above 1 GiB,
 //!   the least recently used files until it is below 800 MiB;
+//! - the same pass first removes the copies made for sharing that are older than a day
+//!   ([`crate::export::shared`]), which belong to no cache kind and do not count toward the cap;
 //! - deleting a clip in the library removes its cache files at once ([`remove_clip_files`]).
 //!
 //! "Used" is the file's modification time: every place that serves a cached file calls
@@ -30,6 +32,7 @@ use super::Library;
 use super::guard::{ATTR_REPARSE_POINT, relative_to};
 use super::names::{CacheKind, parse_cache_name, safe_id};
 use super::scan::DirState;
+use crate::export::shared;
 
 /// The pass's limits (D-44).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,6 +213,7 @@ pub fn after_listing(
             for p in touches {
                 mark_used(&p);
             }
+            shared::prune(&lib.paths.shared_dir(), SystemTime::now());
             run_pass(&lib.paths.cache_dir(), &live, &busy, BUSY_RETRY);
         });
     if let Err(e) = spawned {
@@ -329,7 +333,7 @@ fn refused(path: &Path, why: &str) -> std::io::Error {
 }
 
 /// Verifies that `dir` is a real directory (not a symlink or reparse point).
-fn verify_real_dir(dir: &Path, target: &Path) -> std::io::Result<()> {
+pub(crate) fn verify_real_dir(dir: &Path, target: &Path) -> std::io::Result<()> {
     let m = std::fs::symlink_metadata(dir)?;
     if m.file_attributes() & ATTR_REPARSE_POINT != 0 || !m.is_dir() {
         return Err(refused(target, "a link on the way"));
@@ -339,7 +343,7 @@ fn verify_real_dir(dir: &Path, target: &Path) -> std::io::Result<()> {
 
 /// Deletes `file` after checking it is a regular non-reparse file whose canonical path lies under
 /// the already-canonicalized `root`.
-fn remove_verified_file(root: &Path, file: &Path) -> std::io::Result<u64> {
+pub(crate) fn remove_verified_file(root: &Path, file: &Path) -> std::io::Result<u64> {
     let meta = std::fs::symlink_metadata(file)?;
     if meta.file_attributes() & ATTR_REPARSE_POINT != 0 || !meta.is_file() {
         return Err(refused(file, "not a regular file"));

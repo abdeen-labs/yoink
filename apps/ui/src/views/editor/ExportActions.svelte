@@ -127,7 +127,11 @@
     <Button bind:el={retryEl} large onclick={() => void exportPanel.start()} disabled={!exportPanel.canExport}>Try again</Button>
   {:else}
     {#if batchExport.busy}
-      <p class="small waiting">Clips from the library are being exported. This one can be exported when they are done.</p>
+      <p class="small waiting">
+        {batchExport.kind === 'share'
+          ? 'A copy to share is being made. This clip can be exported when it is done.'
+          : 'Clips from the library are being exported. This one can be exported when they are done.'}
+      </p>
     {/if}
     <Button bind:el={exportEl} variant="primary" large icon="sparkle" disabled={!exportPanel.canExport} onclick={() => void exportPanel.start()}>
       Export

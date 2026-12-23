@@ -6,12 +6,17 @@
 // progress and outcome. Module state, so a batch goes on while the user looks at another view.
 // Each clip is exported with the trim and mix saved in the editor, as the editor would export
 // it. The job is the backend's: one job at a time, also between clips.
+//
+// Sharing (5.6, D-61) is the same job with another destination: chat-sized copies that go to the
+// clipboard and never to the export folder. It has no popover: the size is the one in Settings, and
+// the bar can make the same copies again at another size afterwards.
 
 import {
   backend,
   BackendError,
   type BatchFinished,
   type BatchProgress,
+  type BatchResult,
   type BatchStartArgs,
   type ClipEntry,
   type ExportPlanRow,
@@ -21,6 +26,7 @@ import {
 } from '../api';
 import { outcome, summarize, type BatchOutcome, type BatchSummary } from '../batch-export';
 import { isUntouched, modelFrom } from '../edit-model';
+import { DEFAULT_SHARE_SIZE, parseShareSize, shareOutcome, type ShareSize } from '../share';
 import {
   clampCustomMb,
   CUSTOM_MB_DEFAULT,
@@ -54,6 +60,24 @@ export interface BatchClip {
 }
 
 export type BatchPhase = 'idle' | 'running' | 'done';
+/** What the job makes: files in the export folder, or copies to paste. */
+export type BatchKind = 'export' | 'share';
+
+/** The part of a clip that is exported or shared, and how its tracks are mixed. */
+export interface ClipEdit {
+  trim: Trim | null;
+  tracks: TrackMix[];
+}
+
+/** A clip to share. */
+export interface ShareSource {
+  path: string;
+  title: string;
+  /** Name of the copy, without `.mp4`. */
+  stem: string;
+  /** The edit on screen, when the clip is open in the editor; else the saved one is read. */
+  live?: () => ClipEdit | null;
+}
 
 /** A clip that could not be exported, for the card that lists them. */
 export interface BatchFailure {
@@ -74,6 +98,21 @@ function stemOf(c: ClipEntry): string {
   return c.file_name.replace(/\.mp4$/i, '');
 }
 
+/** What the editor saved for a clip (the whole clip as recorded when it saved nothing). */
+async function savedEdit(path: string): Promise<ClipEdit & { edited: boolean }> {
+  const o = await backend.clipOpen(path);
+  const model = modelFrom(o.tracks, o.edit, o.duration_s);
+  const tracks = trackMixes(
+    model.lanes,
+    o.tracks.map((t) => t.index),
+  );
+  return { trim: model.trim, tracks, edited: !isUntouched(model) };
+}
+
+export function shareSource(c: ClipEntry): ShareSource {
+  return { path: c.path, title: c.title, stem: stemOf(c) };
+}
+
 class BatchExport {
   presetId: PresetId = $state(DEFAULT_PRESET);
   customMb = $state(CUSTOM_MB_DEFAULT);
@@ -91,6 +130,10 @@ class BatchExport {
   planError: string | null = $state(null);
 
   phase: BatchPhase = $state('idle');
+  /** What the running or finished job is. */
+  kind: BatchKind = $state('export');
+  /** The size of shared copies. */
+  shareSize: ShareSize = $state(DEFAULT_SHARE_SIZE);
   /** A stop was asked for and the job has not ended yet. */
   stopping = $state(false);
   /** The "Stop exporting?" popover is open. */
@@ -112,6 +155,10 @@ class BatchExport {
   private offEvents: Unsubscribe[] = [];
   /** Preferences the recorder could not store, kept for the session. */
   private local: { preset?: string; copy?: boolean; dir?: string } = {};
+  /** The clips shared last, to make them again at another size. */
+  private shared: ShareSource[] = [];
+  /** Clips of a share that could not be read, so they are not in its job. */
+  private unread: BatchFailure[] = [];
   private gen = 0;
   private planTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -214,14 +261,7 @@ class BatchExport {
         let { trim, tracks, edited } = current;
         if (!current.opened) {
           try {
-            const o = await backend.clipOpen(path);
-            const model = modelFrom(o.tracks, o.edit, o.duration_s);
-            trim = model.trim;
-            tracks = trackMixes(
-              model.lanes,
-              o.tracks.map((t) => t.index),
-            );
-            edited = !isUntouched(model);
+            ({ trim, tracks, edited } = await savedEdit(path));
           } catch (e) {
             if (gen !== this.gen) return;
             // Gone or damaged since the listing: left out like a file that cannot be read.
@@ -334,23 +374,98 @@ class BatchExport {
       dir: this.dirArg,
       copy_to_clipboard: copy,
     };
+    this.begin(
+      'export',
+      fitting.map((c) => c.clip),
+    );
+    backend.uiLog('info', `export: ${args.items.length} clips as ${preset} to ${args.dir ?? '(settings folder)'}`);
+    await this.launch(args, 'Nothing was exported');
+  }
+
+  /**
+   * Makes copies of `sources` to paste into a chat: at `size` (the one in Settings without it), with
+   * their edits, and onto the clipboard when they are all made.
+   */
+  async share(sources: ShareSource[], size?: ShareSize): Promise<void> {
+    if (this.busy || sources.length === 0) return;
+    this.begin('share', sources);
+    this.shared = sources;
+    this.unread = [];
+    if (size) this.shareSize = size;
+    else {
+      try {
+        this.shareSize = parseShareSize((await backend.exportDefaults()).share_preset);
+      } catch (e) {
+        const err = BackendError.from(e);
+        backend.uiLog('warn', `export_defaults failed: ${err.code}: ${err.message}`);
+      }
+    }
+    const items: BatchStartArgs['items'] = [];
+    const titles: string[] = [];
+    for (const s of sources) {
+      if (this.stopping) break;
+      try {
+        const { trim, tracks } = s.live?.() ?? (await savedEdit(s.path));
+        items.push({ input: s.path, trim: trim ? { ...trim } : null, tracks: tracks.map((t) => ({ ...t })), file_stem: s.stem });
+        titles.push(s.title);
+      } catch (e) {
+        const err = BackendError.from(e);
+        backend.uiLog('warn', `clip_open for sharing failed: ${err.code}: ${err.message}`);
+        this.unread.push({ title: s.title, message: err.message });
+      }
+    }
+    if (this.stopping) {
+      this.release();
+      this.stopping = false;
+      this.phase = 'idle';
+      return;
+    }
+    this.titles = titles;
+    if (items.length === 0) {
+      this.release();
+      this.finishShare([], false, false, null);
+      return;
+    }
+    backend.uiLog('info', `share: ${items.length} clips as ${this.shareSize}`);
+    await this.launch(
+      // One mixed track also at Full quality: chats play only the first one.
+      { items, preset: presetFor(this.shareSize, 0, false), dir: null, copy_to_clipboard: true, share: true },
+      sources.length === 1 ? 'This clip could not be shared' : 'Nothing could be shared',
+    );
+  }
+
+  /** Another size on the bar, for these clips only: they are made again. */
+  setShareSize(size: ShareSize): void {
+    void this.share(this.shared, size);
+  }
+
+  shareAgain(): Promise<void> {
+    return this.share(this.shared, this.shareSize);
+  }
+
+  /** The job for `clips` begins: from here on the bar shows it. */
+  private begin(kind: BatchKind, clips: readonly { path: string; title: string }[]): void {
     this.closed();
+    this.kind = kind;
     this.phase = 'running';
     this.stopping = false;
     this.item = 0;
-    this.items = args.items.length;
+    this.items = clips.length;
     this.fraction = 0;
     this.done = null;
     this.job = null;
     this.cancelWhenKnown = false;
     this.early = [];
-    this.inputs = new Set(args.items.map((i) => i.input));
-    this.titles = fitting.map((c) => c.clip.title);
+    this.inputs = new Set(clips.map((c) => c.path));
+    this.titles = clips.map((c) => c.title);
+  }
+
+  /** Starts the backend's job. `refused` is the headline when it does not start. */
+  private async launch(args: BatchStartArgs, refused: string): Promise<void> {
     this.offEvents = [
       backend.on('export.batch-progress', (p) => this.onEvent(p)),
       backend.on('export.batch-finished', (f) => this.onEvent(f)),
     ];
-    backend.uiLog('info', `export: ${args.items.length} clips as ${preset} to ${args.dir ?? '(settings folder)'}`);
     try {
       const started = await backend.exportStartBatch(args);
       this.job = started.job;
@@ -369,7 +484,7 @@ class BatchExport {
       }
       this.phase = 'done';
       this.done = {
-        outcome: { headline: 'Nothing was exported', size: null, problem: err.message, saved: 0, failed: 0, success: false },
+        outcome: { headline: refused, size: null, problem: err.message, saved: 0, failed: 0, success: false },
         outputs: [],
         failures: [],
         copied: false,
@@ -402,6 +517,10 @@ class BatchExport {
     this.release();
     this.job = null;
     this.stopping = false;
+    if (this.kind === 'share') {
+      this.finishShare(f.results, f.canceled, f.copied, f.copy_error);
+      return;
+    }
     const o = outcome(f.results, this.items, f.canceled);
     const failures: BatchFailure[] = [];
     const outputs: string[] = [];
@@ -420,6 +539,26 @@ class BatchExport {
     }
     this.phase = 'done';
     this.done = { outcome: o, outputs, failures, copied: f.copied, copyError: f.copy_error };
+  }
+
+  /** The end of a share: the results of its job, and the clips that never got into it. */
+  private finishShare(results: BatchResult[], canceled: boolean, copied: boolean, copyError: string | null): void {
+    const failures = [...this.unread];
+    const outputs: string[] = [];
+    for (const r of results) {
+      if (r.ok) outputs.push(r.output);
+      else failures.push({ title: this.titles[r.item] ?? '', message: r.message });
+    }
+    const unread = this.unread.map((u): BatchResult => ({ item: -1, ok: false, code: 'not_found', message: u.message, details: null }));
+    backend.uiLog('info', `share done: ${outputs.length} made, ${failures.length} failed${canceled ? ', stopped' : ''}, copied ${copied}`);
+    const o = shareOutcome([...unread, ...results], this.shared.length, canceled, copied, copyError);
+    this.phase = o ? 'done' : 'idle';
+    this.done = o ? { outcome: o, outputs, failures, copied, copyError } : null;
+  }
+
+  /** The view with the bar is left: a finished share has been seen. */
+  seen(): void {
+    if (this.kind === 'share') this.dismiss();
   }
 
   /** Stops listening and forgets the running job's clips. */

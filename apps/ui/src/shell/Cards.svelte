@@ -4,8 +4,8 @@
   The cards that open over the window (ui-spec 3, Card), drawn once for the whole window so the
   button that asks for one can be anywhere, also in a popover that closes meanwhile: the fix
   steps for a game in exclusive fullscreen (D-59), What's new, the running version's section
-  of the changelog built into the page (4.3), and the clips an export from the library could not
-  save, each with the reason (5.5).
+  of the changelog built into the page (4.3), and the clips that could not be exported or shared,
+  each with the reason (5.5, 5.6).
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -43,7 +43,11 @@
   <div class="whats-new"><Notes body={notes} empty="No notes for this version." /></div>
 </Card>
 
-<Card open={cards.current === 'export-failures'} title="Clips not exported" onclose={() => cards.closed('export-failures')}>
+<Card
+  open={cards.current === 'export-failures'}
+  title={batchExport.kind === 'share' ? 'Clips not shared' : 'Clips not exported'}
+  onclose={() => cards.closed('export-failures')}
+>
   <ul class="failures">
     {#each failures as f, i (i)}
       <li><span class="label">{f.title}</span><span class="small reason">{f.message}</span></li>

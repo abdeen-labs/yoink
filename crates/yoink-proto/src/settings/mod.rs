@@ -385,6 +385,8 @@ pub struct ExportSettings {
     pub copy_to_clipboard: bool,
     /// Last used preset: `full`, `10mb`, `20mb`, `50mb`, `100mb`, `1gb` or `custom:<megabytes>`.
     pub last_preset: String,
+    /// Size of the copies made for sharing, in the form of `last_preset`.
+    pub share_preset: String,
 }
 
 impl Default for Settings {
@@ -512,6 +514,7 @@ impl Default for ExportSettings {
             dir: None,
             copy_to_clipboard: true,
             last_preset: DEFAULT_EXPORT_PRESET.to_owned(),
+            share_preset: DEFAULT_EXPORT_PRESET.to_owned(),
         }
     }
 }
@@ -574,7 +577,8 @@ lenient_struct!(ExportSettings {
     ffmpeg_path,
     dir,
     copy_to_clipboard,
-    last_preset
+    last_preset,
+    share_preset
 });
 
 /// Trims, lower-cases, removes empty entries and duplicates (keeping the first occurrence).
@@ -644,7 +648,7 @@ impl Settings {
     /// - optional strings that are empty or whitespace become `None`, others are trimmed;
     ///   `audio.game.device` and `audio.comms.device` are also cut to [`MAX_DEVICE_ID_LEN`]
     ///   bytes (an unknown `source` string already reads as the default);
-    /// - `capture.display` trimmed, empty becomes `"auto"`; `export.last_preset` trimmed, empty
+    /// - `capture.display` trimmed, empty becomes `"auto"`; the presets of `export` trimmed, empty
     ///   becomes `"20mb"`.
     pub fn sanitized(mut self) -> Settings {
         self.version = 1;
@@ -700,12 +704,14 @@ impl Settings {
         let e = &mut self.export;
         e.ffmpeg_path = sanitize_opt(e.ffmpeg_path.take());
         e.dir = sanitize_opt(e.dir.take());
-        let preset = e.last_preset.trim();
-        e.last_preset = if preset.is_empty() {
-            DEFAULT_EXPORT_PRESET.to_owned()
-        } else {
-            preset.to_owned()
-        };
+        for preset in [&mut e.last_preset, &mut e.share_preset] {
+            let p = preset.trim();
+            *preset = if p.is_empty() {
+                DEFAULT_EXPORT_PRESET.to_owned()
+            } else {
+                p.to_owned()
+            };
+        }
 
         self
     }
@@ -801,7 +807,8 @@ mod tests {
           "games": { "always": [], "never": [] },
           "performance": { "gpu_priority": "low" },
           "export": {
-            "ffmpeg_path": null, "dir": null, "copy_to_clipboard": true, "last_preset": "20mb"
+            "ffmpeg_path": null, "dir": null, "copy_to_clipboard": true, "last_preset": "20mb",
+            "share_preset": "20mb"
           }
         })
     }
@@ -870,6 +877,7 @@ mod tests {
                 dir: Some(r"D:\Exports".into()),
                 copy_to_clipboard: false,
                 last_preset: "custom:25".into(),
+                share_preset: "10mb".into(),
             },
         }
     }
@@ -1104,6 +1112,7 @@ mod tests {
         s.export.dir = Some("\t".into());
         s.capture.display = "  ".into();
         s.export.last_preset = " ".into();
+        s.export.share_preset = " ".into();
         let s = s.sanitized();
         assert_eq!(s.general.clips_dir, None);
         assert_eq!(s.audio.mic.device, None);
@@ -1111,6 +1120,7 @@ mod tests {
         assert_eq!(s.export.dir, None);
         assert_eq!(s.capture.display, "auto");
         assert_eq!(s.export.last_preset, "20mb");
+        assert_eq!(s.export.share_preset, "20mb");
         assert_eq!(Settings::default().sanitized(), Settings::default());
     }
 
@@ -1166,6 +1176,9 @@ mod tests {
             }),
             ("performance", |s| {
                 s.performance.gpu_priority = GpuPriority::Normal
+            }),
+            ("export.share_preset", |s| {
+                s.export.share_preset = "10mb".into()
             }),
             ("export.last_preset", |s| {
                 s.export.last_preset = "full".into()

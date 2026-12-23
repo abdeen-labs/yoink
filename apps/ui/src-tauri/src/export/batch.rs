@@ -19,6 +19,7 @@ use super::{
     BatchFinishedEvent, BatchItem, BatchProgressEvent, BatchResult, Copier, ExportEvents,
     PROGRESS_INTERVAL, Runner, Slot, clip_info, numbered_name, sanitized_stem,
 };
+use crate::library::upkeep::mark_used;
 use crate::library::{Library, code};
 
 /// Sends the batch's finished event and empties the slot exactly once: by `finish`, or on drop
@@ -97,6 +98,8 @@ pub(crate) struct Batch {
     pub runner: Runner,
     /// Set when the saved files go to the clipboard at the end.
     pub copier: Option<Copier>,
+    /// The files are copies for sharing, kept for a day from now (`shared`).
+    pub share: bool,
     pub events: Arc<dyn ExportEvents>,
     pub cancel: Arc<AtomicBool>,
     pub slot: Arc<Slot>,
@@ -207,6 +210,10 @@ impl Batch {
         match result {
             Ok(r) => match place_or_remove(&r.output, &self.dir, &stem) {
                 Ok(output) => {
+                    if self.share {
+                        // A file copied as it is has the clip's own time.
+                        mark_used(&output);
+                    }
                     log::info!(
                         "export {id} item {n}: {} ({} bytes, {} attempts, {:.1} s)",
                         output.display(),

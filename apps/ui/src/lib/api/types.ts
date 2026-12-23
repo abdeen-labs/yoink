@@ -276,6 +276,8 @@ export interface ExportSettings {
   copy_to_clipboard: boolean;
   /** `full`, `10mb`, `20mb`, `50mb`, `100mb`, `1gb` or `custom:<megabytes>`. */
   last_preset: string;
+  /** The size of the copies made for sharing, in the form of `last_preset`. */
+  share_preset: string;
 }
 
 export interface Settings {
@@ -634,6 +636,8 @@ export interface ExportDefaults {
   copy_to_clipboard: boolean;
   /** `full`, `10mb`, `20mb`, `50mb`, `100mb`, `1gb` or `custom:<megabytes>`. */
   last_preset: string;
+  /** The size of the copies made for sharing, in the same form. */
+  share_preset: string;
 }
 
 export interface ExportStartArgs {
@@ -707,6 +711,11 @@ export interface BatchStartArgs {
   dir: string | null;
   /** All saved files go on the clipboard together at the end (not after a stop). */
   copy_to_clipboard: boolean;
+  /**
+   * Copies for sharing (D-61): they go to the cache instead of an export folder (`dir` is not
+   * looked at), always onto the clipboard, and are removed after a day.
+   */
+  share?: boolean;
 }
 
 export interface BatchStarted {
