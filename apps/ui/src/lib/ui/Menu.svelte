@@ -103,8 +103,7 @@
         <button
           type="button"
           role="menuitem"
-          class="item body"
-          class:danger={entry.danger}
+          class={['item body', { danger: entry.danger }]}
           tabindex="-1"
           disabled={entry.disabled}
           data-label={entry.label}

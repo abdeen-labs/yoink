@@ -242,7 +242,7 @@
 
       <section class="tracks" aria-label="Audio tracks">
         {#each TRACKS as t (t.role)}
-          {@const track = status?.audio[t.role]}
+          {const track = $derived(status?.audio[t.role])}
           <div class="track">
             <Badge track={t.role} small />
             <span class="name label">{t.name}</span>

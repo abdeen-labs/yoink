@@ -39,7 +39,7 @@
   }
 </script>
 
-<span class="select" class:disabled>
+<span class={['select', { disabled }]}>
   <select
     class="label"
     value={String(index)}

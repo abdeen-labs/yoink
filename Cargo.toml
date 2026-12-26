@@ -20,7 +20,7 @@ windows-core = "0.101.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 log = "0.4.35"
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 anyhow = "1.0.105"
 tauri = "2.13.1"
 tauri-build = "2.8.1"
@@ -31,7 +31,7 @@ tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls", "system-proxy"] }
 # Version comparison for the stored update state (the updater plugin uses the same crate).
 semver = "1.0.28"
-tokio = { version = "1.54.2", default-features = false }
+tokio = { version = "1.55.0", default-features = false }
 
 # Internal crates.
 yoink-media = { path = "crates/yoink-media" }

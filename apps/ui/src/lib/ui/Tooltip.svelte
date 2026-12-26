@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
-  The one tooltip of the window. Mount once; elements opt in with `use:tooltip` (tooltip-action.svelte.ts),
+  The one tooltip of the window. Mount once; elements opt in with `{@attach tooltip(...)}` (tooltip-action.svelte.ts),
   which Button does for icon-only buttons.
 -->
 <script lang="ts">

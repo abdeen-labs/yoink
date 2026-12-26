@@ -116,8 +116,7 @@
 </script>
 
 <div
-  class="trim"
-  class:locked={editor.exportLocked}
+  class={['trim', { locked: editor.exportLocked }]}
   style:--ruler="{rulerHeight}px"
   style:--video="{videoHeight}px"
   style:--x-in="{inset + xIn}px"
@@ -133,8 +132,7 @@
     <span class="move-bar"></span>
     <!-- svelte-ignore a11y_no_static_element_interactions: pointer only; I, O and X do the same -->
     <div
-      class="move-hit"
-      class:dragging={drag?.kind === 'move'}
+      class={['move-hit', { dragging: drag?.kind === 'move' }]}
       onpointerdown={(e) => down(e, 'move')}
       onpointermove={move}
       onpointerup={up}

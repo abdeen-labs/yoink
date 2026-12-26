@@ -8,6 +8,7 @@
   the last name cut at its end. The whole path is the tooltip.
 -->
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { pathParts } from '../path-parts';
 
   interface Props {
@@ -64,8 +65,8 @@
   }
 </script>
 
-<span class="path {size}" class:muted title={path}>
-  {#if parts.root}<span class="root">{parts.root}</span>{/if}{#if parts.middle}<span class="middle" class:collapsed use:watch={parts.middle}
+<span class={['path', size, { muted }]} title={path}>
+  {#if parts.root}<span class="root">{parts.root}</span>{/if}{#if parts.middle}<span class={['middle', { collapsed }]} {@attach fromAction(watch, () => parts.middle)}
       ><span class="ellipsis-size" aria-hidden="true">…</span><span class="middle-text">{parts.middle}</span></span
     ><span class="sep" style:translate={pull ? `${-pull}px` : null}>\</span>{/if}<span
     class="last"

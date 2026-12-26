@@ -27,11 +27,10 @@
 
 <button
   type="button"
-  class="tbtn"
-  class:play
+  class={['tbtn', { play }]}
   aria-label={label}
   aria-pressed={pressed}
-  use:tooltip={{ text: label, shortcut }}
+  {@attach tooltip(() => ({ text: label, shortcut }))}
   {disabled}
   {onclick}
 >

@@ -236,7 +236,7 @@
     <div class="row ruler" role="presentation" bind:this={rulerEl}>
       <div class="axis" bind:this={axisEl}>
         {#each ticks as tick (tick.t)}
-          <span class="tick" class:major={tick.major} style:left="{tick.x}px"></span>
+          <span class={['tick', { major: tick.major }]} style:left="{tick.x}px"></span>
           {#if tick.label && labelShown(tick.x, tick.label)}<span class="tick-label num-s" style:left="{tick.x}px"
               >{tick.label}</span
             >{/if}
@@ -249,9 +249,9 @@
       </div>
     </div>
     {#each tracks as track, i (track.index)}
-      {@const p = editor.peaks[i]}
-      {@const last = i === tracks.length - 1}
-      <div class="row audio" class:last>
+      {const p = $derived(editor.peaks[i])}
+      {const last = $derived(i === tracks.length - 1)}
+      <div class={['row audio', { last }]}>
         <div class="axis">
           <Waveform
             role={track.role}

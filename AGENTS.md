@@ -61,7 +61,7 @@ folder is ignored by git.
 - FFmpeg on `PATH` for the tests that use it (they are hardware tests, see below).
 
 Versions of the main libraries are fixed in `Cargo.toml` (for example `windows` 0.101, `tauri`
-2.13) and `apps/ui/package.json` (for example `svelte` 5.61, `vite` 8.4, `@tauri-apps/cli` 2.13).
+2.13) and `apps/ui/package.json` (for example `svelte` 5.63, `vite` 8.4, `@tauri-apps/cli` 2.13).
 
 Every build links the C runtime statically (`.cargo/config.toml`). Do not set the `RUSTFLAGS`
 environment variable: it replaces those flags instead of adding to them, and `package.ps1`

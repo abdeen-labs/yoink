@@ -45,13 +45,10 @@
 <button
   bind:this={el}
   {type}
-  class="btn {variant}"
-  class:large
-  class:compact
-  class:icon-only={iconOnly}
+  class={['btn', variant, { large, compact, 'icon-only': iconOnly }]}
   aria-label={iconOnly ? label : undefined}
   aria-pressed={pressed}
-  use:tooltip={tip}
+  {@attach tooltip(() => tip)}
   {...rest}
 >
   {#if icon}<Icon name={icon} size={iconOnly ? 'var(--icon-l)' : undefined} />{/if}

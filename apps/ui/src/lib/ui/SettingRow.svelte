@@ -50,7 +50,7 @@
   {#each highlightParts(text, terms) as part, i (i)}{#if part.hit}<mark class="hit">{part.text}</mark>{:else}{part.text}{/if}{/each}
 {/snippet}
 
-<div class="row" class:dim class:wide {hidden}>
+<div class={['row', { dim, wide }]} {hidden}>
   <div class="label-cell">
     <div class="title">
       <span class="label name" {id}>{@render marked(label)}</span>

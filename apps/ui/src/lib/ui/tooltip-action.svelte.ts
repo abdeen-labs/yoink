@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
-// The tooltip action. One shared tooltip (Tooltip.svelte, mounted once by the app) shows the
+// The tooltip attachment. One shared tooltip (Tooltip.svelte, mounted once by the app) shows the
 // text of whichever element asked last: after --t-tooltip-delay of hover, or at once on
 // keyboard focus.
 
+import { fromAction, type Attachment } from 'svelte/attachments';
 import { tokenMs } from './tokens';
 
 export interface TooltipOptions {
@@ -23,7 +24,12 @@ function normalize(o: TooltipOptions | string): TooltipOptions {
   return typeof o === 'string' ? { text: o } : o;
 }
 
-export function tooltip(node: HTMLElement, initial: TooltipOptions | string) {
+/** `{@attach tooltip(() => text)}`: a function, so a changed text updates the tooltip in place. */
+export function tooltip(content: () => TooltipOptions | string): Attachment<HTMLElement> {
+  return fromAction(attachTooltip, content);
+}
+
+function attachTooltip(node: HTMLElement, initial: TooltipOptions | string) {
   let opts = normalize(initial);
   let timer: ReturnType<typeof setTimeout> | null = null;
 

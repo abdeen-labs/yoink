@@ -22,8 +22,7 @@
 </script>
 
 <div
-  class="bar"
-  class:raised
+  class={['bar', { raised }]}
   role="progressbar"
   aria-label={label}
   aria-valuemin={0}

@@ -36,13 +36,13 @@
   }
 </script>
 
-<div class="controls" class:maximized role="group" aria-label="Window">
+<div class={['controls', { maximized }]} role="group" aria-label="Window">
   <button
     type="button"
     class="ctrl"
     aria-label="Minimize"
     data-state={demo?.state}
-    use:tooltip={'Minimize'}
+    {@attach tooltip(() => 'Minimize')}
     onclick={() => act(() => backend.windowMinimize())}
   >
     <span class="circle"><Icon name="minimize" /></span>
@@ -52,7 +52,7 @@
     class="ctrl"
     aria-label={maximizeLabel}
     data-state={demo?.state}
-    use:tooltip={maximizeLabel}
+    {@attach tooltip(() => maximizeLabel)}
     onclick={() => act(() => backend.windowToggleMaximize())}
   >
     <span class="circle"><Icon name={maximized ? 'restore' : 'maximize'} /></span>
@@ -62,7 +62,7 @@
     class="ctrl close"
     aria-label="Close"
     data-state={demo?.state}
-    use:tooltip={'Close'}
+    {@attach tooltip(() => 'Close')}
     onclick={() => act(() => backend.windowClose())}
   >
     <span class="circle"><Icon name="close" /></span>

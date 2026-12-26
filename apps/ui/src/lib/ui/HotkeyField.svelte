@@ -142,8 +142,7 @@
 
 <button
   type="button"
-  class="hotkey"
-  class:capturing
+  class={['hotkey', { capturing }]}
   aria-labelledby={labelledBy}
   aria-pressed={capturing}
   {disabled}

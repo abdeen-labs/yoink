@@ -20,7 +20,7 @@
   let { value = $bindable(''), label, icon, type = 'text', el = $bindable(), compact = false, ...rest }: Props = $props();
 </script>
 
-<span class="field" class:with-icon={icon !== undefined} class:pill={type === 'search' || icon !== undefined} class:compact>
+<span class={['field', { 'with-icon': icon !== undefined, pill: type === 'search' || icon !== undefined, compact }]}>
   {#if icon}<span class="lead" aria-hidden="true"><Icon name={icon} /></span>{/if}
   <input bind:this={el} bind:value class="body" {type} aria-label={label} spellcheck="false" autocomplete="off" {...rest} />
 </span>

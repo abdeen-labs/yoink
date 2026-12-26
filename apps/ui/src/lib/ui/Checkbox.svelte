@@ -19,7 +19,7 @@
     $props();
 </script>
 
-<label class="checkbox" class:disabled>
+<label class={['checkbox', { disabled }]}>
   <span class="box">
     <input
       type="checkbox"

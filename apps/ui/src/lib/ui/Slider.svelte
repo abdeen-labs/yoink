@@ -224,9 +224,7 @@
 </script>
 
 <div
-  class="slider"
-  class:disabled
-  class:compact
+  class={['slider', { disabled, compact }]}
   style:--fill={fill}
   role="slider"
   tabindex={disabled ? -1 : 0}

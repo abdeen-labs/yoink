@@ -87,17 +87,13 @@
 <div class="sizes">
   <div class="tiles" role="radiogroup" aria-labelledby={labelledby} aria-disabled={disabled || undefined} tabindex="-1" {onkeydown}>
     {#each PRESET_ROWS as def, i (def.id)}
-      {@const selected = presetId === def.id}
-      {@const line = lines[i] ?? { text: '', warn: false }}
-      {@const sticker = STICKERS[def.id]}
+      {const selected = $derived(presetId === def.id)}
+      {const line = $derived(lines[i] ?? { text: '', warn: false })}
+      {const sticker = $derived(STICKERS[def.id])}
       <!-- svelte-ignore a11y_click_events_have_key_events: the group handles the arrow keys -->
       <div
         bind:this={tileEls[i]}
-        class="tile"
-        class:full={def.id === 'full'}
-        class:custom={def.id === 'custom'}
-        class:selected
-        class:off={disabled}
+        class={['tile', { full: def.id === 'full', custom: def.id === 'custom', selected, off: disabled }]}
         role="radio"
         aria-checked={selected}
         aria-disabled={disabled || undefined}
@@ -125,7 +121,7 @@
               />
             </span>
           {:else}
-            <span class="plan small" class:warn={line.warn} id="{idPrefix}-{def.id}-plan">{line.text}</span>
+            <span class={['plan small', { warn: line.warn }]} id="{idPrefix}-{def.id}-plan">{line.text}</span>
           {/if}
         </div>
         {#if def.id === 'full'}<span class="size num">{fullSize}</span>{/if}
@@ -138,7 +134,7 @@
 
   <!-- Always 32 px high, so nothing below moves. -->
   <div class="detail">
-    <span class="what small" class:warn={detail.warn}>{detail.text}</span>
+    <span class={['what small', { warn: detail.warn }]}>{detail.text}</span>
     {#if detail.size}<span class="est num">{detail.size}</span>{/if}
   </div>
 </div>

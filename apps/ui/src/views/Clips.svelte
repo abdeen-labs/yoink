@@ -782,8 +782,7 @@
     {:else if page === 'grid'}
       <!-- svelte-ignore a11y_interactive_supports_focus (focus is on the options: roving tabindex) -->
       <div
-        class="days"
-        class:room={barShown}
+        class={['days', { room: barShown }]}
         role="listbox"
         aria-label="Clips"
         aria-multiselectable="true"
@@ -835,7 +834,7 @@
       </div>
     {/if}
     {#if marquee.box}
-      {@const b = marquee.box}
+      {const b = $derived(marquee.box)}
       <div
         class="box"
         aria-hidden="true"

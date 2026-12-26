@@ -10,6 +10,11 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Changed
+
+- The libraries Yoink is built with are updated to their latest versions. Yoink looks and works the
+  same as before.
+
 ## [0.7.0] - 2026-12-23
 
 ### Added

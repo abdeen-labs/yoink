@@ -928,11 +928,11 @@
     </div>
     <div class="surface bg-1 setting-rows">
       {#each ABOUT_CASES as c (c.name)}
-        {@const line = aboutState(c.status)}
+        {const line = $derived(aboutState(c.status))}
         <SettingRow label="Version · {c.name}">
           {#snippet children()}
             <span class="num">{c.status.current}</span>
-            {#if line}<span class="small" class:muted={line.tone === 'muted'} class:about-news={line.tone === 'news'} class:about-err={line.tone === 'err'}>{line.text}</span>{/if}
+            {#if line}<span class={['small', { muted: line.tone === 'muted', 'about-news': line.tone === 'news', 'about-err': line.tone === 'err' }]}>{line.text}</span>{/if}
           {/snippet}
           {#snippet below()}
             {#if c.status.channel === 'off'}

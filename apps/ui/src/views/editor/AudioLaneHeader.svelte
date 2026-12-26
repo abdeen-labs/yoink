@@ -59,8 +59,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the
      lane is also focused by the keys 1-3 and by focusing any of its controls. -->
 <div
-  class="header"
-  class:focused
+  class={['header', { focused }]}
   onpointerdown={() => (editor.focusLane = lane)}
   onfocusin={() => (editor.focusLane = lane)}
 >
@@ -73,7 +72,7 @@
       aria-pressed={edit.muted}
       disabled={locked}
       aria-label="Mute {track.name}"
-      use:tooltip={{ text: 'Mute', shortcut: 'M' }}
+      {@attach tooltip(() => ({ text: 'Mute', shortcut: 'M' }))}
       onclick={() => editor.toggleMute(lane)}>M</button
     >
     <button
@@ -82,7 +81,7 @@
       aria-pressed={edit.solo}
       disabled={locked}
       aria-label="Solo {track.name}"
-      use:tooltip={{ text: 'Solo', shortcut: 'S' }}
+      {@attach tooltip(() => ({ text: 'Solo', shortcut: 'S' }))}
       onclick={() => editor.toggleSolo(lane)}>S</button
     >
   </div>

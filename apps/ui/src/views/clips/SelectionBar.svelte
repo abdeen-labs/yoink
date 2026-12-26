@@ -109,7 +109,7 @@
       <Button bind:el={exportEl} variant="primary" icon="sparkle" disabled={!canExport} onclick={(e) => onexport(e.currentTarget)}>
         Export…
       </Button>
-      <span class="tip" use:tooltip={SHARE_TIP}><Button icon="share" disabled={!canExport} onclick={onshare}>Share</Button></span>
+      <span class="tip" {@attach tooltip(() => SHARE_TIP)}><Button icon="share" disabled={!canExport} onclick={onshare}>Share</Button></span>
       <Button icon="copy" disabled={!canCopy} onclick={oncopy}>Copy</Button>
       <Button icon="folder" label="Show in folder" onclick={onreveal} />
       <Button icon="trash" onclick={(e) => ondelete(e.currentTarget)}>Delete</Button>

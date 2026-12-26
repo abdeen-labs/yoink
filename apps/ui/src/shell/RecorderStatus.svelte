@@ -76,8 +76,8 @@
   data-state={dataState}
   onclick={() => (open = !open)}
 >
-  <span class="dot {dot.tone}" class:ring={dot.ring} aria-hidden="true"></span>
-  <span class="word label" class:warn-word={soundOnly}>{word}</span>
+  <span class={['dot', dot.tone, { ring: dot.ring }]} aria-hidden="true"></span>
+  <span class={['word label', { 'warn-word': soundOnly }]}>{word}</span>
   {#if details}<span class="details num">{details}</span>{/if}
 </button>
 

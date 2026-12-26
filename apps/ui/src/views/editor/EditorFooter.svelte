@@ -58,9 +58,9 @@
     <span class="value">{formatDurationPrecise(duration)}</span>
   </span>
   <span class="hints" aria-hidden="true">
-    <span class="hint" class:gone={shown < 1} bind:this={hintEls[0]}><Keys combo="Space" /> play</span>
-    <span class="hint" class:gone={shown < 2} bind:this={hintEls[1]}>· <Keys combo="I" /><Keys combo="O" /> trim</span>
-    <span class="hint" class:gone={shown < 3} bind:this={hintEls[2]}>· <Keys combo="←" /><Keys combo="→" /> frame</span>
+    <span class={['hint', { gone: shown < 1 }]} bind:this={hintEls[0]}><Keys combo="Space" /> play</span>
+    <span class={['hint', { gone: shown < 2 }]} bind:this={hintEls[1]}>· <Keys combo="I" /><Keys combo="O" /> trim</span>
+    <span class={['hint', { gone: shown < 3 }]} bind:this={hintEls[2]}>· <Keys combo="←" /><Keys combo="→" /> frame</span>
   </span>
   <span class="estimate" bind:this={rightEl}>
     {#if estimate}<span class="sr-only">Estimated size at full quality</span>≈ <span class="value">{estimate}</span>{/if}

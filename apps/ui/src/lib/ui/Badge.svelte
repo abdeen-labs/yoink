@@ -23,7 +23,7 @@
   const tone = $derived(typeof track === 'number' ? 'other' : track);
 </script>
 
-<span class="badge {tone}" class:small aria-hidden="true">
+<span class={['badge', tone, { small }]} aria-hidden="true">
   {#if icon}
     <Icon name={icon} size={small ? 'var(--track-badge-icon-s)' : 'var(--track-badge-icon)'} />
   {:else}

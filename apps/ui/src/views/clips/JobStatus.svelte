@@ -68,7 +68,7 @@
     </div>
   </Popover>
 {:else if batchExport.phase === 'done' && done}
-  {@const o = done.outcome}
+  {const o = $derived(done.outcome)}
   <div class="result" role="status">
     <span class="buddy">
       <Buddy pose={o.success ? 'yay' : 'oops'} size="var(--buddy-s)" />

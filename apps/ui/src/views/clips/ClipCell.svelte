@@ -214,9 +214,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions (hover scrub is a pointer-only preview) -->
   <div
     bind:this={thumbEl}
-    class="thumb"
-    class:selected
-    class:hover={demo?.includes('hover')}
+    class={['thumb', { selected, hover: demo?.includes('hover') }]}
     onpointerenter={onEnter}
     onpointerleave={onLeave}
     onpointermove={onMove}
@@ -234,14 +232,14 @@
       <span class="duration num-s" aria-hidden="true">{formatDuration(clip.duration_s)}</span>
     {/if}
     {#if oncheck}
-      <span class="check-slot" class:shown={selected || selecting}><Check on={selected} onThumb onclick={() => oncheck?.()} /></span>
+      <span class={['check-slot', { shown: selected || selecting }]}><Check on={selected} onThumb onclick={() => oncheck?.()} /></span>
     {/if}
     {#if onshare && clip.readable}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (a pointer shortcut; the menu has it for the keyboard) -->
       <span
         class="share"
         aria-hidden="true"
-        use:tooltip={SHARE_TIP}
+        {@attach tooltip(() => SHARE_TIP)}
         onclick={(e) => {
           e.stopPropagation();
           onshare?.();
@@ -249,7 +247,7 @@
       >
     {/if}
     {#if frozen}
-      <span class="frozen micro" aria-hidden="true" use:tooltip={FROZEN_BADGE_TIP}>{FROZEN_BADGE}</span>
+      <span class="frozen micro" aria-hidden="true" {@attach tooltip(() => FROZEN_BADGE_TIP)}>{FROZEN_BADGE}</span>
     {/if}
   </div>
 

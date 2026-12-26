@@ -113,11 +113,11 @@
         </div>
         <ul class="tracks">
           {#each tracks as track, i (track.index)}
-            {@const state = trackState(i)}
+            {const state = $derived(trackState(i))}
             <li class="line track">
               <Badge track={track.role === 'other' ? i + 1 : track.role} small />
               <span class="body track-name">{track.name}</span>
-              <span class="num gain" class:quiet={state === 'Muted' || state === 'Silent'}>{state}</span>
+              <span class={['num gain', { quiet: state === 'Muted' || state === 'Silent' }]}>{state}</span>
             </li>
           {/each}
         </ul>

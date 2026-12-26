@@ -17,7 +17,7 @@
   let { label, onremove, removeLabel, disabled = false, subtle = false }: Props = $props();
 </script>
 
-<span class="chip small" class:removable={onremove !== undefined} class:subtle class:disabled>
+<span class={['chip small', { removable: onremove !== undefined, subtle, disabled }]}>
   <span class="text">{label}</span>
   {#if onremove}
     <button type="button" class="remove" aria-label={removeLabel ?? `Remove ${label}`} {disabled} onclick={onremove}>

@@ -160,7 +160,7 @@
       />
     {/snippet}
     {#snippet below()}
-      <span class="small help" class:dim={!enabled(role)}>Records everything that plays on this output.</span>
+      <span class={['small help', { dim: !enabled(role) }]}>Records everything that plays on this output.</span>
       {#if warn}
         <span class="small warn">Game and Comms record the same output, so both tracks hold the same sound.</span>
       {/if}

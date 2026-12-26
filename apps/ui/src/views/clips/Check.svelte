@@ -30,9 +30,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (a pointer shortcut; the keys are the grid's) -->
 <span
-  class="check"
-  class:on
-  class:thumb={onThumb}
+  class={['check', { on, thumb: onThumb }]}
   aria-hidden="true"
   onclick={click}
 >

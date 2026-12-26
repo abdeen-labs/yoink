@@ -79,7 +79,7 @@
       </div>
     </Popover>
   {:else if phase === 'done' && exportPanel.done}
-    {@const done = exportPanel.done}
+    {const done = $derived(exportPanel.done)}
     <div class="result" role="status">
       <span class="buddy">
         <Buddy pose="yay" size="var(--buddy-m)" />
@@ -100,7 +100,7 @@
       <Button bind:el={doneEl} large onclick={() => exportPanel.dismiss()}>Done</Button>
     </div>
   {:else if phase === 'failed' && exportPanel.failure}
-    {@const failure = exportPanel.failure}
+    {const failure = $derived(exportPanel.failure)}
     <div class="failed" role="alert">
       <div class="result">
         <span class="buddy"><Buddy pose="oops" size="var(--buddy-s)" /></span>
@@ -116,7 +116,7 @@
           aria-controls="export-details"
           onclick={() => (showDetails = !showDetails)}
         >
-          <span class="chevron" class:open={showDetails}><Icon name="chevron-down" /></span>
+          <span class={['chevron', { open: showDetails }]}><Icon name="chevron-down" /></span>
           Details
         </button>
         {#if showDetails}

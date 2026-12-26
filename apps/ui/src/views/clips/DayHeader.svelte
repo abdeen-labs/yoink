@@ -30,7 +30,7 @@
   <span class="name title-s" {id}>{label}</span>
   <span class="count num-s" aria-hidden="true">{count}</span>
   {#if onselectday}
-    <span class="check-slot" class:shown={selecting}>
+    <span class={['check-slot', { shown: selecting }]}>
       <Check on={allSelected} onclick={() => onselectday?.()} />
     </span>
   {/if}

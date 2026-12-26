@@ -36,7 +36,7 @@ log 0.4.35
     License:  MIT OR Apache-2.0
     Upstream: https://github.com/rust-lang/log
 
-thiserror 2.0.21
+thiserror 2.0.24
     License:  MIT OR Apache-2.0
     Upstream: https://github.com/dtolnay/thiserror
 
@@ -68,7 +68,7 @@ semver 1.0.28
     License:  MIT OR Apache-2.0
     Upstream: https://github.com/dtolnay/semver
 
-tokio 1.54.2
+tokio 1.55.0
     License:  MIT
     Upstream: https://github.com/tokio-rs/tokio
 
@@ -80,31 +80,31 @@ npm packages (direct dependencies of the UI, apps/ui)
     License:  Apache-2.0 OR MIT
     Upstream: https://github.com/tauri-apps/tauri
 
-svelte 5.61.1
+svelte 5.63.0
     License:  MIT
     Upstream: https://github.com/sveltejs/svelte
-
-clsx 2.1.1 (used by the svelte runtime, compiled into the UI)
-    License:  MIT
-    Upstream: https://github.com/lukeed/clsx
 
 esm-env 1.2.2 (used by the svelte runtime, compiled into the UI)
     License:  MIT
     Upstream: https://github.com/benmccann/esm-env
 
-vite 8.4.4 (build tool)
+vite 8.4.6 (build tool)
     License:  MIT
     Upstream: https://github.com/vitejs/vite
 
-@sveltejs/vite-plugin-svelte 7.3.3 (build tool)
+@sveltejs/vite-plugin-svelte 7.4.0 (build tool)
     License:  MIT
     Upstream: https://github.com/sveltejs/vite-plugin-svelte
 
-typescript 6.0.3 (build tool)
+typescript 7.1.2 (build tool)
     License:  Apache-2.0
     Upstream: https://github.com/microsoft/TypeScript
 
-svelte-check 4.8.1 (build tool)
+svelte-check 4.8.2 (build tool)
+    License:  MIT
+    Upstream: https://github.com/sveltejs/language-tools
+
+@sveltejs/ts-content-mapper 0.2.2 (build tool: lets TypeScript check the Svelte files)
     License:  MIT
     Upstream: https://github.com/sveltejs/language-tools
 

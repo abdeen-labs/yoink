@@ -108,7 +108,7 @@
   }
 </script>
 
-<span class="field" class:disabled class:compact data-state={dataState}>
+<span class={['field', { disabled, compact }]} data-state={dataState}>
   <input
     bind:this={el}
     bind:value={text}

@@ -148,7 +148,7 @@
   <div class="actions" data-tauri-drag-region>
     <InlineStatus message={editor.status} />
     <Button icon="folder" label="Show in folder" disabled={!clip} onclick={reveal} />
-    <span class="export-wrap" class:missing={editor.ffmpegMissing} use:tooltip={editor.ffmpegMissing ? 'FFmpeg was not found' : SHARE_TIP}>
+    <span class={['export-wrap', { missing: editor.ffmpegMissing }]} {@attach tooltip(() => editor.ffmpegMissing ? 'FFmpeg was not found' : SHARE_TIP)}>
       <Button
         icon="share"
         disabled={!open || editor.ffmpegMissing || batchExport.busy || exportPanel.busy}
@@ -157,7 +157,7 @@
         Share
       </Button>
     </span>
-    <span class="export-wrap" class:missing={editor.ffmpegMissing} use:tooltip={editor.ffmpegMissing ? 'FFmpeg was not found' : ''}>
+    <span class={['export-wrap', { missing: editor.ffmpegMissing }]} {@attach tooltip(() => editor.ffmpegMissing ? 'FFmpeg was not found' : '')}>
       <Button
         id={EXPORT_BUTTON_ID}
         variant="primary"
