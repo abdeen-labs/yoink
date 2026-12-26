@@ -9,6 +9,7 @@
 //! - `WM_TIMER` [`TIMER_ID`]: the 250 ms supervision tick (stats and status every fourth);
 //! - `WM_TIMER` [`METER_TIMER_ID`]: the 100 ms meter tick, only while meters are subscribed;
 //! - `WM_HOTKEY` [`crate::hotkey::HOTKEY_ID`]: the save hotkey;
+//! - `WM_HOTKEY` [`crate::hotkey::FOLDER_HOTKEY_ID`]: the hotkey that opens the clips folder;
 //! - [`WM_APP_IPC`]: requests or disconnects arrived from the IPC thread;
 //! - [`WM_APP_SAVED`]: a save finished (posted from the saver thread);
 //! - [`WM_APP_KICK`]: run supervision now (start a pipeline without waiting for the tick);
@@ -322,6 +323,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_HOTKEY if wp.0 as i32 == crate::hotkey::HOTKEY_ID => {
             with_app(|a| a.on_hotkey());
+            LRESULT(0)
+        }
+        WM_HOTKEY if wp.0 as i32 == crate::hotkey::FOLDER_HOTKEY_ID => {
+            with_app(|a| a.on_folder_hotkey());
             LRESULT(0)
         }
         WM_APP_HOOK => {

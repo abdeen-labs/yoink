@@ -162,6 +162,7 @@ const lowerList = (l: string[]) => [...new Set(l.map((x) => x.trim().toLowerCase
 function sanitized(s: Settings): Settings {
   const out = structuredClone(s);
   out.replay.seconds = Math.min(600, Math.max(5, Math.round(out.replay.seconds)));
+  if (out.replay.folder_hotkey === out.replay.hotkey) out.replay.folder_hotkey = null;
   out.video.bitrate_kbps = Math.min(150000, Math.max(2000, Math.round(out.video.bitrate_kbps)));
   out.audio.mic.gain_db = Math.min(20, Math.max(-20, out.audio.mic.gain_db));
   out.audio.comms.apps = lowerList(out.audio.comms.apps);
@@ -285,6 +286,9 @@ export function createMockSettings(switches: Set<SettingsSwitch>, hooks: MockSet
       ...st,
       warnings,
       hotkey: { combo: s.replay.hotkey, registered, mode: s.replay.hotkey_mode },
+      folder_hotkey: s.replay.folder_hotkey
+        ? { combo: s.replay.folder_hotkey, registered: !suspended && !mock.hotkeyTaken, mode: 'register' }
+        : null,
       video: st.video && { ...st.video, width, height, fps: s.video.fps, bitrate_kbps: s.video.bitrate_kbps },
       buffer: {
         ...st.buffer,

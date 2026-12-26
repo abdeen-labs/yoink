@@ -87,6 +87,7 @@ export function statusFixture(scenario: MockScenario): RecorderStatus | null {
       mic: { enabled: true, feeds: 1, description: 'Microphone (USB Audio)' },
     },
     hotkey: { combo: 'Alt+S', registered: true, mode: 'register' },
+    folder_hotkey: null,
     clips_dir: CLIPS_DIR,
   };
   switch (scenario) {

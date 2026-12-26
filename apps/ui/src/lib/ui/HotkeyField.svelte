@@ -4,8 +4,8 @@
   A hotkey field (ui-spec 8 Hotkey, 8.1). At rest it shows the combination as keycaps. A click,
   Enter or Space starts capture: "Press a key combination", held modifiers as keycaps, and the
   combination is taken when a non-modifier key goes down (checked by `check`; a refusal shows
-  its reason and capture goes on). Escape cancels, Backspace puts the default back, Tab or a
-  click elsewhere leaves. Keys pressed during capture go nowhere else (Ctrl+1 is a combination
+  its reason and capture goes on). Escape cancels, Backspace puts the default back (or takes the
+  hotkey away where the default is none), Tab or a click elsewhere leaves. Keys pressed during capture go nowhere else (Ctrl+1 is a combination
   here, not a view switch). It looks like a text field (ui-spec 3): the keycaps sit 4 px in from
   its border, so their corners follow the field's.
 -->
@@ -19,9 +19,9 @@
   import Keys from './Keys.svelte';
 
   interface Props {
-    /** The canonical combination, such as `Alt+F8`. */
+    /** The canonical combination, such as `Alt+F8`; empty when there is none. */
     value: string;
-    /** Backspace during capture restores this. */
+    /** Backspace during capture restores this; empty means no hotkey. */
     defaultValue: string;
     /** The recorder's rules for a captured `Ctrl+Alt+KeyC` (modifiers + `KeyboardEvent.code`). */
     check: (text: string) => Promise<HotkeyCheck>;
@@ -127,7 +127,8 @@
       return;
     }
     if (mods.length === 0 && e.code === 'Backspace') {
-      take(defaultValue);
+      if (defaultValue === '') take('');
+      else void tryCombo(defaultValue);
       return;
     }
     void tryCombo([...mods, e.code].join('+'));
@@ -159,6 +160,8 @@
     {:else}
       <span class="prompt body">Press a key combination</span>
     {/if}
+  {:else if value === ''}
+    <span class="prompt body">Click to set</span>
   {:else}
     <Keys combo={value} />
   {/if}

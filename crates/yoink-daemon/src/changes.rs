@@ -16,7 +16,7 @@ use yoink_proto::settings::Settings;
 pub struct Changes {
     /// Restart the pipeline.
     pub restart: bool,
-    /// Re-register the hotkey (`replay.hotkey`).
+    /// Re-register the hotkeys (`replay.hotkey`, `replay.folder_hotkey`).
     pub hotkey: bool,
     /// `replay.hotkey_mode`.
     pub hotkey_mode: bool,
@@ -56,7 +56,8 @@ pub fn classify(old: &Settings, new: &Settings) -> Changes {
     let audio = a.mic != b.mic || a.comms != b.comms || a.game != b.game;
     Changes {
         restart,
-        hotkey: old.replay.hotkey != new.replay.hotkey,
+        hotkey: old.replay.hotkey != new.replay.hotkey
+            || old.replay.folder_hotkey != new.replay.folder_hotkey,
         hotkey_mode: old.replay.hotkey_mode != new.replay.hotkey_mode,
         clips_dir: old.general.clips_dir != new.general.clips_dir,
         cursor: !restart && old.capture.cursor != new.capture.cursor,
@@ -171,6 +172,10 @@ mod tests {
                 hotkey: true,
                 ..Default::default()
             }
+        );
+        assert_eq!(
+            one(|s| s.replay.folder_hotkey = Some("Ctrl+Alt+O".into())),
+            c
         );
         assert!(one(|s| s.replay.hotkey_mode = HotkeyMode::Hook).hotkey_mode);
         assert!(one(|s| s.general.clips_dir = Some(r"D:\Clips".into())).clips_dir);

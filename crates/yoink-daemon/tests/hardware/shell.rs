@@ -7,7 +7,7 @@
 
 use serde_json::json;
 use yoink_proto::settings::HotkeyMode;
-use yoink_proto::status::{ClipSaved, RecorderState};
+use yoink_proto::status::{ClipSaved, RecorderState, RecorderStatus};
 
 use super::ipc::{log_text, settings_file, shutdown, test_settings, thread_count};
 use super::pipe_client::*;
@@ -93,7 +93,8 @@ fn store_settings(dir: &DataDir, s: &yoink_proto::settings::Settings) {
     yoink_proto::settings::store::save(&settings_file(dir), s).unwrap();
 }
 
-/// `replay.hotkey_mode` to `hook` and back at run time, and `hotkey.suspend` in hook mode.
+/// `replay.hotkey_mode` to `hook` and back at run time, and `hotkey.suspend` in hook mode. The clips
+/// folder hotkey is registered in both modes and suspended with the save hotkey (it is never pressed).
 #[test]
 #[ignore = "hardware"]
 fn hw_hook_mode() {
@@ -111,12 +112,16 @@ fn hw_hook_mode() {
     // Register -> hook.
     let mut s = test_settings();
     s.replay.hotkey_mode = HotkeyMode::Hook;
+    s.replay.folder_hotkey = Some("Ctrl+Alt+Shift+F23".into());
+    let folder = |s: &RecorderStatus| s.folder_hotkey.as_ref().is_some_and(|h| h.registered);
+    assert_eq!(c.status().folder_hotkey, None);
     let r = c.call("settings.set", json!({"settings": s})).unwrap();
     assert_eq!(r["restarted"], false);
     let st = wait_status(&mut c, Duration::from_secs(5), |s| {
         s.hotkey.mode == HotkeyMode::Hook
     });
     assert!(st.hotkey.registered, "{st:?}");
+    assert!(folder(&st), "{st:?}");
     assert!(st.warnings.is_empty(), "{st:?}");
     assert_eq!(st.state, RecorderState::Buffering);
     let hooked = wait_threads(pid, base + 1, Duration::from_secs(2));
@@ -136,6 +141,7 @@ fn hw_hook_mode() {
         .unwrap();
     let st = c.status();
     assert!(!st.hotkey.registered && st.warnings.is_empty(), "{st:?}");
+    assert!(!folder(&st), "{st:?}");
     assert_eq!(st.hotkey.mode, HotkeyMode::Hook);
     let suspended = wait_threads(pid, base, Duration::from_secs(2));
     wait_log(
@@ -149,6 +155,7 @@ fn hw_hook_mode() {
     // Released by the disconnect: the hook is back.
     drop(h);
     let st = wait_status(&mut c, Duration::from_secs(5), |s| s.hotkey.registered);
+    assert!(folder(&st), "{st:?}");
     assert_eq!(st.hotkey.mode, HotkeyMode::Hook);
     assert_eq!(
         wait_threads(pid, base + 1, Duration::from_secs(2)),
@@ -163,7 +170,7 @@ fn hw_hook_mode() {
     let st = wait_status(&mut c, Duration::from_secs(5), |s| {
         s.hotkey.mode == HotkeyMode::Register
     });
-    assert!(st.hotkey.registered, "{st:?}");
+    assert!(st.hotkey.registered && folder(&st), "{st:?}");
     let back = wait_threads(pid, base, Duration::from_secs(2));
     let log = wait_log(
         &dir,

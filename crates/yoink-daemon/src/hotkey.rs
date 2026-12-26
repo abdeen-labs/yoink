@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright 2026 Abdeen Industries
 
-//! The save hotkey (architecture 11.3, D-36): `RegisterHotKey` on the main window
+//! The hotkeys. The save hotkey (architecture 11.3, D-36): `RegisterHotKey` on the main window
 //! (`replay.hotkey_mode = "register"`) or a low-level keyboard hook on a thread of its own
 //! (`"hook"`), re-installed when the setting changes, and suspended while a UI captures a new
 //! combination (`hotkey.suspend`). Main thread only.
+//!
+//! The optional hotkey that opens the clips folder (`replay.folder_hotkey`, D-63) is always
+//! registered, in both modes: Windows lets a program bring a window to the front when its
+//! registered hotkey was pressed, and not when its keyboard hook saw a key. It is suspended
+//! together with the save hotkey.
 //!
 //! The manager's logic (mode changes, suspension by several clients, failures) is separate from
 //! the two system mechanisms, which sit behind [`HotkeyBackend`].
@@ -22,16 +27,18 @@ use yoink_shell::{HookThread, Mods};
 
 use crate::ipc::ClientId;
 
-/// The hotkey id on the main window.
+/// The save hotkey's id on the main window.
 pub const HOTKEY_ID: i32 = 1;
+/// The id of the hotkey that opens the clips folder.
+pub const FOLDER_HOTKEY_ID: i32 = 2;
 
 /// The two system mechanisms. Each `install` either puts the hotkey in place or reports why not;
 /// each `remove` takes away what the matching `install` put in place (and is only called then).
 pub trait HotkeyBackend {
-    /// `RegisterHotKey` on the main window.
-    fn register(&mut self, hk: &Hotkey) -> Result<(), String>;
-    /// `UnregisterHotKey`.
-    fn unregister(&mut self);
+    /// `RegisterHotKey` on the main window, as `id`.
+    fn register(&mut self, id: i32, hk: &Hotkey) -> Result<(), String>;
+    /// `UnregisterHotKey` of `id`.
+    fn unregister(&mut self, id: i32);
     /// Starts the hook thread. Returns a short description for the log.
     fn start_hook(&mut self, hk: &Hotkey) -> Result<String, String>;
     /// Stops the hook thread (removing the hook).
@@ -68,16 +75,15 @@ pub fn hook_mods(hk: &Hotkey) -> Mods {
 }
 
 impl HotkeyBackend for Win32Hotkeys {
-    fn register(&mut self, hk: &Hotkey) -> Result<(), String> {
+    fn register(&mut self, id: i32, hk: &Hotkey) -> Result<(), String> {
         let mods = HOT_KEY_MODIFIERS(hk.register_modifiers()) | MOD_NOREPEAT;
         // SAFETY: `hwnd` is our window, on this thread; WM_HOTKEY is posted to it.
-        unsafe { RegisterHotKey(Some(self.hwnd), HOTKEY_ID, mods, hk.vk) }
-            .map_err(|e| e.to_string())
+        unsafe { RegisterHotKey(Some(self.hwnd), id, mods, hk.vk) }.map_err(|e| e.to_string())
     }
 
-    fn unregister(&mut self) {
+    fn unregister(&mut self, id: i32) {
         // SAFETY: the hotkey registered on our window by `register`.
-        let _ = unsafe { UnregisterHotKey(Some(self.hwnd), HOTKEY_ID) };
+        let _ = unsafe { UnregisterHotKey(Some(self.hwnd), id) };
     }
 
     fn start_hook(&mut self, hk: &Hotkey) -> Result<String, String> {
@@ -96,7 +102,7 @@ impl HotkeyBackend for Win32Hotkeys {
     }
 }
 
-/// Registration state of the save hotkey.
+/// Registration state of the save hotkey and of the one that opens the clips folder.
 pub struct HotkeyManager<B: HotkeyBackend = Win32Hotkeys> {
     backend: B,
     console: bool,
@@ -106,19 +112,23 @@ pub struct HotkeyManager<B: HotkeyBackend = Win32Hotkeys> {
     mode: HotkeyMode,
     /// What is in place right now: `Some(mode)` after a successful install.
     active: Option<HotkeyMode>,
+    /// The hotkey that opens the clips folder, if one is set.
+    folder: Option<Hotkey>,
+    /// It is registered right now.
+    folder_active: bool,
     /// Clients holding a suspension.
     suspended_by: BTreeSet<ClientId>,
 }
 
 impl HotkeyManager<Win32Hotkeys> {
-    /// Puts the hotkey of `settings` in place on `hwnd`; in hook mode the hook posts `hook_msg`.
+    /// Puts the hotkeys of `settings` in place on `hwnd`; in hook mode the hook posts `hook_msg`.
     pub fn new(hwnd: HWND, hook_msg: u32, settings: &Settings, console: bool) -> Self {
         Self::with_backend(Win32Hotkeys::new(hwnd, hook_msg), settings, console)
     }
 }
 
 impl<B: HotkeyBackend> HotkeyManager<B> {
-    /// A manager on `backend`, with the hotkey of `settings` put in place.
+    /// A manager on `backend`, with the hotkeys of `settings` put in place.
     pub fn with_backend(backend: B, settings: &Settings, console: bool) -> Self {
         let hotkey = settings.hotkey();
         let mut m = HotkeyManager {
@@ -128,29 +138,40 @@ impl<B: HotkeyBackend> HotkeyManager<B> {
             combo: hotkey.to_string(),
             mode: settings.replay.hotkey_mode,
             active: None,
+            folder: settings.folder_hotkey(),
+            folder_active: false,
             suspended_by: BTreeSet::new(),
         };
         m.install();
         m
     }
 
-    /// Takes the hotkey and mode of `settings`: removes what is in place and installs the new
-    /// one (unless suspended). A failure leaves the hotkey not in place; it is reported in
+    /// Takes the hotkeys and mode of `settings`: removes what is in place and installs the new
+    /// ones (unless suspended). A failure leaves that hotkey not in place; it is reported in
     /// status.
     pub fn update(&mut self, settings: &Settings) {
         self.remove();
         self.hotkey = settings.hotkey();
         self.combo = self.hotkey.to_string();
         self.mode = settings.replay.hotkey_mode;
+        self.folder = settings.folder_hotkey();
         if self.suspended_by.is_empty() {
             self.install();
         }
     }
 
     fn install(&mut self) {
+        self.install_save();
+        self.install_folder();
+    }
+
+    fn install_save(&mut self) {
         let hk = self.hotkey;
         let r = match self.mode {
-            HotkeyMode::Register => self.backend.register(&hk).map(|()| "registered".to_owned()),
+            HotkeyMode::Register => self
+                .backend
+                .register(HOTKEY_ID, &hk)
+                .map(|()| "registered".to_owned()),
             HotkeyMode::Hook => self
                 .backend
                 .start_hook(&hk)
@@ -181,10 +202,29 @@ impl<B: HotkeyBackend> HotkeyManager<B> {
         }
     }
 
+    fn install_folder(&mut self) {
+        let Some(hk) = self.folder else {
+            return;
+        };
+        match self.backend.register(FOLDER_HOTKEY_ID, &hk) {
+            Ok(()) => {
+                self.folder_active = true;
+                log::info!("clips folder hotkey {hk} registered");
+            }
+            Err(e) => log::warn!(
+                "clips folder hotkey {hk} could not be registered ({e}); another program may own it"
+            ),
+        }
+    }
+
     fn remove(&mut self) {
+        if std::mem::take(&mut self.folder_active) {
+            self.backend.unregister(FOLDER_HOTKEY_ID);
+            log::info!("clips folder hotkey unregistered");
+        }
         match self.active.take() {
             Some(HotkeyMode::Register) => {
-                self.backend.unregister();
+                self.backend.unregister(HOTKEY_ID);
                 log::info!("hotkey {} unregistered", self.combo);
             }
             Some(HotkeyMode::Hook) => {
@@ -195,7 +235,7 @@ impl<B: HotkeyBackend> HotkeyManager<B> {
         }
     }
 
-    /// `hotkey.suspend` from `client`. The hotkey is taken away while at least one client
+    /// `hotkey.suspend` from `client`. The hotkeys are taken away while at least one client
     /// holds a suspension. Returns true when what is in place changed.
     pub fn suspend(&mut self, client: ClientId, suspended: bool) -> bool {
         let was = self.suspended_by.is_empty();
@@ -238,7 +278,16 @@ impl<B: HotkeyBackend> HotkeyManager<B> {
         }
     }
 
-    /// The hotkey should be in place and is not (`hotkey_unregistered`); never while suspended.
+    /// The status block of the hotkey that opens the clips folder, when one is set.
+    pub fn folder_status(&self) -> Option<HotkeyStatus> {
+        self.folder.map(|hk| HotkeyStatus {
+            combo: hk.to_string(),
+            registered: self.folder_active,
+            mode: HotkeyMode::Register,
+        })
+    }
+
+    /// The save hotkey should be in place and is not (`hotkey_unregistered`); never while suspended.
     pub fn failed(&self) -> bool {
         self.suspended_by.is_empty() && self.active.is_none()
     }
@@ -266,10 +315,21 @@ mod tests {
         hooked: bool,
         refuse_register: bool,
         refuse_hook: bool,
+        folder: bool,
+        refuse_folder: bool,
     }
 
     impl HotkeyBackend for Fake {
-        fn register(&mut self, hk: &Hotkey) -> Result<(), String> {
+        fn register(&mut self, id: i32, hk: &Hotkey) -> Result<(), String> {
+            if id == FOLDER_HOTKEY_ID {
+                self.calls.push(format!("register folder {hk}"));
+                assert!(!self.folder, "double install");
+                if self.refuse_folder {
+                    return Err("taken".into());
+                }
+                self.folder = true;
+                return Ok(());
+            }
             self.calls.push(format!("register {hk}"));
             assert!(!self.registered && !self.hooked, "double install");
             if self.refuse_register {
@@ -278,7 +338,13 @@ mod tests {
             self.registered = true;
             Ok(())
         }
-        fn unregister(&mut self) {
+        fn unregister(&mut self, id: i32) {
+            if id == FOLDER_HOTKEY_ID {
+                self.calls.push("unregister folder".into());
+                assert!(self.folder);
+                self.folder = false;
+                return;
+            }
             self.calls.push("unregister".into());
             assert!(self.registered);
             self.registered = false;
@@ -408,6 +474,80 @@ mod tests {
         assert!(m.release(7));
         assert_eq!(calls(&mut m), ["register Alt+F9"]);
         assert!(!m.failed());
+    }
+
+    #[test]
+    fn folder_hotkey_in_both_modes() {
+        let with = |save: &str, mode, folder: Option<&str>| {
+            let mut s = settings(save, mode);
+            s.replay.folder_hotkey = folder.map(Into::into);
+            s
+        };
+        // Off by default.
+        let mut m = HotkeyManager::with_backend(
+            Fake::default(),
+            &with("Alt+F8", HotkeyMode::Register, None),
+            false,
+        );
+        assert_eq!(calls(&mut m), ["register Alt+F8"]);
+        assert_eq!(m.folder_status(), None);
+
+        // Set while running.
+        m.update(&with("Alt+F8", HotkeyMode::Register, Some("Ctrl+Alt+O")));
+        assert_eq!(
+            calls(&mut m),
+            [
+                "unregister",
+                "register Alt+F8",
+                "register folder Ctrl+Alt+O"
+            ]
+        );
+        let s = m.folder_status().unwrap();
+        assert_eq!((s.combo.as_str(), s.registered), ("Ctrl+Alt+O", true));
+
+        // The two swap: both are taken away before either is put in place.
+        m.update(&with("Ctrl+Alt+O", HotkeyMode::Register, Some("Alt+F8")));
+        assert_eq!(
+            calls(&mut m),
+            [
+                "unregister folder",
+                "unregister",
+                "register Ctrl+Alt+O",
+                "register folder Alt+F8"
+            ]
+        );
+
+        // The save hotkey's hook mode leaves it registered.
+        m.update(&with("Ctrl+Alt+O", HotkeyMode::Hook, Some("Alt+F8")));
+        assert_eq!(
+            calls(&mut m),
+            [
+                "unregister folder",
+                "unregister",
+                "hook Ctrl+Alt+O",
+                "register folder Alt+F8"
+            ]
+        );
+        assert_eq!(m.folder_status().unwrap().mode, HotkeyMode::Register);
+
+        // Suspended and released together with the save hotkey.
+        assert!(m.suspend(1, true));
+        assert_eq!(calls(&mut m), ["unregister folder", "unhook"]);
+        assert!(!m.folder_status().unwrap().registered);
+        assert!(m.release(1));
+        assert_eq!(calls(&mut m), ["hook Ctrl+Alt+O", "register folder Alt+F8"]);
+
+        // Taken by another program: only its own status says so, and nothing is removed later.
+        m.backend.refuse_folder = true;
+        m.update(&with("Ctrl+Alt+O", HotkeyMode::Hook, Some("Alt+F9")));
+        assert!(!m.folder_status().unwrap().registered);
+        assert!(!m.failed());
+        calls(&mut m);
+        m.update(&with("Ctrl+Alt+O", HotkeyMode::Hook, None));
+        assert_eq!(calls(&mut m), ["unhook", "hook Ctrl+Alt+O"]);
+        assert_eq!(m.folder_status(), None);
+        m.shutdown();
+        assert_eq!(calls(&mut m), ["unhook"]);
     }
 
     #[test]

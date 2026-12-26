@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright 2026 Abdeen Industries -->
 <!--
-  The hotkey's rows in Settings, Recording (ui-spec 8, 8.1). Capture suspends the registered hotkey so pressing it does
-  not save a clip; leaving capture (or the view) restores it.
+  The hotkeys' rows in Settings, Recording (ui-spec 8, 8.1): the one that saves a clip, its mode, and the optional one
+  that opens the clips folder. Capture in either field suspends both hotkeys, so pressing one only sets it; leaving
+  capture (or the view) restores them.
 -->
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { backend, BackendError } from '../../lib/api';
-  import type { HotkeyMode } from '../../lib/api/types';
+  import type { HotkeyMode, HotkeyStatus } from '../../lib/api/types';
   import { recorder } from '../../lib/stores/recorder.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import HotkeyField, { type HotkeyCheck } from '../../lib/ui/HotkeyField.svelte';
@@ -23,6 +24,7 @@
   let capturing = $state(false);
   let suspended = false;
   let refusal: string | null = $state(null);
+  let folderRefusal: string | null = $state(null);
 
   function suspend(on: boolean) {
     if (on === suspended) return;
@@ -37,28 +39,37 @@
     suspend(active);
   }
 
-  // The view closing in the middle of a capture restores the hotkey too.
+  // The view closing in the middle of a capture restores the hotkeys too.
   onDestroy(() => suspend(false));
 
-  async function check(text: string): Promise<HotkeyCheck> {
+  /** The recorder's rules, and not the combination the other hotkey has (`taken` says so). */
+  async function check(text: string, other: string | null, taken: string): Promise<HotkeyCheck> {
     try {
       const r = await backend.hotkeyCheck(text);
+      if (r.canonical === other) return { ok: false, message: taken };
       return { ok: true, canonical: r.canonical };
     } catch (e) {
       return { ok: false, message: BackendError.from(e).message };
     }
   }
 
-  // The registration result, once the recorder runs the combination shown.
-  const hk = $derived(recorder.status?.hotkey ?? null);
-  const status: StatusMessage | null = $derived.by(() => {
-    if (refusal) return { text: refusal, tone: 'err' };
+  /** The registration result, once the recorder runs the combination and mode shown. */
+  function result(hk: HotkeyStatus | null | undefined, combo: string | null, mode: HotkeyMode): StatusMessage | null {
     if (capturing || !hk || !recorder.connection.connected) return null;
-    if (hk.combo !== s.replay.hotkey || hk.mode !== s.replay.hotkey_mode) return null;
+    if (hk.combo !== combo || hk.mode !== mode) return null;
     return hk.registered
       ? { text: 'Registered', tone: 'ok' }
       : { text: 'In use by another app', tone: 'err' };
-  });
+  }
+
+  const status: StatusMessage | null = $derived(
+    refusal ? { text: refusal, tone: 'err' } : result(recorder.status?.hotkey, s.replay.hotkey, s.replay.hotkey_mode),
+  );
+  const folderStatus: StatusMessage | null = $derived(
+    folderRefusal
+      ? { text: folderRefusal, tone: 'err' }
+      : result(recorder.status?.folder_hotkey, s.replay.folder_hotkey, 'register'),
+  );
 
   const modeOptions: { value: HotkeyMode; label: string }[] = [
     { value: 'register', label: 'Standard' },
@@ -77,7 +88,7 @@
     <HotkeyField
       value={s.replay.hotkey}
       defaultValue={DEFAULT_HOTKEY}
-      {check}
+      check={(text) => check(text, s.replay.folder_hotkey, 'Already opens your clips folder')}
       aria-labelledby={id}
       disabled={off}
       {oncapture}
@@ -100,6 +111,27 @@
       label="Hotkey mode"
       disabled={off}
       onchange={(v) => settingsStore.change((x) => (x.replay.hotkey_mode = v))}
+    />
+  {/snippet}
+</Row>
+
+<Row
+  label="Clips folder hotkey"
+  help="Opens your clips folder from anywhere. Backspace removes it."
+  paths={['replay.folder_hotkey']}
+  status={folderStatus}
+  keywords={['shortcut', 'key', 'open', 'exports', s.replay.folder_hotkey]}
+>
+  {#snippet children(id)}
+    <HotkeyField
+      value={s.replay.folder_hotkey ?? ''}
+      defaultValue=""
+      check={(text) => check(text, s.replay.hotkey, 'Already saves a clip')}
+      aria-labelledby={id}
+      disabled={off}
+      {oncapture}
+      onmessage={(m) => (folderRefusal = m)}
+      onchange={(combo) => settingsStore.change((x) => (x.replay.folder_hotkey = combo || null))}
     />
   {/snippet}
 </Row>

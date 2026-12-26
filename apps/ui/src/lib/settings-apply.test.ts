@@ -30,7 +30,7 @@ function base(): Settings {
   return {
     version: 1,
     general: { start_with_windows: true, clips_dir: null, save_toast: true, save_sound: false, save_sound_kind: 'glint', check_for_updates: true },
-    replay: { seconds: 30, hotkey: 'Alt+S', hotkey_mode: 'register' },
+    replay: { seconds: 30, hotkey: 'Alt+S', hotkey_mode: 'register', folder_hotkey: null },
     capture: { when: 'always', display: 'auto', cursor: true, mode: 'display' },
     video: {
       resolution: '1080p',
@@ -79,7 +79,7 @@ function base(): Settings {
   for (const p of ['replay.seconds', 'video.fps', 'video.bitrate_kbps', 'video.encoder', 'video.hdr_tonemap', 'capture.display', 'audio.bitrate_kbps']) {
     eq(restartsBuffer(p), true, `restarts: ${p}`);
   }
-  for (const p of ['replay.hotkey', 'replay.hotkey_mode', 'capture.when', 'capture.cursor', 'audio.mic.gain_db', 'audio.comms.apps', 'audio.comms.source', 'audio.comms.device', 'audio.game.source', 'audio.game.device', 'audio.game.exclude', 'games.never', 'performance.gpu_priority', 'general.clips_dir', 'export.dir', 'videos']) {
+  for (const p of ['replay.hotkey', 'replay.hotkey_mode', 'replay.folder_hotkey', 'capture.when', 'capture.cursor', 'audio.mic.gain_db', 'audio.comms.apps', 'audio.comms.source', 'audio.comms.device', 'audio.game.source', 'audio.game.device', 'audio.game.exclude', 'games.never', 'performance.gpu_priority', 'general.clips_dir', 'export.dir', 'videos']) {
     eq(restartsBuffer(p), false, `live: ${p}`);
   }
   eq(delayFor(['capture.cursor']), APPLY_DELAY_MS, '150 ms for a live change');

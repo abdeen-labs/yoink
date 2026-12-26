@@ -10,6 +10,11 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Added
+
+- **A hotkey for your clips folder.** Set one in Settings, Recording, **Clips folder hotkey**, and
+  it opens the folder from anywhere. There is none until you set it.
+
 ## [0.7.1] - 2026-12-26
 
 ### Changed

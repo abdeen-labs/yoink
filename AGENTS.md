@@ -512,6 +512,10 @@ not break without saying so.
   another program holds it. The setting is kept.
 - Compatibility mode watches with a low-level keyboard hook. It never takes keys away, and
   presses less than 0.8 s apart count as one.
+- The clips folder hotkey (`replay.folder_hotkey`) is off until the user sets one. It opens the same
+  folder as **Open clips folder** in the tray menu, and is registered with Windows in both modes: only
+  a registered hotkey lets the folder's window come to the front. It cannot be the combination that
+  saves a clip. When another program holds it, only its row in Settings says so.
 - The save notification sits at the bottom right of the recorded display, is kept out of clips,
   never takes focus, and is not shown over a game in exclusive fullscreen.
 - The save sound is off by default. There are three, Glint (the default choice), Bloop and

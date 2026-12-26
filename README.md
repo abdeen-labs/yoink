@@ -26,7 +26,7 @@ turn that off. It is free software under the Mozilla Public License 2.0.
 - **Instant replay.** Keeps the last 5 to 600 seconds (30 by default) as encoded video and audio
   in RAM.
 - **One hotkey.** `Alt+S` saves a clip, and you can change it. A compatibility mode covers games
-  that swallow ordinary hotkeys.
+  that swallow ordinary hotkeys. A second hotkey can open your clips folder, if you set one.
 - **Three audio tracks.** Game, voice chat and microphone are recorded separately, per app or per
   output device, so you can balance or mute them later.
 - **Game detection.** Clips are named after the game in front and sorted into a folder per game.
@@ -206,7 +206,7 @@ clears the selection.
 volumes you set for it in the editor. Each file is named after its clip, like a single export.
 A clip that is too long for the size is left out, and one that fails does not stop the others.
 
-### Changing the hotkey
+### Changing the hotkeys
 
 In **Settings, Recording**, click the **Hotkey** field and press the new combination. The line
 next to its name says "In use by another app" when another program already holds it.
@@ -216,6 +216,10 @@ next to its name says "In use by another app" when another program already holds
   `Alt+F9` and `Alt+F10`, which belong to NVIDIA's overlay.
 - If a game swallows the hotkey, set **Hotkey mode** to **Compatibility**. The key then still reaches
   the program in front.
+
+**Clips folder hotkey**, in the same place, opens your clips folder from anywhere; the exports
+folder is inside it unless you moved it. There is none until you set one, and Backspace in the field
+removes it. It always works the **Standard** way, whatever the hotkey mode is.
 
 ## Audio tracks
 

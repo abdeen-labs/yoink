@@ -105,6 +105,9 @@ pub struct ReplaySettings {
     pub hotkey: String,
     /// How the hotkey is detected.
     pub hotkey_mode: HotkeyMode,
+    /// Hotkey that opens the clips folder, in canonical form; `None` means there is none. Always
+    /// registered with Windows, whatever `hotkey_mode` says.
+    pub folder_hotkey: Option<String>,
 }
 
 /// How the replay hotkey is detected.
@@ -424,6 +427,7 @@ impl Default for ReplaySettings {
             seconds: 30,
             hotkey: DEFAULT_HOTKEY.to_owned(),
             hotkey_mode: HotkeyMode::Register,
+            folder_hotkey: None,
         }
     }
 }
@@ -541,7 +545,8 @@ lenient_struct!(GeneralSettings {
 lenient_struct!(ReplaySettings {
     seconds,
     hotkey,
-    hotkey_mode
+    hotkey_mode,
+    folder_hotkey
 });
 lenient_struct!(CaptureSettings {
     when,
@@ -645,6 +650,8 @@ impl Settings {
     /// - executable-name lists trimmed, lower-cased, de-duplicated (order kept), empties removed;
     ///   the [`AUDIO_ROUTERS`] removed from `audio.game.exclude`;
     /// - `replay.hotkey` rewritten in canonical form, or reset to `Alt+S` if it does not parse;
+    /// - `replay.folder_hotkey` rewritten in canonical form, or `None` if it does not parse or is
+    ///   the same combination as `replay.hotkey`;
     /// - optional strings that are empty or whitespace become `None`, others are trimmed;
     ///   `audio.game.device` and `audio.comms.device` are also cut to [`MAX_DEVICE_ID_LEN`]
     ///   bytes (an unknown `source` string already reads as the default);
@@ -664,6 +671,12 @@ impl Settings {
             Ok(hk) => hk.to_string(),
             Err(_) => DEFAULT_HOTKEY.to_owned(),
         };
+        r.folder_hotkey = r
+            .folder_hotkey
+            .as_deref()
+            .and_then(|t| Hotkey::parse(t).ok())
+            .map(|hk| hk.to_string())
+            .filter(|t| *t != r.hotkey);
 
         let c = &mut self.capture;
         let display = c.display.trim();
@@ -721,6 +734,11 @@ impl Settings {
         Hotkey::parse(&self.replay.hotkey)
             .or_else(|_| Hotkey::parse(DEFAULT_HOTKEY))
             .expect("the default hotkey parses")
+    }
+
+    /// The parsed hotkey that opens the clips folder, if one is set.
+    pub fn folder_hotkey(&self) -> Option<Hotkey> {
+        Hotkey::parse(self.replay.folder_hotkey.as_deref()?).ok()
     }
 
     /// True when going from `self` to `new` needs the capture pipeline restarted: any change to
@@ -785,7 +803,8 @@ mod tests {
             "save_sound_kind": "glint",
             "check_for_updates": true
           },
-          "replay": { "seconds": 30, "hotkey": "Alt+S", "hotkey_mode": "register" },
+          "replay": { "seconds": 30, "hotkey": "Alt+S", "hotkey_mode": "register",
+                      "folder_hotkey": null },
           "capture": { "when": "always", "display": "auto", "cursor": true, "mode": "display" },
           "video": {
             "resolution": "1080p", "fps": 60, "bitrate_kbps": 20000, "rate_control": "vbr",
@@ -829,6 +848,7 @@ mod tests {
                 seconds: 120,
                 hotkey: "Ctrl+Shift+F9".into(),
                 hotkey_mode: HotkeyMode::Hook,
+                folder_hotkey: Some("Ctrl+Alt+O".into()),
             },
             capture: CaptureSettings {
                 when: CaptureWhen::GamesOnly,
@@ -1082,6 +1102,30 @@ mod tests {
     }
 
     #[test]
+    fn sanitized_folder_hotkey() {
+        let clean = |hotkey: &str, folder: Option<&str>| {
+            let mut s = Settings::default();
+            s.replay.hotkey = hotkey.into();
+            s.replay.folder_hotkey = folder.map(Into::into);
+            s.sanitized()
+        };
+        let s = clean("Alt+S", Some("shift + ctrl + f9"));
+        assert_eq!(s.replay.folder_hotkey.as_deref(), Some("Ctrl+Shift+F9"));
+        assert_eq!(s.folder_hotkey().unwrap().to_string(), "Ctrl+Shift+F9");
+        // None, empty and what is not a hotkey: there is none.
+        for t in [None, Some(""), Some("Banana"), Some("A")] {
+            let s = clean("Alt+S", t);
+            assert_eq!(s.replay.folder_hotkey, None, "{t:?}");
+            assert_eq!(s.folder_hotkey(), None, "{t:?}");
+        }
+        // The combination that saves a clip keeps doing that, however it is written.
+        let s = clean("ctrl+alt+o", Some("Alt+Ctrl+O"));
+        assert_eq!(s.replay.hotkey, "Ctrl+Alt+O");
+        assert_eq!(s.replay.folder_hotkey, None);
+        assert_eq!(clean("Banana", Some("Alt+S")).replay.folder_hotkey, None);
+    }
+
+    #[test]
     fn default_hotkey_is_canonical_and_valid() {
         let hk = Hotkey::parse(DEFAULT_HOTKEY).expect("the default hotkey parses");
         assert_eq!(hk.to_string(), "Alt+S");
@@ -1154,6 +1198,9 @@ mod tests {
             ("replay.hotkey", |s| s.replay.hotkey = "Alt+F9".into()),
             ("replay.hotkey_mode", |s| {
                 s.replay.hotkey_mode = HotkeyMode::Hook
+            }),
+            ("replay.folder_hotkey", |s| {
+                s.replay.folder_hotkey = Some("Ctrl+Alt+O".into())
             }),
             ("capture.cursor", |s| s.capture.cursor = false),
             ("capture.when", |s| s.capture.when = CaptureWhen::GamesOnly),

@@ -40,7 +40,7 @@ use crate::ipc::dispatch::Session;
 use crate::ipc::subs::Subscriptions;
 use crate::ipc::{ClientId, Inbound, IpcHandle, IpcServer};
 use crate::saver::{SaveError, Saver};
-use crate::shell_ui::ShellUi;
+use crate::shell_ui::{MenuActions, ShellUi};
 use crate::stats::{SharedStatus, StatsPublisher, format_readout};
 use crate::status_view::{self, StatusInputs, change_key};
 use crate::supervisor::{Hold, Supervisor};
@@ -297,6 +297,12 @@ impl App {
         self.save_from_user(Origin::Hotkey);
     }
 
+    /// `WM_HOTKEY` of the hotkey that opens the clips folder: what the tray menu's entry does.
+    pub fn on_folder_hotkey(&mut self) {
+        log::info!("clips folder hotkey: opening the clips folder");
+        self.open_clips_folder();
+    }
+
     /// The current game, if any (not the game in its grace period).
     pub(crate) fn current_game(&self) -> Option<&GameInfo> {
         self.game.as_ref()
@@ -389,6 +395,7 @@ impl App {
             tracks: tracks.as_ref(),
             settings: &self.settings,
             hotkey: self.hotkey.status(),
+            folder_hotkey: self.hotkey.folder_status(),
             hotkey_failed: self.hotkey.failed(),
             game_elevated: self.game_elevated,
             picture_hidden: self.sup.pipeline().is_some_and(|p| {

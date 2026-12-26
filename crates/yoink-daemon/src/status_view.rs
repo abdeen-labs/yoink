@@ -33,6 +33,8 @@ pub struct StatusInputs<'a> {
     pub settings: &'a Settings,
     /// Hotkey registration.
     pub hotkey: HotkeyStatus,
+    /// Registration of the hotkey that opens the clips folder, when one is set.
+    pub folder_hotkey: Option<HotkeyStatus>,
     /// The hotkey should be registered and is not (not suspended).
     pub hotkey_failed: bool,
     /// The current game runs elevated (`game_elevated`; set by game detection).
@@ -127,6 +129,7 @@ pub fn build(i: &StatusInputs) -> RecorderStatus {
             mic: track(s.audio.mic.enabled, t(2)),
         },
         hotkey: i.hotkey.clone(),
+        folder_hotkey: i.folder_hotkey.clone(),
         clips_dir: i.clips_dir.clone(),
     }
 }
@@ -160,6 +163,7 @@ mod tests {
                 registered: true,
                 mode: HotkeyMode::Register,
             },
+            folder_hotkey: None,
             hotkey_failed: false,
             game_elevated: false,
             picture_hidden: false,
@@ -356,6 +360,7 @@ mod tests {
             (|s: &mut RecorderStatus| s.state = RecorderState::Error) as fn(&mut RecorderStatus),
             |s| s.hotkey.registered = false,
             |s| s.hotkey.combo = "Ctrl+F9".into(),
+            |s| s.folder_hotkey = Some(HotkeyStatus::default()),
             |s| s.warnings.push("x".into()),
             |s| s.buffer.seconds = 60,
             |s| s.buffer.max_bytes = 1,

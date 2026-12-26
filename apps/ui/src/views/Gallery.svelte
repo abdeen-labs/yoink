@@ -206,6 +206,7 @@
     { label: 'Replay memory', value: '214 MB' },
   ] as const;
   let hotkey = $state('Alt+S');
+  let noHotkey = $state('');
   let hotkeyMessage: string | null = $state(null);
   // Takes any combination with a modifier, or a function key alone.
   async function checkHotkey(text: string): Promise<HotkeyCheck> {
@@ -1051,6 +1052,11 @@
             onmessage={(m) => (hotkeyMessage = m)}
             aria-labelledby={id}
           />
+        {/snippet}
+      </SettingRow>
+      <SettingRow label="Hotkey, none set">
+        {#snippet children(id)}
+          <HotkeyField value={noHotkey} defaultValue="" check={checkHotkey} onchange={(c) => (noHotkey = c)} aria-labelledby={id} />
         {/snippet}
       </SettingRow>
       <SettingRow label="Hotkey, disabled">

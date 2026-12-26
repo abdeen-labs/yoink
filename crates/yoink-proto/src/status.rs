@@ -157,6 +157,8 @@ pub struct RecorderStatus {
     pub audio: AudioStatus,
     /// Hotkey.
     pub hotkey: HotkeyStatus,
+    /// The hotkey that opens the clips folder, when one is set (always in `register` mode).
+    pub folder_hotkey: Option<HotkeyStatus>,
     /// Effective clips directory.
     pub clips_dir: String,
 }
@@ -273,6 +275,7 @@ mod tests {
                        "mic":   { "enabled": true, "feeds": 1,
                                   "description": "Microphone (USB Audio)" } },
             "hotkey": { "combo": "Alt+F8", "registered": true, "mode": "register" },
+            "folder_hotkey": { "combo": "Ctrl+Alt+O", "registered": false, "mode": "register" },
             "clips_dir": "C:\\Users\\me\\Videos\\Yoink"
         }));
         assert_eq!(s.state, RecorderState::Buffering);
@@ -293,6 +296,7 @@ mod tests {
                        "comms": { "enabled": false, "feeds": 0, "description": "" },
                        "mic":   { "enabled": false, "feeds": 0, "description": "" } },
             "hotkey": { "combo": "Alt+F8", "registered": false, "mode": "hook" },
+            "folder_hotkey": null,
             "clips_dir": ""
         }));
         assert_eq!(s.error.unwrap().code, ErrorCode::NoEncoder);

@@ -131,6 +131,8 @@ export interface RecorderStatus {
   buffer: BufferStatus;
   audio: AudioStatus;
   hotkey: HotkeyStatus;
+  /** The hotkey that opens the clips folder, when one is set. */
+  folder_hotkey: HotkeyStatus | null;
   clips_dir: string;
 }
 
@@ -207,6 +209,8 @@ export interface ReplaySettings {
   seconds: number;
   hotkey: string;
   hotkey_mode: HotkeyMode;
+  /** Opens the clips folder; null when there is none. */
+  folder_hotkey: string | null;
 }
 
 export interface CaptureSettings {
