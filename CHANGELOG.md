@@ -10,6 +10,8 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-26
+
 ### Changed
 
 - The libraries Yoink is built with are updated to their latest versions. Yoink looks and works the
@@ -144,7 +146,8 @@ The first release.
 - Export to a file size, such as 10 MB for Discord.
 - An installer for the current user, and a portable zip. Both include FFmpeg.
 
-[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/abdeen-labs/yoink/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/abdeen-labs/yoink/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/abdeen-labs/yoink/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/abdeen-labs/yoink/compare/v0.4.0...v0.5.0

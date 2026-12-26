@@ -1,7 +1,7 @@
 {
   "name": "yoink-ui",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Yoink: the clip library, editor and settings window",
   "license": "MPL-2.0",
   "type": "module",
