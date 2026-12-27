@@ -10,6 +10,8 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-26
+
 ### Changed
 
 - **Space always plays and pauses** in the editor, whatever you clicked last. It used to press that
@@ -168,7 +170,8 @@ The first release.
 - Export to a file size, such as 10 MB for Discord.
 - An installer for the current user, and a portable zip. Both include FFmpeg.
 
-[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/abdeen-labs/yoink/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/abdeen-labs/yoink/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/abdeen-labs/yoink/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/abdeen-labs/yoink/compare/v0.6.0...v0.7.0
