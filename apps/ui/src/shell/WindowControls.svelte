@@ -138,7 +138,7 @@
 
   .ctrl:focus-visible .circle,
   .ctrl[data-state~='focus'] .circle {
-    outline: var(--focus-width) solid var(--fg-0);
+    outline: var(--focus-width) solid var(--focus-color);
     outline-offset: var(--focus-offset);
   }
 

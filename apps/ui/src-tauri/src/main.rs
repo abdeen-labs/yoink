@@ -220,6 +220,8 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
                 .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
                 .theme(Some(Theme::Dark))
                 .background_color(WINDOW_BACKGROUND)
+                // The browser's own shortcuts (reload, print, find) do nothing in the window.
+                .browser_accelerator_keys(cfg!(debug_assertions))
                 .data_directory(paths.local_dir.join("webview"))
                 .visible(false)
                 .build()?;

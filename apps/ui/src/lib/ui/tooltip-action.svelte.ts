@@ -6,6 +6,7 @@
 // keyboard focus.
 
 import { fromAction, type Attachment } from 'svelte/attachments';
+import { focusRingShown } from '../desktop-input';
 import { tokenMs } from './tokens';
 
 export interface TooltipOptions {
@@ -52,7 +53,7 @@ function attachTooltip(node: HTMLElement, initial: TooltipOptions | string) {
     timer = setTimeout(show, tokenMs('--t-tooltip-delay'));
   };
   const onFocus = () => {
-    if (node.matches(':focus-visible')) show();
+    if (focusRingShown() && node.matches(':focus-visible')) show();
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') hide();

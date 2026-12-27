@@ -108,7 +108,7 @@
       </div>
       {#if details}
         <!-- A disclosure with the project's chevron, not the browser's triangle. A native
-             button, so Enter and Space toggle it. -->
+             button, so Enter toggles it. -->
         <button
           type="button"
           class="disclosure small"

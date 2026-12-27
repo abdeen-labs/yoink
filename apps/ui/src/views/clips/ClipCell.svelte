@@ -291,7 +291,7 @@
 
   .cell:focus-visible .thumb,
   .cell[data-state~='focus'] .thumb {
-    outline: var(--focus-width) solid var(--fg-0);
+    outline: var(--focus-width) solid var(--focus-color);
     outline-offset: var(--clips-focus-offset);
   }
 

@@ -8,6 +8,7 @@
   import '../styles/tokens-editor.css';
   import { onDestroy, untrack } from 'svelte';
   import { backend } from '../lib/api';
+  import { isNumberField, isTextField } from '../lib/desktop-input';
   import { editor } from '../lib/stores/editor.svelte';
   import { batchExport } from '../lib/stores/batch-export.svelte';
   import { exportPanel } from '../lib/stores/export.svelte';
@@ -190,15 +191,40 @@
     if (lane) editor.setGain(editor.focusLane, lane.gain_db + delta);
   }
 
-  function isTextField(el: EventTarget | null): boolean {
-    if (!(el instanceof HTMLElement)) return false;
-    if (el.isContentEditable || el instanceof HTMLTextAreaElement) return true;
-    return el instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(el.type);
+  // Space plays and pauses wherever the focus is, so it is taken before any control sees it
+  // (Enter presses a focused button). It is a space only where text is typed; in a number field it
+  // takes the number and plays. A card over the window keeps its keys.
+  function onkeydowncapture(e: KeyboardEvent) {
+    if (e.key !== ' ' || e.ctrlKey || e.altKey || e.metaKey) return;
+    const el = e.target;
+    if (el instanceof Element && el.closest('dialog')) return;
+    if (isNumberField(el)) el.blur();
+    else if (isTextField(el)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat && editor.open) engine?.toggle();
+  }
+
+  // A control used with the mouse gives the focus back, so the next key is the editor's: the
+  // arrows step frames after a gain slider was dragged. Popovers and cards keep theirs.
+  function onpointerup() {
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement) || el.closest('[popover], dialog')) return;
+    if (el.matches('button, input[type="checkbox"], [role="slider"]')) el.blur();
   }
 
   function onkeydown(e: KeyboardEvent) {
     if (e.defaultPrevented || e.altKey || e.metaKey) return;
     const key = e.key;
+    if (key === 'Enter' && isNumberField(e.target)) {
+      e.target.blur(); // the number is taken; the next key is the editor's
+      return;
+    }
+    if (key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'checkbox') {
+      e.preventDefault();
+      e.target.click();
+      return;
+    }
     const lower = key.length === 1 ? key.toLowerCase() : key;
     const ctrl = e.ctrlKey;
 
@@ -233,20 +259,12 @@
       }
       return;
     }
-    // Space and Enter on a focused button press the button.
-    // Space and Enter on a checkbox or radio change it; neither toggles playback.
-    const onControl =
-      e.target instanceof HTMLButtonElement ||
-      e.target instanceof HTMLInputElement ||
-      (e.target instanceof HTMLElement && e.target.closest('[role="radio"], summary') !== null);
-    if ((key === ' ' || key === 'Enter') && onControl) return;
     if (!editor.open) return;
 
     let handled = true;
     switch (lower) {
-      case ' ':
       case 'k':
-        engine?.toggle();
+        if (!e.repeat) engine?.toggle();
         break;
       case 'ArrowLeft':
         if (e.shiftKey) seekBy(-1);
@@ -324,7 +342,7 @@
   const devMediaMissing = $derived(editor.error?.code === 'dev_media_missing');
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydowncapture} {onkeydown} {onpointerup} />
 
 <section class="editor" aria-label="Editor">
   <div class="main">

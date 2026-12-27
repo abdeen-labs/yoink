@@ -10,10 +10,20 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Changed
+
+- **Space always plays and pauses** in the editor, whatever you clicked last. It used to press that
+  button again. It is still a space where you type a name.
+- The other keys go to the editor too after you use a button or a volume slider with the mouse, so
+  the arrow keys step through frames again. Enter in a volume field takes the number and lets go of
+  the field.
+- The window behaves less like a web page: a right-click no longer opens a browser menu with Reload
+  and Print, F5, Ctrl+R and Ctrl+P do nothing, and Space no longer scrolls your clips.
+
 ### Fixed
 
-- A white outline no longer appears around the whole timeline when you press a key after clicking
-  in it.
+- A white outline no longer appears around the timeline, or around a button you clicked, when you
+  press a key. It shows only while you move through the window with the keyboard.
 
 ## [0.8.0] - 2026-12-26
 

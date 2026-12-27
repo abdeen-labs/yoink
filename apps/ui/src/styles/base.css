@@ -195,15 +195,24 @@ svg {
   font-weight: var(--fw-regular);
 }
 
-/* Focus (2.3): on :focus-visible only; the outline follows the element's radius.
-   [data-state~="focus"] lets the gallery show it. */
+/* Focus (2.3): on :focus-visible only; the outline follows the element's radius. The browser
+   engine also calls a control focus-visible when it was clicked and any key is pressed later, so
+   the ring has its color only while the keyboard moves the focus (lib/desktop-input.ts), and
+   always on a field that is typed into. [data-state~="focus"] lets the gallery show it. */
+:root[data-focus-ring],
+input:not([type="checkbox"], [type="radio"]),
+textarea,
+[data-state~="focus"] {
+  --focus-color: var(--fg-0);
+}
+
 :focus {
   outline: none;
 }
 
 :focus-visible,
 [data-state~="focus"] {
-  outline: var(--focus-width) solid var(--fg-0);
+  outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--focus-offset);
 }
 

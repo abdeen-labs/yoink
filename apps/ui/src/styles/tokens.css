@@ -123,6 +123,8 @@
   --hairline: 1px;
   /* 3: checkbox, text fields: 1.5 px borders. */
   --border-thick: 1.5px;
+  /* The ring's color; base.css gives it --fg-0 while the ring shows. */
+  --focus-color: transparent;
   --focus-width: 2px;
   --focus-offset: 2px;
   /* 2.3 Lip: the darker lower edge of buttons and keycaps; a pressed button loses it and moves

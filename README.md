@@ -156,7 +156,7 @@ playhead, and drag the grips at the ends of the video strip to trim.
 
 | Key | Action |
 |---|---|
-| Space or K | Play / pause |
+| Space or K | Play / pause, whatever you clicked last |
 | ← / → | Previous / next frame |
 | J / L | 5 s back / forward |
 | I / O | Set the in / out point at the playhead |

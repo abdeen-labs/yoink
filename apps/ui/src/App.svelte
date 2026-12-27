@@ -4,6 +4,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { backend } from './lib/api';
+  import { desktopInput } from './lib/desktop-input';
   import { nav } from './lib/stores/nav.svelte';
   import { recorder } from './lib/stores/recorder.svelte';
   import { updates } from './lib/stores/update.svelte';
@@ -21,6 +22,8 @@
   const loadGallery = import.meta.env.DEV ? () => import('./views/Gallery.svelte') : null;
   let hash = $state(window.location.hash);
   const showGallery = $derived(loadGallery !== null && hash === '#gallery');
+
+  onMount(desktopInput);
 
   onMount(() => {
     recorder.start();

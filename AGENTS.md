@@ -575,6 +575,8 @@ not break without saying so.
   needs it, and encodes again, at most twice, when the result is over the target.
 - Size-targeted exports use libx264 (two-pass) when the FFmpeg has it; otherwise a hardware
   encoder through FFmpeg (NVIDIA, AMD, Intel or Media Foundation, in that order).
+- In the editor Space plays and pauses wherever the focus is, except in a text field and in a card over
+  the window. A control used with the mouse gives the focus back, so the next key is the editor's.
 - What is heard in the preview is what is exported.
 
 **FFmpeg lookup order**
@@ -592,6 +594,9 @@ not break without saying so.
 - Windows still draws the shadow and the rounded corners, the edges resize the window, and Win+Z,
   the Win+arrow keys and dragging to a screen edge work. The Windows 11 snap-layout popup does not
   appear.
+- The window does not act like a browser: no browser menu on a right-click outside text, no browser
+  shortcuts (reload, print), no scrolling with Space, and a focus ring only while the keyboard moves
+  the focus (`apps/ui/src/lib/desktop-input.ts`).
 - Closing the window ends the window program completely and leaves the recorder running.
 - Without the recorder, Settings cannot be changed; the library, editor and export still work.
 

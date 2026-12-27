@@ -1103,6 +1103,50 @@ class Run {
       const n = await at(duration * 0.8, 'after the header presses');
       return { before: fmt(before), after: fmt(n) };
     });
+    // Keys and clicks go to the page through the debugging protocol, never to the system.
+    await this.step('editor: Space plays and pauses after a click on Mute, and no focus ring shows', async () => {
+      const state = () =>
+        this.page.js(`(() => {
+          const mute = document.querySelector('section.editor .heads .mute');
+          const a = document.activeElement;
+          return { playing: !document.querySelector('section.editor video').paused, muted: mute.getAttribute('aria-pressed') === 'true', ring: document.documentElement.hasAttribute('data-focus-ring'), focus: a?.tagName ?? null };
+        })()`);
+      const space = async () => {
+        const key = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
+        await this.page.send('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...key });
+        await this.page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+        await sleep(400);
+        return state();
+      };
+      const start = await state();
+      const at = await this.page.js(`(() => { const r = document.querySelector('section.editor .heads .mute').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      const click = async () => {
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await this.page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+        }
+        await sleep(200);
+        return state();
+      };
+      const clicked = await click();
+      const first = await space();
+      const second = await space();
+      const seen = { start, clicked, first, second };
+      if (start.playing || clicked.muted === start.muted) throw new Error(`the click did not mute: ${JSON.stringify(seen)}`);
+      if (!first.playing || second.playing) throw new Error(`Space did not play and pause: ${JSON.stringify(seen)}`);
+      if (first.muted !== clicked.muted || second.muted !== clicked.muted) throw new Error(`Space pressed Mute: ${JSON.stringify(seen)}`);
+      if (first.ring || second.ring) throw new Error(`a focus ring shows: ${JSON.stringify(seen)}`);
+      const back = await click(); // the lane as it was, for the export
+      if (back.muted !== start.muted) throw new Error(`Mute did not go back: ${JSON.stringify(back)}`);
+      return seen;
+    });
+    await this.step('window: the browser menu does not open on a right-click', async () => {
+      const r = await this.page.js(`(() => {
+        const open = (el) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        return { preview: open(document.querySelector('section.editor video')), field: open(document.querySelector('section.editor .heads input')) };
+      })()`);
+      if (r.preview || !r.field) throw new Error(`browser menu allowed: ${JSON.stringify(r)}`);
+      return r;
+    });
   }
 
   /**

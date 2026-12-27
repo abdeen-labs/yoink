@@ -181,7 +181,7 @@
 
   /* Keyboard focus keeps the ring inside the menu. */
   .item:focus-visible {
-    outline: var(--focus-width) solid var(--fg-0);
+    outline: var(--focus-width) solid var(--focus-color);
     outline-offset: calc(var(--focus-width) * -1);
   }
 
