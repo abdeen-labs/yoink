@@ -228,11 +228,10 @@
     {/each}
   </div>
 
-  <!-- The well: focusable, so the keyboard reaches the timeline (its keys are the editor's:
-       arrows, Home, End, I, O). -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <!-- Its pointer press scrubs (6.2). -->
-  <div class="well" role="group" aria-label="Timeline" tabindex="0" {onwheel} onpointerdown={scrubDown}>
+  <!-- The well: its pointer press scrubs (6.2) and takes the focus from the control that had it,
+       so Space plays. It is no Tab stop: the timeline's keys (arrows, Home, End, I, O) are the
+       editor's and work wherever the focus is. -->
+  <div class="well" role="group" aria-label="Timeline" tabindex="-1" {onwheel} onpointerdown={scrubDown}>
     <div class="row ruler" role="presentation" bind:this={rulerEl}>
       <div class="axis" bind:this={axisEl}>
         {#each ticks as tick (tick.t)}
@@ -338,6 +337,11 @@
     background: var(--bg-0);
     /* A touch or pen press scrubs like the mouse, it does not pan. */
     touch-action: none;
+  }
+
+  /* A key pressed after a click in the well would otherwise draw the focus ring around it. */
+  .well:focus-visible {
+    outline: none;
   }
 
   /* Rows span the well; a hairline under each but the last. */

@@ -10,6 +10,11 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Fixed
+
+- A white outline no longer appears around the whole timeline when you press a key after clicking
+  in it.
+
 ## [0.8.0] - 2026-12-26
 
 ### Added
