@@ -121,6 +121,7 @@ class ExportPanel {
     return (
       !this.busy &&
       !batchExport.busy &&
+      !editor.savingTrim &&
       editor.open !== null &&
       !editor.ffmpegMissing &&
       this.fileName.trim() !== '' &&

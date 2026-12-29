@@ -84,6 +84,17 @@ pub(crate) fn read_clip_info_from<R: Read + Seek>(
     r: &mut R,
     len: u64,
 ) -> Result<ClipInfo, Mp4Error> {
+    let (moov, meta_json) = read_index(r, len)?;
+    let mut info = parse_moov(&moov)?;
+    info.meta_json = meta_json;
+    Ok(info)
+}
+
+/// The payload of `moov` and the Yoink metadata of a source of `len` bytes.
+pub(crate) fn read_index<R: Read + Seek>(
+    r: &mut R,
+    len: u64,
+) -> Result<(Vec<u8>, Option<String>), Mp4Error> {
     let mut moov: Option<Vec<u8>> = None;
     let mut meta_json = None;
     let mut pos = 0u64;
@@ -167,9 +178,7 @@ pub(crate) fn read_clip_info_from<R: Read + Seek>(
         pos += size;
     }
     let moov = moov.ok_or_else(|| Mp4Error::Malformed("no moov box".into()))?;
-    let mut info = parse_moov(&moov)?;
-    info.meta_json = meta_json;
-    Ok(info)
+    Ok((moov, meta_json))
 }
 
 fn malformed(msg: impl Into<String>) -> Mp4Error {
@@ -177,7 +186,7 @@ fn malformed(msg: impl Into<String>) -> Mp4Error {
 }
 
 /// One edit list entry: `(segment_duration, media_time)`.
-type Edit = (u64, i64);
+pub(crate) type Edit = (u64, i64);
 
 fn parse_moov(moov: &[u8]) -> Result<ClipInfo, Mp4Error> {
     let mvhd = find(moov, b"mvhd")?.ok_or_else(|| malformed("moov without mvhd"))?;
@@ -238,13 +247,13 @@ struct ParsedTrack {
 }
 
 #[derive(Default)]
-struct SampleTables {
+pub(crate) struct SampleTables {
     codec: String,
     entry_width: u32,
     entry_height: u32,
-    stts: Vec<(u32, u32)>,
-    ctts: Vec<(u32, i32)>,
-    stss: Option<Vec<u32>>,
+    pub(crate) stts: Vec<(u32, u32)>,
+    pub(crate) ctts: Vec<(u32, i32)>,
+    pub(crate) stss: Option<Vec<u32>>,
     sample_count: Option<u32>,
     bytes: u64,
 }
@@ -379,7 +388,7 @@ fn parse_tkhd(data: &[u8]) -> Result<(bool, u32, u32), Mp4Error> {
 }
 
 /// Returns `(timescale, duration)`.
-fn parse_mdhd(data: &[u8]) -> Result<(u32, u64), Mp4Error> {
+pub(crate) fn parse_mdhd(data: &[u8]) -> Result<(u32, u64), Mp4Error> {
     let mut c = Cursor::new(data, "mdhd");
     let (version, _) = c.version_flags()?;
     let (timescale, duration) = if version == 1 {
@@ -395,7 +404,7 @@ fn parse_mdhd(data: &[u8]) -> Result<(u32, u64), Mp4Error> {
     Ok((timescale, duration))
 }
 
-fn parse_hdlr(data: &[u8]) -> Result<([u8; 4], String), Mp4Error> {
+pub(crate) fn parse_hdlr(data: &[u8]) -> Result<([u8; 4], String), Mp4Error> {
     let mut c = Cursor::new(data, "hdlr");
     c.version_flags()?;
     c.skip(4)?;
@@ -418,7 +427,7 @@ fn clean_string(b: &[u8]) -> String {
     String::from_utf8_lossy(&b[..end]).into_owned()
 }
 
-fn parse_elst(data: &[u8]) -> Result<Vec<Edit>, Mp4Error> {
+pub(crate) fn parse_elst(data: &[u8]) -> Result<Vec<Edit>, Mp4Error> {
     let mut c = Cursor::new(data, "elst");
     let (version, _) = c.version_flags()?;
     let entry = if version == 1 { 20 } else { 12 };
@@ -436,7 +445,7 @@ fn parse_elst(data: &[u8]) -> Result<Vec<Edit>, Mp4Error> {
     Ok(edits)
 }
 
-fn parse_stbl(stbl: &[u8], kind: TrackKind) -> Result<SampleTables, Mp4Error> {
+pub(crate) fn parse_stbl(stbl: &[u8], kind: TrackKind) -> Result<SampleTables, Mp4Error> {
     let mut t = SampleTables::default();
     for child in children(stbl) {
         let (typ, data) = child?;

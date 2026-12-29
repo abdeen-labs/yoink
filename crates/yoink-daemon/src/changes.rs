@@ -20,6 +20,8 @@ pub struct Changes {
     pub hotkey: bool,
     /// `replay.hotkey_mode`.
     pub hotkey_mode: bool,
+    /// `replay.only_new`, live: the next save follows it.
+    pub only_new: bool,
     /// The clips folder (`general.clips_dir`).
     pub clips_dir: bool,
     /// `capture.cursor`, live on the running capture.
@@ -59,6 +61,7 @@ pub fn classify(old: &Settings, new: &Settings) -> Changes {
         hotkey: old.replay.hotkey != new.replay.hotkey
             || old.replay.folder_hotkey != new.replay.folder_hotkey,
         hotkey_mode: old.replay.hotkey_mode != new.replay.hotkey_mode,
+        only_new: old.replay.only_new != new.replay.only_new,
         clips_dir: old.general.clips_dir != new.general.clips_dir,
         cursor: !restart && old.capture.cursor != new.capture.cursor,
         audio: !restart && audio,
@@ -176,6 +179,14 @@ mod tests {
         assert_eq!(
             one(|s| s.replay.folder_hotkey = Some("Ctrl+Alt+O".into())),
             c
+        );
+        // Live: the replay memory is not dropped for it.
+        assert_eq!(
+            one(|s| s.replay.only_new = true),
+            Changes {
+                only_new: true,
+                ..Default::default()
+            }
         );
         assert!(one(|s| s.replay.hotkey_mode = HotkeyMode::Hook).hotkey_mode);
         assert!(one(|s| s.general.clips_dir = Some(r"D:\Clips".into())).clips_dir);

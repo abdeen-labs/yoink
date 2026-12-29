@@ -261,6 +261,72 @@ fn hw_ipc_clip_save() {
     drop(watcher);
 }
 
+/// Only what's new (D-64): turned on without a restart, a clip starts where the last one ended,
+/// at most one GOP earlier; turned off, a clip goes back the whole replay length again. Then a
+/// part cut out of the recorded clip (D-65) reads back whole and decodes.
+#[test]
+#[ignore = "hardware"]
+fn hw_ipc_only_whats_new() {
+    let dir = DataDir::new("ipc-new");
+    let mut d = start(&dir, &[]);
+    let mut c = Client::hello();
+    wait_buffering(&mut c, Duration::from_secs(15));
+    std::thread::sleep(Duration::from_secs(9));
+    let save = |c: &mut Client| -> ClipSaved {
+        let clip: ClipSaved =
+            serde_json::from_value(c.call("clip.save", json!({})).unwrap()).unwrap();
+        println!("clip.save: {:.2} s", clip.duration_s);
+        clip
+    };
+
+    let first = save(&mut c);
+    let t = Instant::now();
+    validate_clip(Path::new(&first.path), 7.0, 31.0);
+    let mut new = test_settings();
+    new.replay.only_new = true;
+    let r = c.call("settings.set", json!({"settings": new})).unwrap();
+    assert_eq!(r["restarted"], false);
+    std::thread::sleep(Duration::from_secs(4));
+
+    // The clip saved before the switch was turned on counts.
+    let since = t.elapsed().as_secs_f64();
+    let second = save(&mut c);
+    println!("{since:.2} s after the first");
+    validate_clip(Path::new(&second.path), since - 0.5, since + 1.6);
+
+    new.replay.only_new = false;
+    let r = c.call("settings.set", json!({"settings": new})).unwrap();
+    assert_eq!(r["restarted"], false);
+    let third = save(&mut c);
+    validate_clip(Path::new(&third.path), first.duration_s + 3.0, 31.0);
+    shutdown(&mut d, &mut c);
+
+    let part = dir.0.join("part.mp4");
+    let out = std::fs::File::create(&part).unwrap();
+    let meta = read_clip_info(Path::new(&third.path))
+        .unwrap()
+        .meta_json
+        .unwrap();
+    let cut = yoink_mp4::cut_clip(Path::new(&third.path), 3.5, 8.25, &meta, out).unwrap();
+    println!("cut from 3.5 s starts at {:.3} s", cut.start_s);
+    assert!(cut.start_s > 2.4 && cut.start_s <= 3.5);
+    let kept = 8.25 - cut.start_s;
+    validate_clip(&part, kept - 0.05, kept + 0.05);
+    match Command::new("ffmpeg")
+        .args(["-hide_banner", "-nostdin", "-v", "error", "-xerror", "-i"])
+        .arg(&part)
+        .args(["-map", "0", "-f", "null", "-"])
+        .output()
+    {
+        Ok(o) => assert!(
+            o.status.success() && o.stderr.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&o.stderr)
+        ),
+        Err(_) => println!("SKIPPED: the decode of the cut (no ffmpeg on PATH)"),
+    }
+}
+
 /// Tests 4 and 5: stats and meters subscriptions, pause, restart after a failure.
 #[test]
 #[ignore = "hardware"]

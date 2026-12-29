@@ -2,7 +2,8 @@
      Copyright 2026 Abdeen Industries -->
 <!-- The editor header in the top bar (ui-spec 6.1): back to Clips; 16 px on, the game dot and the
      clip's name (click to rename, library clips only) with its metadata under it, both lines
-     centered in the bar; at the right a status slot, Show in folder, Share and Export…. -->
+     centered in the bar; at the right a status slot, Show in folder, Save…, Share and Export….
+     In a narrow window Save… and Share are only their icons. -->
 <script lang="ts">
   import '../../styles/tokens-editor.css';
   import { tick } from 'svelte';
@@ -14,6 +15,8 @@
   import { EXPORT_BUTTON_ID, exportPanel, shareOpenClip } from '../../lib/stores/export.svelte';
   import { library } from '../../lib/stores/library.svelte';
   import { nav } from '../../lib/stores/nav.svelte';
+  import { trimSave } from '../../lib/stores/trim-save.svelte';
+  import { SAVE_TIP } from '../../lib/trim-save';
   import Button from '../../lib/ui/Button.svelte';
   import GameDot from '../../lib/ui/GameDot.svelte';
   import InlineStatus from '../../lib/ui/InlineStatus.svelte';
@@ -146,12 +149,18 @@
     <span class="meta small">{meta}</span>
   </div>
   <div class="actions" data-tauri-drag-region>
-    <InlineStatus message={editor.status} />
+    <span class="status-slot"><InlineStatus message={editor.status} /></span>
     <Button icon="folder" label="Show in folder" disabled={!clip} onclick={reveal} />
-    <span class={['export-wrap', { missing: editor.ffmpegMissing }]} {@attach tooltip(() => editor.ffmpegMissing ? 'FFmpeg was not found' : SHARE_TIP)}>
+    <span
+      class={['export-wrap', 'foldable', { missing: trimSave.blocked !== null }]}
+      {@attach tooltip(() => trimSave.blocked ?? { text: SAVE_TIP, shortcut: 'Ctrl+S' })}
+    >
+      <Button icon="save" disabled={!open || trimSave.blocked !== null} onclick={() => trimSave.ask()}>Save…</Button>
+    </span>
+    <span class={['export-wrap', 'foldable', { missing: editor.ffmpegMissing }]} {@attach tooltip(() => editor.ffmpegMissing ? 'FFmpeg was not found' : SHARE_TIP)}>
       <Button
         icon="share"
-        disabled={!open || editor.ffmpegMissing || batchExport.busy || exportPanel.busy}
+        disabled={!open || editor.ffmpegMissing || batchExport.busy || exportPanel.busy || editor.savingTrim}
         onclick={shareOpenClip}
       >
         Share
@@ -183,6 +192,7 @@
     min-width: 0;
     height: 100%;
     padding-right: var(--s-16);
+    container-type: inline-size;
   }
 
   /* The game dot beside the title (20) and the metadata (16) under the title: both lines
@@ -244,7 +254,7 @@
     white-space: nowrap;
   }
 
-  /* With FFmpeg missing the disabled button lets the pointer through to the tooltip. */
+  /* A button that cannot be used (FFmpeg missing, nothing trimmed) lets the pointer through to the tooltip. */
   .export-wrap {
     display: inline-flex;
   }
@@ -257,6 +267,38 @@
     display: flex;
     align-items: center;
     gap: var(--s-8);
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  /* The message gives way before the buttons do. */
+  .status-slot {
+    display: flex;
+    min-width: 0;
+  }
+
+  .status-slot :global(.status > span) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Too narrow for the title beside three labels: Save… and Share become circles with their
+     icon. The label stays for assistive tech, and the tooltip names the button. */
+  @container (max-width: 720px) {
+    .foldable > :global(.btn) {
+      position: relative;
+      width: var(--h-control);
+      padding: 0;
+    }
+
+    .foldable > :global(.btn .text) {
+      position: absolute;
+      width: var(--hairline);
+      height: var(--hairline);
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
 </style>

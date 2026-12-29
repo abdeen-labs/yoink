@@ -25,7 +25,7 @@ downloads it when the user says so (see [Updates](#updates)).
 | Path | Contents |
 |---|---|
 | `crates/yoink-media` | Time base, shared packet types, H.264 bitstream utilities, the replay ring buffer |
-| `crates/yoink-mp4` | The MP4 writer (index first) and a minimal reader |
+| `crates/yoink-mp4` | The MP4 writer (index first), a minimal reader, and cutting a part out of a clip without encoding |
 | `crates/yoink-proto` | Settings schema, IPC messages, status types, hotkey parsing, paths, clip metadata |
 | `crates/yoink-win` | Windows glue: clock, timer, COM and Media Foundation guards, D3D11 device, process table, performance helpers |
 | `crates/yoink-capture` | Windows Graphics Capture source, HDR tone-mapping, conversion to NV12 |
@@ -182,8 +182,8 @@ debugging port. It needs Node 22 or later.
   deleted at the end (`--keep` keeps it). `--port` chooses the debugging port (default 9339).
 - It runs twice: once with the recorder already running before the window starts (the frameless
   window and its top bar, the window controls, status, typeface, settings, an update, a clip
-  through the library, the editor and an export, and that clip and a copy exported together
-  from the library's selection bar), and once with the window starting the recorder itself and
+  through the library, the editor and an export, that clip and a copy exported together
+  from the library's selection bar, and a trim saved as a new clip and in place), and once with the window starting the recorder itself and
   closed with its own Close button.
 - The update is made up: a server on `127.0.0.1` stands in for GitHub and offers version 99.0.0,
   signed with a key made for that run. The first run checks that the daily check finds it, that
@@ -483,6 +483,11 @@ not break without saying so.
 **Recording**
 
 - A clip is at least the replay length and up to one second longer.
+- **Only what's new** (`replay.only_new`, off by default): a clip starts where the last one ended,
+  and still never goes back further than the replay length. A clip starts at a full picture, so it
+  can repeat up to a second of the one before. A save that failed does not count, a restart of the
+  recording (a change of the video settings, "Only in games") starts over, and turning the switch
+  on counts the clip saved before that.
 - Yoink never scales a picture up. Clips are always SDR H.264; on an HDR desktop the brightest
   part of SDR content is slightly compressed to leave room for HDR highlights.
 - A track that is turned off is written as silence, so every clip has the same three tracks.
@@ -568,7 +573,17 @@ not break without saying so.
 - Delete only ever moves clips to the Recycle Bin. If Windows would delete a file permanently,
   Yoink refuses.
 - The clip file is never changed by editing. Edits are saved automatically and restored when the
-  clip is opened again.
+  clip is opened again. The one thing that changes a clip file is **Save** in the card that
+  `Save…` or Ctrl+S opens.
+- That card always comes first, says that **Save** is permanent, and offers **Save as new clip**
+  beside it. Both copy the picture and the sound and never encode, need no FFmpeg, and start at the
+  last full picture before the trim, up to a second early; the card says so when it matters.
+- **Save** writes the trimmed clip to a `.part` file beside the clip, reads it back, and only then
+  puts it in the clip's place in one step. If anything fails before that, the clip is untouched. The
+  clip keeps its name, time, game and volumes. A new clip gets an id of its own, and the clip it
+  came from keeps its trim.
+- Only clips of the library with Yoink's metadata can be saved like this, and not while an export or
+  a share runs.
 - Clips and exports never overwrite a file: an existing name gets ` (2)`, ` (3)`.
 - Export sizes are decimal megabytes and aim about 3 % under the target. Every size except Full
   quality mixes the audio into one track, lowers the frame rate and resolution only when the size
@@ -665,6 +680,7 @@ have not yet been through hands-on testing:
 - uploads of exports to Discord;
 - dragging and resizing the window, and the look of its border, shadow and corners;
 - uninstalling;
+- **Only what's new** while playing, and saving a trim into a clip of a real game;
 - updating an installed copy from inside the window (the installer in passive mode, the recorder
   and the window coming back afterward), and a portable copy being told about a new version;
 - a Windows N edition without the Media Feature Pack.

@@ -13,6 +13,7 @@
   import { batchExport } from '../lib/stores/batch-export.svelte';
   import { exportPanel } from '../lib/stores/export.svelte';
   import { nav } from '../lib/stores/nav.svelte';
+  import { trimSave } from '../lib/stores/trim-save.svelte';
   import { FIX_ACTION, FROZEN_NOTICE } from '../lib/fullscreen';
   import { cards } from '../lib/stores/cards.svelte';
   import { barOut } from './clips/bar-out';
@@ -104,6 +105,10 @@
           media: log,
         },
       );
+      if (editor.fromStart) {
+        editor.fromStart = false;
+        lastT = 0;
+      }
       if (lastT > 0) made.seek(lastT);
       return made;
     });
@@ -241,6 +246,12 @@
     if (ctrl && lower === 'e' && !e.shiftKey) {
       e.preventDefault();
       if (editor.open && !editor.ffmpegMissing) exportPanel.toggle();
+      return;
+    }
+    // Ctrl+S opens the card that saves the trim (or the header says why it cannot).
+    if (ctrl && lower === 's' && !e.shiftKey) {
+      e.preventDefault();
+      if (!e.repeat) trimSave.ask();
       return;
     }
     // Ctrl+Z in the export file name undoes the typing, not an edit.

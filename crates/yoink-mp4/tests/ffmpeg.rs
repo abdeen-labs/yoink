@@ -15,7 +15,7 @@ use yoink_media::{
     AudioChunk, AudioParams, AudioTrackSnapshot, ClipSnapshot, Gop, HNS_PER_SEC, Hns, SampleRef,
     VideoParams, frame_pts, sample_pts,
 };
-use yoink_mp4::{TrackKind, read_clip_info, write_clip};
+use yoink_mp4::{TrackKind, cut_clip, read_clip_info, write_clip};
 
 const FPS: u32 = 60;
 /// The clip starts at frame slot 600 (10 s) on the pipeline clock.
@@ -480,6 +480,82 @@ fn real_clip_plays_in_ffmpeg() {
         let t = &info.tracks[k + 1];
         assert_eq!(t.name, NAMES[k]);
         assert!((t.start_offset_s - AUDIO_OFFSETS[k] as f64 / 48_000.0).abs() < 1e-9);
+    }
+}
+
+/// The MD5 of every decoded picture of a file, in order.
+fn frame_hashes(path: &Path) -> Vec<String> {
+    let out = ffmpeg(&[
+        "-i",
+        path.to_str().unwrap(),
+        "-map",
+        "0:v",
+        "-f",
+        "framemd5",
+        "-",
+    ]);
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.rsplit(',').next())
+        .map(|h| h.trim().to_owned())
+        .collect()
+}
+
+/// A part cut out of a clip (D-65) decodes without a complaint, shows exactly the pictures of the
+/// clip, and its sound starts with them.
+#[test]
+#[ignore = "hardware"]
+fn a_cut_clip_plays_in_ffmpeg() {
+    if !tools_available() {
+        return;
+    }
+    let dir = TempDir::new("cut");
+    let (video_path, audio_paths) = make_streams(&dir.0);
+    let video = parse_video(&std::fs::read(&video_path).unwrap());
+    let audio = audio_paths
+        .each_ref()
+        .map(|p| parse_adts(&std::fs::read(p).unwrap()));
+    let snap = build_snapshot(&video, &audio);
+    let clip = dir.0.join("clip.mp4");
+    write_clip(&snap, "{}", std::fs::File::create(&clip).unwrap()).unwrap();
+
+    let part = dir.0.join("part.mp4");
+    let report = cut_clip(
+        &clip,
+        1.7,
+        4.25,
+        "{}",
+        std::fs::File::create(&part).unwrap(),
+    )
+    .unwrap();
+    assert!((report.start_s - 1.0).abs() < 1e-6, "{}", report.start_s);
+    assert_eq!(report.write.video_samples, 195);
+    let out = Command::new("ffmpeg")
+        .args(["-hide_banner", "-v", "error", "-xerror", "-i"])
+        .arg(&part)
+        .args(["-map", "0", "-f", "null", "-"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(
+        out.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(frame_hashes(&part), frame_hashes(&clip)[60..255]);
+    let (streams, _) = ffprobe_streams(&part);
+    assert_eq!(streams.len(), 4);
+    for (k, s) in streams[1..].iter().enumerate() {
+        assert_eq!(s["tags.handler_name"], NAMES[k]);
+        let start: f64 = s["start_time"].parse().unwrap();
+        let duration: f64 = s["duration"].parse().unwrap();
+        assert!(start.abs() < 0.001, "{} starts at {start}", NAMES[k]);
+        assert!(
+            (duration - 3.25).abs() < 0.05,
+            "{} lasts {duration}",
+            NAMES[k]
+        );
     }
 }
 

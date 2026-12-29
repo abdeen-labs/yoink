@@ -36,6 +36,8 @@ import type {
   Settings,
   SettingsInfo,
   Topic,
+  Trim,
+  TrimPlan,
   UpdateStatus,
 } from './types';
 
@@ -93,6 +95,13 @@ export interface Backend {
   clipPeaks(path: string, track: number): Promise<PeaksDto>;
   /** Stores a clip's edit state (the untouched state deletes it); returns what was stored. */
   editSave(clipId: string, state: EditState): Promise<EditState>;
+  /** What saving this trim into the clip's file would keep. */
+  clipTrimPlan(path: string, trim: Trim): Promise<TrimPlan>;
+  /**
+   * Saves the trim into the clip's file for good, or with `asNew` as a new clip beside it; the
+   * entry of the trimmed clip.
+   */
+  clipTrimSave(path: string, trim: Trim, asNew: boolean): Promise<ClipEntry>;
 
   // Export (architecture 14.2). Each rejects with a BackendError.
   /** The export folder, the clipboard choice and the last preset from the settings. */

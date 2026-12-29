@@ -17,6 +17,7 @@ use yoink_mp4::{ClipInfo, TrackInfo, TrackKind};
 use yoink_proto::{EditState, Paths, TrackRole, Trim};
 
 use super::{Editor, edits, tracks};
+use crate::export::Exporter;
 use crate::library::{Library, code};
 
 /// A temporary folder under `%TEMP%`, removed on drop.
@@ -543,6 +544,172 @@ fn refuses_paths_that_are_not_absolute_mp4_files() {
     let p = rt.block_on(editor.peaks(file.clone(), 1)).unwrap();
     assert_eq!((p.per_second, p.values.len()), (100, 0));
     assert_eq!(editor.runs(), 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Saving a trim into the file (D-65)
+
+/// A clip of the library with a trim and a volume set in its saved edit.
+fn trimmed_clip(t: &TempDir, id: &str) -> (Arc<Library>, Arc<Editor>, PathBuf) {
+    let file = t
+        .path()
+        .join("clips")
+        .join("Counter-Strike 2")
+        .join("Counter-Strike 2 2026-12-17 21-04-33.mp4");
+    write_clip(&file, &meta(id, &STD_TRACKS), [false, false, true]);
+    let lib = Library::new(t.paths());
+    let editor = Editor::new(Arc::clone(&lib));
+    let mut edit = EditState::default_for(id);
+    edit.trim = Some(Trim {
+        in_s: 1.2,
+        out_s: 1.8,
+    });
+    edit.tracks[1].gain_db = -6.0;
+    editor.save_edit(id, edit).unwrap();
+    (lib, editor, file)
+}
+
+fn parts_in(dir: &Path) -> usize {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "part"))
+        .count()
+}
+
+const LAST: Trim = Trim {
+    in_s: 1.2,
+    out_s: 1.8,
+};
+
+#[test]
+fn trim_saved_in_place() {
+    let t = TempDir::new("trim-in-place");
+    let id = "5b0c7f2e-1d3a-4c5b-9e8f-0a1b2c3d4e60";
+    let (lib, editor, file) = trimmed_clip(&t, id);
+    let exporter = Exporter::new(Arc::clone(&lib));
+    let before = editor.open_blocking(&file).unwrap();
+    assert!(before.can_trim);
+    // A cache file of the clip as it was.
+    let old_peaks = editor.peaks_file(&lib.source(&file, false).unwrap().stem, 0);
+    std::fs::create_dir_all(old_peaks.parent().unwrap()).unwrap();
+    std::fs::write(&old_peaks, b"old").unwrap();
+
+    let plan = editor.trim_plan(&file, LAST).unwrap();
+    assert!((plan.in_s - 1.0).abs() < 1e-6 && plan.out_s == 1.8 && plan.changes);
+    assert!((plan.duration_s - 2.0).abs() < 1e-6);
+
+    let clip = editor.trim_save(&exporter, &file, LAST, false).unwrap();
+    assert_eq!(Path::new(&clip.path), file);
+    assert!((clip.duration_s - 0.8).abs() < 1e-6, "{}", clip.duration_s);
+    assert!(clip.bytes < before.clip.bytes);
+    assert_eq!(clip.clip_id, id);
+    assert_eq!(clip.created_ms, before.clip.created_ms);
+    assert_eq!(clip.title, before.clip.title);
+    assert!(!old_peaks.exists(), "the old cache files are gone");
+    assert_eq!(parts_in(file.parent().unwrap()), 0);
+    assert_eq!(exporter.running(), None);
+
+    // Opened again: the trim is gone, the volume stays.
+    let after = editor.open_blocking(&file).unwrap();
+    assert_eq!(after.clip, clip);
+    assert_eq!(after.edit.trim, None);
+    assert_eq!(after.edit.tracks[1].gain_db, -6.0);
+    assert_eq!(lib.list().clips.len(), 1);
+}
+
+#[test]
+fn trim_saved_as_a_new_clip() {
+    let t = TempDir::new("trim-new");
+    let id = "5b0c7f2e-1d3a-4c5b-9e8f-0a1b2c3d4e61";
+    let (lib, editor, file) = trimmed_clip(&t, id);
+    let exporter = Exporter::new(Arc::clone(&lib));
+    let bytes = std::fs::read(&file).unwrap();
+
+    let a = editor.trim_save(&exporter, &file, LAST, true).unwrap();
+    assert!(std::fs::read(&file).unwrap() == bytes, "the clip changed");
+    assert_eq!(a.file_name, "Counter-Strike 2 2026-12-17 21-04-33 (2).mp4");
+    assert_eq!(a.title, "Counter-Strike 2");
+    assert_ne!(a.clip_id, id);
+    assert!((a.duration_s - 0.8).abs() < 1e-6);
+    let open = editor.open_blocking(Path::new(&a.path)).unwrap();
+    assert_eq!(open.edit.trim, None);
+    assert_eq!(open.edit.tracks[1].gain_db, -6.0);
+    assert!(open.can_trim);
+    // The clip keeps its own trim.
+    assert_eq!(editor.open_blocking(&file).unwrap().edit.trim, Some(LAST));
+
+    // A copy of the copy takes the next number, not a second one.
+    let half = Trim {
+        in_s: 0.0,
+        out_s: 0.5,
+    };
+    let b = editor
+        .trim_save(&exporter, Path::new(&a.path), half, true)
+        .unwrap();
+    assert_eq!(b.file_name, "Counter-Strike 2 2026-12-17 21-04-33 (3).mp4");
+    assert_ne!(b.clip_id, a.clip_id);
+    assert_eq!(lib.list().clips.len(), 3);
+    assert_eq!(parts_in(file.parent().unwrap()), 0);
+}
+
+#[test]
+fn trims_that_are_not_saved() {
+    let t = TempDir::new("trim-refused");
+    let id = "5b0c7f2e-1d3a-4c5b-9e8f-0a1b2c3d4e62";
+    let (lib, editor, file) = trimmed_clip(&t, id);
+    let exporter = Exporter::new(Arc::clone(&lib));
+    let bytes = std::fs::read(&file).unwrap();
+    let refused = |path: &Path, in_s: f64, out_s: f64| {
+        editor
+            .trim_save(&exporter, path, Trim { in_s, out_s }, false)
+            .unwrap_err()
+            .code
+    };
+    // Everything kept, because the picture can only start at 0 or at 1 s.
+    assert_eq!(refused(&file, 0.5, 2.0), "invalid_request");
+    let whole = Trim {
+        in_s: 0.5,
+        out_s: 2.0,
+    };
+    assert!(!editor.trim_plan(&file, whole).unwrap().changes);
+    for (a, b) in [
+        (1.0, 1.0),
+        (1.5, 0.5),
+        (-1.0, 1.0),
+        (3.0, 4.0),
+        (0.0, f64::NAN),
+    ] {
+        assert_eq!(refused(&file, a, b), "invalid_request", "{a}..{b}");
+    }
+    // Not in the library, and not Yoink's.
+    let outside = t.path().join("elsewhere.mp4");
+    std::fs::copy(&file, &outside).unwrap();
+    assert_eq!(refused(&outside, 1.0, 1.5), code::OUTSIDE_LIBRARY);
+    assert!(!editor.open_blocking(&outside).unwrap().can_trim);
+    let other = t.path().join("clips").join("other.mp4");
+    write_clip(&other, "{}", [false; 3]);
+    assert_eq!(refused(&other, 1.0, 1.5), "unsupported");
+    assert!(!editor.open_blocking(&other).unwrap().can_trim);
+    // While an export runs.
+    let job = exporter.reserve().unwrap();
+    assert_eq!(refused(&file, 1.0, 1.5), code::BUSY);
+    drop(job);
+    // A clip that another program holds open without sharing is left as it was.
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_SHARE_READ: it can be read, but not replaced.
+        let _held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&file)
+            .unwrap();
+        assert_eq!(refused(&file, 1.0, 1.5), code::IO);
+    }
+    assert!(std::fs::read(&file).unwrap() == bytes, "the clip changed");
+    assert_eq!(parts_in(file.parent().unwrap()), 0);
+    assert_eq!(editor.open_blocking(&file).unwrap().edit.trim, Some(LAST));
+    assert_eq!(exporter.running(), None);
 }
 
 mod hw;

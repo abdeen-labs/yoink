@@ -10,6 +10,15 @@ How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#change
 
 ## [Unreleased]
 
+### Added
+
+- **Only what's new**, a switch in Settings, Recording. When you save two clips close together, the
+  second one starts where the first one ended instead of going back the whole replay length again.
+  It is off until you turn it on.
+- **Save a trim into the clip.** `Save…` in the editor (or Ctrl+S) makes the trimmed part a new
+  clip, or keeps only that part of the clip you have open. The second one is permanent: what you
+  trimmed off is deleted. The picture keeps its full quality either way.
+
 ## [0.8.1] - 2026-12-26
 
 ### Changed

@@ -420,7 +420,7 @@ impl Slot {
 
 /// The slot, reserved for a job that is still being checked: emptied again on drop unless
 /// `keep` hands it to the started job, which then empties it itself.
-struct Reserved<'a> {
+pub(crate) struct Reserved<'a> {
     slot: &'a Slot,
     id: u64,
     cancel: Arc<AtomicBool>,
@@ -428,6 +428,11 @@ struct Reserved<'a> {
 }
 
 impl Reserved<'_> {
+    /// Set when the job should stop.
+    pub(crate) fn cancel_flag(&self) -> &AtomicBool {
+        &self.cancel
+    }
+
     fn keep(mut self) {
         self.armed = false;
     }
@@ -581,7 +586,7 @@ impl Exporter {
     /// Reserves the one job slot for a new job id. This comes before any disk I/O so concurrent
     /// starts are serialized without blocking `cancel` / `cancel_all` (called from the UI thread
     /// on close) behind slow I/O. `busy` while a job (single or batch) runs.
-    fn reserve(&self) -> Result<Reserved<'_>, IpcErrorDto> {
+    pub(crate) fn reserve(&self) -> Result<Reserved<'_>, IpcErrorDto> {
         let id = self.next_job.fetch_add(1, Ordering::Relaxed);
         let cancel = Arc::new(AtomicBool::new(false));
         let mut running = self.slot.running.lock().unwrap_or_else(|e| e.into_inner());

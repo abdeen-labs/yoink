@@ -139,6 +139,8 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             editor::commands::clip_audio,
             editor::commands::clip_peaks,
             editor::commands::edit_save,
+            editor::commands::clip_trim_plan,
+            editor::commands::clip_trim_save,
             editor::commands::ui_log,
             // Export from the editor (export/commands.rs).
             export::commands::export_defaults,

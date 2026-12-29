@@ -7,8 +7,10 @@
 //! [`write_clip`] turns a [`yoink_media::ClipSnapshot`] into a progressive MP4 in one pass,
 //! streaming sample bytes straight from the snapshot's shared arenas. [`read_clip_info`] reads
 //! the track summary and the Yoink metadata of any reasonable MP4 without touching `mdat`.
+//! [`cut_clip`] writes a part of a Yoink clip as a clip of its own, without encoding again.
 
 mod boxes;
+mod cut;
 mod error;
 mod reader;
 mod writer;
@@ -16,6 +18,7 @@ mod writer;
 #[cfg(test)]
 mod test_util;
 
+pub use cut::{CutReport, cut_clip, cut_range};
 pub use error::Mp4Error;
 pub use reader::{ClipInfo, TrackInfo, TrackKind, read_clip_info};
 pub use writer::{WriteReport, write_clip};

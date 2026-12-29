@@ -2,10 +2,12 @@
 // Copyright 2026 Abdeen Industries
 
 //! The clip writer: `ftyp`, `moov`, metadata `uuid`, `mdat`, written front to back in one pass.
+//! The sample bytes come from a [`SampleData`]: the snapshot's own arenas, or the file a clip is
+//! cut from.
 
 use std::io::{BufWriter, Write};
 
-use yoink_media::{AAC_FRAME_SAMPLES, AudioChunk, ClipSnapshot, HNS_PER_SEC, Hns, SampleRef};
+use yoink_media::{AAC_FRAME_SAMPLES, ClipSnapshot, HNS_PER_SEC, Hns, SampleRef};
 
 use crate::boxes::BoxWriter;
 use crate::{Mp4Error, YOINK_META_UUID};
@@ -18,7 +20,7 @@ const VIDEO_FRAME_TICKS: u32 = 1000;
 /// Capacity of the `BufWriter` the output is wrapped in.
 const BUF_CAPACITY: usize = 1 << 20;
 /// Above this file size, chunk offsets go into `co64` and `mdat` gets a 64-bit size.
-const LARGE_FILE_THRESHOLD: u64 = u32::MAX as u64;
+pub(crate) const LARGE_FILE_THRESHOLD: u64 = u32::MAX as u64;
 /// Track handler and `udta/name` names of the audio tracks, in track order.
 const AUDIO_TRACK_COUNT: usize = yoink_media::TRACK_COUNT;
 /// `und` packed as ISO-639-2/T in three 5-bit letters.
@@ -38,6 +40,60 @@ pub struct WriteReport {
     pub video_samples: u32,
     /// Number of AAC frames written per audio track, indexed by `TrackId`.
     pub audio_frames: [u32; 3],
+}
+
+/// The bytes a [`SampleRef`] points into.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Arena {
+    /// The GOP with this index.
+    Gop(usize),
+    /// Chunk `chunk` of audio track `track`.
+    Audio { track: usize, chunk: usize },
+}
+
+/// Where the sample bytes of a snapshot are.
+pub(crate) trait SampleData {
+    /// Bytes in `arena`.
+    fn len(&self, arena: Arena) -> u64;
+    /// Writes the bytes `start..end` of `arena`, which lie inside it.
+    fn copy<W: Write>(
+        &self,
+        arena: Arena,
+        start: usize,
+        end: usize,
+        w: &mut W,
+    ) -> Result<(), Mp4Error>;
+}
+
+/// The arenas in memory.
+impl SampleData for ClipSnapshot {
+    fn len(&self, arena: Arena) -> u64 {
+        match arena {
+            Arena::Gop(g) => self.gops[g].data.len() as u64,
+            Arena::Audio { track, chunk } => self.audio[track].chunks[chunk].data.len() as u64,
+        }
+    }
+
+    fn copy<W: Write>(
+        &self,
+        arena: Arena,
+        start: usize,
+        end: usize,
+        w: &mut W,
+    ) -> Result<(), Mp4Error> {
+        let data = match arena {
+            Arena::Gop(g) => &self.gops[g].data,
+            Arena::Audio { track, chunk } => &self.audio[track].chunks[chunk].data,
+        };
+        let bytes = data.get(start..end).ok_or_else(|| {
+            Mp4Error::InvalidSnapshot(format!(
+                "sample run {start}..{end} lies outside its {}-byte arena",
+                data.len()
+            ))
+        })?;
+        w.write_all(bytes)?;
+        Ok(())
+    }
 }
 
 /// Writes the clip. `meta_json` is stored verbatim in the Yoink metadata box (it is an opaque
@@ -61,12 +117,24 @@ pub(crate) fn write_clip_with_threshold<W: Write>(
     out: W,
     large_threshold: u64,
 ) -> Result<WriteReport, Mp4Error> {
-    let mut plan = Plan::build(snapshot)?;
+    write_clip_from(snapshot, snapshot, meta_json, out, large_threshold)
+}
+
+/// Writes `snapshot` with the sample bytes taken from `data`; the snapshot's own arenas are not
+/// looked at.
+pub(crate) fn write_clip_from<D: SampleData, W: Write>(
+    snapshot: &ClipSnapshot,
+    data: &D,
+    meta_json: &str,
+    out: W,
+    large_threshold: u64,
+) -> Result<WriteReport, Mp4Error> {
+    let mut plan = Plan::build(snapshot, data)?;
     let header = plan.header(meta_json, large_threshold)?;
     let mut w = BufWriter::with_capacity(BUF_CAPACITY, out);
     w.write_all(&header)?;
     drop(header);
-    plan.write_payload(&mut w)?;
+    plan.write_payload(data, &mut w)?;
     w.flush()?;
     let mut audio_frames = [0u32; 3];
     for (k, t) in plan.audio.iter().enumerate() {
@@ -87,17 +155,15 @@ fn to_ticks(delta: i128, timescale: u32) -> i128 {
     (2 * delta * timescale as i128 + hns).div_euclid(2 * hns)
 }
 
-/// The bytes of `s` in `data`, or an error when `s` lies outside it.
-fn sample_bytes<'a>(data: &'a [u8], s: &SampleRef) -> Result<&'a [u8], Mp4Error> {
-    let start = s.offset as usize;
-    data.get(start..start + s.len as usize).ok_or_else(|| {
-        Mp4Error::InvalidSnapshot(format!(
-            "sample at offset {} with length {} lies outside its {}-byte arena",
-            s.offset,
-            s.len,
-            data.len()
-        ))
-    })
+/// An error when `s` lies outside its arena of `arena_len` bytes.
+fn check_sample(arena_len: u64, s: &SampleRef) -> Result<(), Mp4Error> {
+    if u64::from(s.offset) + u64::from(s.len) <= arena_len {
+        return Ok(());
+    }
+    Err(Mp4Error::InvalidSnapshot(format!(
+        "sample at offset {} with length {} lies outside its {arena_len}-byte arena",
+        s.offset, s.len,
+    )))
 }
 
 fn invalid(msg: impl Into<String>) -> Mp4Error {
@@ -122,9 +188,10 @@ struct VideoTrack {
     presentation: u64,
 }
 
-struct AudioTrack<'a> {
+struct AudioTrack {
     name: &'static str,
-    frames: Vec<(&'a AudioChunk, SampleRef)>,
+    /// Index of the chunk that holds the frame, and the frame.
+    frames: Vec<(usize, SampleRef)>,
     chunk_counts: Vec<u32>,
     chunk_offsets: Vec<u64>,
     /// First frame's offset from the clip start, in 48 kHz samples.
@@ -135,7 +202,7 @@ struct AudioTrack<'a> {
     presentation: u64,
 }
 
-impl AudioTrack<'_> {
+impl AudioTrack {
     /// Edit list entries `(segment_duration, media_time)`, empty when none is needed.
     fn edits(&self) -> Vec<(u64, i64)> {
         if self.frames.is_empty() || self.offset == 0 {
@@ -162,7 +229,7 @@ enum Segment {
 struct Plan<'a> {
     snap: &'a ClipSnapshot,
     video: VideoTrack,
-    audio: Vec<AudioTrack<'a>>,
+    audio: Vec<AudioTrack>,
     /// `mdat` payload layout in file order.
     segments: Vec<Segment>,
     payload_len: u64,
@@ -172,7 +239,7 @@ struct Plan<'a> {
 }
 
 impl<'a> Plan<'a> {
-    fn build(snap: &'a ClipSnapshot) -> Result<Self, Mp4Error> {
+    fn build<D: SampleData>(snap: &'a ClipSnapshot, data: &D) -> Result<Self, Mp4Error> {
         let v = &snap.video;
         if v.sps.len() < 4 {
             return Err(Mp4Error::InvalidParameterSets(
@@ -229,8 +296,9 @@ impl<'a> Plan<'a> {
             }
             included.push((g, n));
             sync.push(sizes.len() as u32 + 1);
+            let arena_len = data.len(Arena::Gop(g));
             for s in &gop.samples[..n] {
-                sample_bytes(&gop.data, s)?;
+                check_sample(arena_len, s)?;
                 sizes.push(s.len);
                 times.push(to_ticks(s.pts as i128 - start, timescale));
             }
@@ -273,12 +341,13 @@ impl<'a> Plan<'a> {
                 return Err(invalid("AudioSpecificConfig too long"));
             }
             let mut frames = Vec::new();
-            for chunk in &t.chunks {
+            for (c, chunk) in t.chunks.iter().enumerate() {
+                let arena_len = data.len(Arena::Audio { track: k, chunk: c });
                 for s in &chunk.samples {
                     let d = s.pts as i128 - start;
                     if to_ticks(d, MOVIE_TIMESCALE) >= one_frame && s.pts < end {
-                        sample_bytes(&chunk.data, s)?;
-                        frames.push((&**chunk, *s));
+                        check_sample(arena_len, s)?;
+                        frames.push((c, *s));
                     }
                 }
             }
@@ -531,14 +600,13 @@ impl<'a> Plan<'a> {
         patch
     }
 
-    /// Streams the sample bytes in chunk order straight from the snapshot's arenas, coalescing
-    /// contiguous samples within each arena into a single `write_all` call.
-    fn write_payload<W: Write>(&self, w: &mut W) -> Result<(), Mp4Error> {
+    /// Streams the sample bytes in chunk order straight from `data`, coalescing contiguous
+    /// samples within each arena into a single copy.
+    fn write_payload<D: SampleData, W: Write>(&self, data: &D, w: &mut W) -> Result<(), Mp4Error> {
         for seg in &self.segments {
             match *seg {
                 Segment::Video { gop, count } => {
-                    let gop = &self.snap.gops[gop];
-                    let samples = &gop.samples[..count];
+                    let samples = &self.snap.gops[gop].samples[..count];
                     let mut i = 0;
                     while i < samples.len() {
                         let first = &samples[i];
@@ -553,27 +621,21 @@ impl<'a> Plan<'a> {
                                 .ok_or_else(|| invalid("sample offset overflow"))?;
                             i += 1;
                         }
-                        let bytes = gop.data.get(run_start..run_end).ok_or_else(|| {
-                            Mp4Error::InvalidSnapshot(format!(
-                                "sample run {run_start}..{run_end} lies outside its {}-byte arena",
-                                gop.data.len()
-                            ))
-                        })?;
-                        w.write_all(bytes)?;
+                        data.copy(Arena::Gop(gop), run_start, run_end, w)?;
                     }
                 }
                 Segment::Audio { track, start, end } => {
                     let frames = &self.audio[track].frames[start..end];
                     let mut i = 0;
                     while i < frames.len() {
-                        let (chunk, first) = &frames[i];
+                        let (chunk, first) = frames[i];
                         let run_start = first.offset as usize;
                         let mut run_end = run_start
                             .checked_add(first.len as usize)
                             .ok_or_else(|| invalid("sample offset overflow"))?;
                         i += 1;
                         while i < frames.len()
-                            && std::ptr::eq(frames[i].0, *chunk)
+                            && frames[i].0 == chunk
                             && frames[i].1.offset as usize == run_end
                         {
                             run_end = run_end
@@ -581,13 +643,7 @@ impl<'a> Plan<'a> {
                                 .ok_or_else(|| invalid("sample offset overflow"))?;
                             i += 1;
                         }
-                        let bytes = chunk.data.get(run_start..run_end).ok_or_else(|| {
-                            Mp4Error::InvalidSnapshot(format!(
-                                "sample run {run_start}..{run_end} lies outside its {}-byte arena",
-                                chunk.data.len()
-                            ))
-                        })?;
-                        w.write_all(bytes)?;
+                        data.copy(Arena::Audio { track, chunk }, run_start, run_end, w)?;
                     }
                 }
             }
@@ -882,7 +938,7 @@ mod tests {
     use crate::test_util::*;
     use crate::{ClipInfo, TrackKind};
     use std::sync::Arc;
-    use yoink_media::{Gop, sample_pts};
+    use yoink_media::{AudioChunk, Gop, sample_pts};
 
     const META: &str = r#"{"app":"Yoink","game":{"name":"Café ☕"},"n":1}"#;
 

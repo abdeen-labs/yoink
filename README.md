@@ -39,7 +39,8 @@ turn that off. It is free software under the Mozilla Public License 2.0.
 - **Share without exporting.** One click makes a copy small enough for Discord and puts it on the
   clipboard, ready to paste. Nothing is added to your exports, and the copy is removed after a day.
 - **Editor.** A lane per audio track with its own waveform, gain, mute and solo. Trim, step frame
-  by frame, undo and redo. Edits are saved beside the clip; the clip file is never changed.
+  by frame, undo and redo. Edits are saved beside the clip, and the clip file changes only when you
+  save a trim into it.
 - **Export to a size.** Full quality, or 10 MB, 20 MB, 50 MB, 100 MB, 1 GB or a custom size. Yoink
   picks the resolution, frame rate and bitrate that fit, and checks the result.
 - **Quiet feedback.** A tray icon, a small "Yoinked!" notification that stays out of your clips,
@@ -130,6 +131,10 @@ Desktop\Desktop 2026-12-17 21-10-02.mp4
 A clip is an ordinary MP4: H.264 video with three AAC stereo tracks named Game, Comms and Mic.
 Most players play only the first track, Game.
 
+Two clips saved shortly after each other both hold the moments they have in common. Turn on
+**Settings, Recording, Only what's new** to have each clip start where the last one ended: with a
+replay length of a minute, a clip saved ten seconds after another holds those ten seconds.
+
 Over a game in exclusive fullscreen the notification is not shown, because a window on top would
 minimize the game. Choose a sound under **Settings, Recording, Save sound** for a confirmation
 there: Glint, Bloop or Marimba. Choosing one plays it, and so does the play button beside them.
@@ -162,9 +167,25 @@ playhead, and drag the grips at the ends of the video strip to trim.
 | I / O | Set the in / out point at the playhead |
 | X | Clear the trim |
 | 1 / 2 / 3, then M / S | Focus the Game / Comms / Mic lane, then mute / solo it |
+| Ctrl+S | Save the trim into the clip, or as a new clip |
 | Ctrl+E | Open the export panel |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
 | Escape | Close the export panel, or go back to Clips |
+
+### Saving a trim
+
+Trimming alone does not make the clip smaller: it is remembered, and shared copies and exports use
+it. If you keep your clips in Yoink, click `Save…` (or press Ctrl+S) to cut the clip itself. There
+are two ways:
+
+- **Save as new clip** puts the trimmed part beside the clip as a clip of its own. The clip stays as
+  it is.
+- **Save** keeps only the trimmed part. **This is permanent:** what you trimmed off is deleted, does
+  not go to the Recycle Bin, and cannot be brought back.
+
+The picture and the sound are kept exactly as they were recorded. The picture can only start about
+once a second, so the saved clip may start up to a second before your trim; Yoink tells you
+before you save. Your volume settings stay with the clip.
 
 ### Sharing a clip
 
@@ -393,7 +414,9 @@ run:
 - A game in real (exclusive) fullscreen that has the display to itself is recorded as sound
   only, with a still picture, until it gives the display up. See
   [Troubleshooting](#troubleshooting).
-- A clip can be up to one second longer than the replay length.
+- A clip can be up to one second longer than the replay length. With **Only what's new** on, it can
+  begin with up to a second of the clip before it.
+- A trim can be saved only into clips that Yoink recorded and that are in the clips folder.
 - While the PC is locked the recorder pauses, and after sleep the recording starts
   over.
 - Size-targeted exports have one mixed audio track.

@@ -527,9 +527,18 @@ impl ReplayRing {
     /// samples at or after `end_pts` inside the last GOP are left in (the muxer cuts them).
     /// Audio chunks overlapping `[start_pts - 1 s, end_pts)` are included.
     pub fn snapshot(&self, seconds: u32, end_pts: Hns) -> Option<ClipSnapshot> {
+        self.snapshot_from(
+            end_pts.saturating_sub(Hns::from(seconds) * HNS_PER_SEC),
+            end_pts,
+        )
+    }
+
+    /// [`snapshot`](Self::snapshot) of the time from `from` to `end_pts`: the clip starts at the
+    /// last GOP that starts at or before `from`, or the oldest one if the buffer starts later.
+    pub fn snapshot_from(&self, from: Hns, end_pts: Hns) -> Option<ClipSnapshot> {
         let g = self.lock();
         let video = g.video.as_ref()?;
-        let cutoff = end_pts.saturating_sub(Hns::from(seconds) * HNS_PER_SEC);
+        let cutoff = from;
         let n_closed = g.gops.len();
         let open = g.open.as_ref().filter(|o| !o.samples.is_empty());
         // Starts are strictly increasing: closed GOPs, then the open one.

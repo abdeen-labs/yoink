@@ -144,6 +144,7 @@ impl App {
                 }),
             )
         };
+        saver.set_only_new(settings.replay.only_new);
         let hotkey = HotkeyManager::new(hwnd, WM_APP_HOOK, &settings, opts.console);
         let games = GameWatch::new(hwnd, WM_APP_GAME, &settings);
         let shell = ShellUi::new(hwnd);

@@ -207,6 +207,8 @@ export interface GeneralSettings {
 
 export interface ReplaySettings {
   seconds: number;
+  /** A clip starts where the last one ended, so nothing is saved twice (D-64). */
+  only_new: boolean;
   hotkey: string;
   hotkey_mode: HotkeyMode;
   /** Opens the clips folder; null when there is none. */
@@ -560,6 +562,8 @@ export interface ClipOpen {
   clip: ClipEntry;
   /** The file is a clip of the library (rename is offered only then). */
   in_library: boolean;
+  /** A trim can be saved into the file: a clip of the library that Yoink recorded. */
+  can_trim: boolean;
   duration_s: number;
   fps: number;
   width: number;
@@ -570,6 +574,17 @@ export interface ClipOpen {
   edit: EditState;
   /** FFmpeg can be used (preview audio, peaks, filmstrip, export). */
   ffmpeg: boolean;
+}
+
+/** `clip_trim_plan(path, in_s, out_s)`: what saving a trim into the file keeps. */
+export interface TrimPlan {
+  /** Start of the kept part: at or up to a second before the trim's. */
+  in_s: number;
+  out_s: number;
+  /** Length of the clip now. */
+  duration_s: number;
+  /** False when the kept part is the whole clip. */
+  changes: boolean;
 }
 
 /** `clip_peaks(path, track)`: 0..32767 per bucket, bucket 0 at time 0. */

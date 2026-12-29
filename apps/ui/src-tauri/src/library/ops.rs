@@ -101,7 +101,7 @@ impl Library {
     }
 
     /// Removes every cache file of `clip_ids` in a single pass across the cache folders (D-44).
-    fn remove_cache_files(&self, clip_ids: &[String]) {
+    pub(crate) fn remove_cache_files(&self, clip_ids: &[String]) {
         let n = upkeep::remove_clips_files(&self.paths.cache_dir(), clip_ids);
         if n > 0 {
             log::debug!("removed {n} cache files of {} clip(s)", clip_ids.len());

@@ -131,6 +131,22 @@
       </span>
     {/snippet}
   </Row>
+
+  <Row
+    label="Only what's new"
+    help="A clip starts where your last one ended, so the same moments are not saved twice."
+    paths={['replay.only_new']}
+    keywords={['since', 'last', 'overlap', 'repeat', 'duplicate', 'storage', 'space', 'again']}
+  >
+    {#snippet children(id)}
+      <Toggle
+        checked={s.replay.only_new}
+        aria-labelledby={id}
+        disabled={off}
+        onchange={(on) => settingsStore.change((x) => (x.replay.only_new = on))}
+      />
+    {/snippet}
+  </Row>
   <HotkeyRows />
 </Group>
 

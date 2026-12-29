@@ -46,7 +46,7 @@ pub fn is_generated_stem(stem: &str) -> bool {
 }
 
 /// `stem` without a trailing ` (n)` (n = one or more digits).
-fn strip_collision_suffix(stem: &str) -> &str {
+pub fn strip_collision_suffix(stem: &str) -> &str {
     let Some(inner) = stem.strip_suffix(')') else {
         return stem;
     };

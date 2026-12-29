@@ -101,6 +101,9 @@ pub enum SaveSoundKind {
 pub struct ReplaySettings {
     /// Seconds kept in the buffer, 5..=600.
     pub seconds: u32,
+    /// A clip starts no earlier than the end of the clip saved before it, so two saves in a row
+    /// do not hold the same moments twice (D-64). Read at each save.
+    pub only_new: bool,
     /// Hotkey text in canonical form (see [`Hotkey`]).
     pub hotkey: String,
     /// How the hotkey is detected.
@@ -425,6 +428,7 @@ impl Default for ReplaySettings {
     fn default() -> Self {
         ReplaySettings {
             seconds: 30,
+            only_new: false,
             hotkey: DEFAULT_HOTKEY.to_owned(),
             hotkey_mode: HotkeyMode::Register,
             folder_hotkey: None,
@@ -544,6 +548,7 @@ lenient_struct!(GeneralSettings {
 });
 lenient_struct!(ReplaySettings {
     seconds,
+    only_new,
     hotkey,
     hotkey_mode,
     folder_hotkey
@@ -803,8 +808,8 @@ mod tests {
             "save_sound_kind": "glint",
             "check_for_updates": true
           },
-          "replay": { "seconds": 30, "hotkey": "Alt+S", "hotkey_mode": "register",
-                      "folder_hotkey": null },
+          "replay": { "seconds": 30, "only_new": false, "hotkey": "Alt+S",
+                      "hotkey_mode": "register", "folder_hotkey": null },
           "capture": { "when": "always", "display": "auto", "cursor": true, "mode": "display" },
           "video": {
             "resolution": "1080p", "fps": 60, "bitrate_kbps": 20000, "rate_control": "vbr",
@@ -846,6 +851,7 @@ mod tests {
             },
             replay: ReplaySettings {
                 seconds: 120,
+                only_new: true,
                 hotkey: "Ctrl+Shift+F9".into(),
                 hotkey_mode: HotkeyMode::Hook,
                 folder_hotkey: Some("Ctrl+Alt+O".into()),
@@ -1195,6 +1201,7 @@ mod tests {
             assert!(base.restart_required(&new), "{name}");
         }
         let live: Vec<(&str, fn(&mut Settings))> = vec![
+            ("replay.only_new", |s| s.replay.only_new = true),
             ("replay.hotkey", |s| s.replay.hotkey = "Alt+F9".into()),
             ("replay.hotkey_mode", |s| {
                 s.replay.hotkey_mode = HotkeyMode::Hook

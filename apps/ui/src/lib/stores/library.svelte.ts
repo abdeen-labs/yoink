@@ -87,11 +87,14 @@ class Library {
     const thumbs: Record<string, string> = {};
     const strips: Record<string, FilmstripInfo> = {};
     this.thumbFiles.clear();
+    // The images of a clip whose file changed (a saved trim) are made again.
+    const sizes = new Map(this.clips.map((c) => [c.path, c.bytes]));
     for (const c of listing.clips) {
-      const known = this.thumbs[c.path];
+      const same = (sizes.get(c.path) ?? c.bytes) === c.bytes;
+      const known = same ? this.thumbs[c.path] : undefined;
       if (known) thumbs[c.path] = known;
       if (c.thumb) this.thumbFiles.set(c.path, c.thumb);
-      const strip = c.strip ?? this.strips[c.path];
+      const strip = c.strip ?? (same ? this.strips[c.path] : undefined);
       if (strip) strips[c.path] = strip;
     }
     this.thumbs = thumbs;
@@ -171,6 +174,20 @@ class Library {
     }
     void this.refresh();
     return entry;
+  }
+
+  /** A clip's file was replaced (a saved trim): its images are of the old one. */
+  replaced(entry: ClipEntry): void {
+    delete this.thumbs[entry.path];
+    delete this.strips[entry.path];
+    this.thumbFiles.delete(entry.path);
+    if (this.listing) {
+      this.listing = {
+        ...this.listing,
+        clips: this.listing.clips.map((c) => (c.path === entry.path ? entry : c)),
+      };
+    }
+    void this.refresh();
   }
 
   /** Moves clips to the Recycle Bin; returns the number that could not be. */

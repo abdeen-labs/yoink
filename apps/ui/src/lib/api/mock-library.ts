@@ -290,6 +290,8 @@ export interface MockLibrary {
   saved(clip: ClipSaved): void;
   /** Adds a ready-made entry (the mock editor's clip). */
   insert(clip: ClipEntry): void;
+  /** Puts an entry in place of the one with its path (a saved trim). */
+  replace(clip: ClipEntry): void;
   /** The current entry of a path, if listed. */
   entry(path: string): ClipEntry | null;
 }
@@ -508,6 +510,10 @@ export function createMockLibrary(scenario: LibraryScenario | null): MockLibrary
       state = 'ok';
       clips.unshift({ ...clip });
       sortNewest(clips);
+    },
+
+    replace(clip) {
+      clips = clips.map((c) => (c.path === clip.path ? { ...clip } : c));
     },
 
     entry(path) {

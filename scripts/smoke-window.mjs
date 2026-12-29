@@ -16,7 +16,8 @@
 // device for a few seconds, then put back; the help lines of the game lists; the Save sound row,
 // read without playing anything), subscriptions, an update (below), and
 // a synthetic clip through the library, the editor (scrubbing in the timeline) and an export,
-// then it and a copy selected with their checks and exported together from the selection bar;
+// then it and a copy selected with their checks and exported together from the selection bar,
+// then a clip in Yoink's own form trimmed in the editor and saved as a new clip and in place;
 // closed with WM_CLOSE. Run B: the window starts the recorder itself (the first launch), comes
 // back at the size and place run A left, and is closed with the page's own Close button.
 //
@@ -35,7 +36,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -216,6 +217,28 @@ function makeClip(ffmpeg, out) {
   const r = spawnSync(ffmpeg, args, { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
   if (r.status !== 0) throw new Error(`ffmpeg failed: ${(r.stderr || r.error?.message || '').trim().slice(0, 200)}`);
   return statSync(out).size;
+}
+
+/**
+ * A 6.4 s clip in the form the recorder writes, so its trim can be saved into the file: pictures in
+ * order with a full one every second, no edit lists, three 48 kHz tracks, and Yoink's metadata.
+ * 6.4 s is a whole number of AAC frames: FFmpeg would write a shorter last one, the recorder never.
+ */
+function makeYoinkClip(ffmpeg, out) {
+  mkdirSync(path.dirname(out), { recursive: true });
+  const args = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=640x360:rate=${CLIP_FPS}`];
+  for (const f of [220, 440, 660]) args.push('-f', 'lavfi', '-i', `sine=frequency=${f}:sample_rate=48000,volume=-30dB`);
+  args.push('-map', '0:v', '-map', '1:a', '-map', '2:a', '-map', '3:a', '-t', '6.4');
+  args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-bf', '0', '-g', String(CLIP_FPS), '-keyint_min', String(CLIP_FPS), '-sc_threshold', '0', '-pix_fmt', 'yuv420p');
+  args.push('-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-use_editlist', '0', '-video_track_timescale', String(CLIP_FPS * 1000), out);
+  const r = spawnSync(ffmpeg, args, { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+  if (r.status !== 0) throw new Error(`ffmpeg failed: ${(r.stderr || r.error?.message || '').trim().slice(0, 200)}`);
+  const meta = Buffer.from(JSON.stringify({ app: 'Yoink', version: '0.0.0', clip_id: crypto.randomUUID(), created_utc: '2026-12-17T21:04:33Z', game: null }));
+  const head = Buffer.alloc(24);
+  head.writeUInt32BE(24 + meta.length, 0);
+  head.write('uuid', 4, 'latin1');
+  Buffer.from('8f2c5d0e6b7a4c119e59594f494e4b31', 'hex').copy(head, 8);
+  appendFileSync(out, Buffer.concat([head, meta]));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1469,6 +1492,102 @@ async function batchExport(run, win, sel, ffmpegOk) {
   });
 }
 
+/**
+ * Saving a trim into the file (ui-spec 6.3, D-65): a clip in Yoink's own form is trimmed with a
+ * key, saved as a new clip (the clip itself must not change) and then in place (it must be
+ * shorter, and the editor shows the new one). Its picture can start at a full second only, so a
+ * trim from 2.5 s keeps the part from 2 s.
+ */
+async function saveTrim(run, win) {
+  const page = () => run.page;
+  const dir = path.join(dataDir, 'clips', 'Desktop');
+  const file = path.join(dir, 'Trim me.mp4');
+  const copy = path.join(dir, 'Trim me (2).mp4');
+  const card = `[...document.querySelectorAll('dialog[open]')].find((d) => /^Save this trim/.test(__smoke.text(d)))`;
+  const key = async (k, code, modifiers = 0) => {
+    const ev = { key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: code, modifiers };
+    await page().send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
+    await page().send('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
+  };
+  const length = (want, what) =>
+    page().until(
+      `(() => {
+        const v = document.querySelector('section.editor video');
+        const mutes = [...document.querySelectorAll('section.editor button.mute')];
+        return v && v.readyState >= 2 && mutes.length === 3 && Math.abs(v.duration - ${want}) < 0.1 ? Math.round(v.duration * 100) / 100 : null;
+      })()`,
+      30_000,
+      what,
+      win,
+    );
+  const bytes = () => crypto.createHash('sha256').update(readFileSync(file)).digest('hex');
+  let before = null;
+  await run.step('trim: a clip in the form Yoink records opens in the editor; Save… waits for a trim', async () => {
+    makeYoinkClip(ffmpeg, file);
+    before = bytes();
+    await page().js(`[...document.querySelectorAll('nav.tabs button')].find((x) => x.innerText.trim() === 'Settings').click()`);
+    await sleep(300);
+    await page().js(`[...document.querySelectorAll('nav.tabs button')].find((x) => x.innerText.trim() === 'Clips').click()`);
+    const sel = JSON.stringify(`[role="option"][data-path$=${JSON.stringify('\\Trim me.mp4')}]`);
+    await page().until(`(() => { const c = document.querySelector(${sel}); if (!c) return null; c.click(); return true; })()`, 10_000, 'the clip is not listed', win);
+    const duration = await length(6.4, 'the editor did not become ready');
+    const disabled = await page().js(`__smoke.button(document.querySelector('header .header'), /^Save…$/).disabled`);
+    if (!disabled) throw new Error('Save… is enabled without a trim');
+    return { duration };
+  });
+  if (!before) return;
+  const openCard = async (press) => {
+    await press();
+    return page().until(
+      `(() => { const c = ${card}; const b = c && __smoke.button(c, /^Save$/); return b && !b.disabled ? __smoke.text(c) : null; })()`,
+      10_000,
+      'the card did not offer to save',
+      win,
+    );
+  };
+  await run.step('trim: from 2.5 s, saved as a new clip; the clip itself does not change', async () => {
+    await page().js(`(() => { const el = document.querySelector('section.editor .well .row.video .axis'); __smoke.pointer(el, 'pointerdown', 2.5 / 6.4); __smoke.pointer(el, 'pointerup', 2.5 / 6.4); })()`);
+    await sleep(500);
+    await key('i', 73);
+    const text = await openCard(() =>
+      page().until(`(() => { const b = __smoke.button(document.querySelector('header .header'), /^Save…$/); if (b.disabled) return null; b.click(); return true; })()`, 5_000, 'Save… stays disabled', win),
+    );
+    if (!/permanent/.test(text) || !/0:04\.40/.test(text)) throw new Error(`the card says: ${text}`);
+    await page().js(`__smoke.button(${card}, /^Save as new clip$/).click()`);
+    await page().until(
+      `(() => { const c = ${card}; const e = c?.querySelector('[role="alert"]'); if (e) throw new Error('the card says: ' + __smoke.text(e)); return c ? null : true; })()`,
+      15_000,
+      'the card did not close',
+      win,
+    );
+    if (!existsSync(copy)) throw new Error('no new clip');
+    if (bytes() !== before) throw new Error('the clip itself changed');
+    return { card: text, new: `${statSync(copy).size} bytes`, clip: `${statSync(file).size} bytes` };
+  });
+  await run.step('trim: saved in place; the file is the new one, and the editor shows it', async () => {
+    const was = statSync(file).size;
+    await openCard(() => key('s', 83, 2));
+    await page().js(`__smoke.button(${card}, /^Save$/).click()`);
+    const duration = await length(4.4, 'the editor does not show the shorter clip');
+    if (statSync(file).size >= was) throw new Error('the file is not smaller');
+    // The same cut twice is the same file but for the clip's id.
+    if (statSync(file).size !== statSync(copy).size) throw new Error('the two cuts differ in size');
+    const left = readdirSync(dir).filter((n) => n.endsWith('.part'));
+    if (left.length > 0) throw new Error(`partial files left: ${left.join(', ')}`);
+    const disabled = await page().js(`__smoke.button(document.querySelector('header .header'), /^Save…$/).disabled`);
+    if (!disabled) throw new Error('the trim is still there');
+    return { duration, bytes: `${was} -> ${statSync(file).size}` };
+  });
+  await run.step('trim: the library lists both clips with their new lengths', async () => {
+    await page().js(`__smoke.button(document.querySelector('header .header'), /^Clips/).click()`);
+    await page().until(`document.querySelector('nav.tabs') ? true : null`, 10_000, 'the library did not come back', win);
+    const clips = (await page().invoke('library_list')).clips.filter((c) => /^Trim me/.test(c.file_name));
+    const seen = clips.map((c) => ({ file: c.file_name, duration: c.duration_s, id: c.clip_id }));
+    if (seen.length !== 2 || seen.some((c) => Math.abs(c.duration - 4.4) > 0.05) || seen[0].id === seen[1].id) throw new Error(JSON.stringify(seen));
+    return seen;
+  });
+}
+
 async function runA() {
   header('Run A: the recorder is running when the window starts');
   // The clip is in place before anything starts.
@@ -1655,6 +1774,7 @@ async function runA() {
       );
     });
     await batchExport(run, win, sel, ffmpegOk);
+    await saveTrim(run, win);
   } else {
     for (const n of ['the library lists the clip', 'the clip has a thumbnail', 'open the clip in the editor', 'export'])
       report('skip', n, 'no synthetic clip (FFmpeg missing or failed)');

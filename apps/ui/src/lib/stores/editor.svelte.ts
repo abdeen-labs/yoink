@@ -71,6 +71,8 @@ class Editor {
   exportOpen = $state(false);
   /** An export runs: trim, gains, mute, solo, undo and redo are locked (ui-spec 7). */
   exportLocked = $state(false);
+  /** A trim is being saved into the file (trim-save): nothing can be exported meanwhile. */
+  savingTrim = $state(false);
   /** Timeline: first visible second and pixels per second (null: the whole clip fits). */
   viewStart = $state(0);
   pps: number | null = $state(null);
@@ -88,6 +90,9 @@ class Editor {
   mediaError: string | null = $state(null);
   /** The header's transient message. */
   status: StatusMessage | null = $state(null);
+
+  /** The next preview begins at 0 and not where the last one was (`reload`). */
+  fromStart = false;
 
   private undoStack: EditModel[] = [];
   private redoStack: EditModel[] = [];
@@ -243,6 +248,15 @@ class Editor {
     this.error = null;
     this.exportOpen = false;
     this.playing = false;
+  }
+
+  /** Opens the clip again after its file was changed: it is another length now. */
+  async reload(): Promise<void> {
+    const path = this.path;
+    if (!path) return;
+    await this.close();
+    this.fromStart = true;
+    await this.load(path);
   }
 
   /** The clip was renamed: same clip, new path. */

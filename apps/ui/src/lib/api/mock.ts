@@ -518,6 +518,8 @@ export function createMockBackend(search: string): Backend {
     clipAudio: (path, track) => editor.clipAudio(path, track),
     clipPeaks: (path, track) => editor.clipPeaks(path, track),
     editSave: (clipId, state) => editor.editSave(clipId, state),
+    clipTrimPlan: (path, trim) => editor.trimPlan(path, trim),
+    clipTrimSave: (path, trim, asNew) => editor.trimSave(path, trim, asNew),
     uiLog: (level, message) => {
       console[level](`[ui_log] ${message}`);
     },

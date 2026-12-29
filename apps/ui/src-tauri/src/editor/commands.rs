@@ -7,10 +7,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Manager, State};
-use yoink_proto::EditState;
+use yoink_proto::{EditState, Trim};
 
-use super::{ClipOpen, Editor, PeaksDto};
+use super::{ClipOpen, Editor, PeaksDto, TrimPlan};
 use crate::daemon::IpcErrorDto;
+use crate::export::Exporter;
+use crate::library::scan::ClipEntry;
 use crate::library::{code, err};
 
 /// Longest page log line kept.
@@ -90,6 +92,45 @@ pub async fn edit_save(
     tokio::task::spawn_blocking(move || ed.save_edit(&clip_id, state))
         .await
         .map_err(|e| err(code::INTERNAL, format!("a worker thread failed: {e}")))?
+}
+
+/// What saving this trim into the file would keep.
+#[tauri::command]
+pub async fn clip_trim_plan(
+    editor: State<'_, Arc<Editor>>,
+    path: String,
+    in_s: f64,
+    out_s: f64,
+) -> Result<TrimPlan, IpcErrorDto> {
+    let ed = Arc::clone(&editor);
+    tokio::task::spawn_blocking(move || ed.trim_plan(&PathBuf::from(path), Trim { in_s, out_s }))
+        .await
+        .map_err(|e| err(code::INTERNAL, format!("a worker thread failed: {e}")))?
+}
+
+/// Saves this trim into the clip's file for good, or with `as_new` as a new clip beside it;
+/// returns the library entry of the trimmed clip.
+#[tauri::command]
+pub async fn clip_trim_save(
+    editor: State<'_, Arc<Editor>>,
+    exporter: State<'_, Arc<Exporter>>,
+    path: String,
+    in_s: f64,
+    out_s: f64,
+    as_new: bool,
+) -> Result<ClipEntry, IpcErrorDto> {
+    let ed = Arc::clone(&editor);
+    let exporter = Arc::clone(&exporter);
+    tokio::task::spawn_blocking(move || {
+        ed.trim_save(
+            &exporter,
+            &PathBuf::from(path),
+            Trim { in_s, out_s },
+            as_new,
+        )
+    })
+    .await
+    .map_err(|e| err(code::INTERNAL, format!("a worker thread failed: {e}")))?
 }
 
 /// A line from the page for the UI log. Written only in debug builds or with `YOINK_UI_LOG` set

@@ -16,6 +16,9 @@ pub enum Mp4Error {
     /// unsupported dimensions or sample rate, ...).
     #[error("invalid snapshot: {0}")]
     InvalidSnapshot(String),
+    /// The file is a video, but not laid out like a clip Yoink records, so it cannot be cut.
+    #[error("not a clip recorded by Yoink: {0}")]
+    Unsupported(String),
     /// Reading or writing the underlying file or stream failed.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),

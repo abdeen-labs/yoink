@@ -109,6 +109,10 @@ pub struct Saver {
     /// Internal, for `selftest sync`; not part of the IPC result.
     last_start_pts: AtomicI64,
     source: Mutex<Option<SaveSource>>,
+    /// Pipeline-clock end of the last saved clip (`i64::MIN` = none from this pipeline).
+    last_end_pts: AtomicI64,
+    /// `replay.only_new`: a clip starts no earlier than the end of the last one (D-64).
+    only_new: AtomicBool,
     /// Where the next save writes (changed live by `general.clips_dir`).
     clips_dir: Mutex<PathBuf>,
     done: SaveDone,
@@ -125,6 +129,8 @@ impl Saver {
             busy: AtomicBool::new(false),
             last_start_pts: AtomicI64::new(i64::MIN),
             source: Mutex::new(None),
+            last_end_pts: AtomicI64::new(i64::MIN),
+            only_new: AtomicBool::new(false),
             clips_dir: Mutex::new(clips_dir),
             done,
         })
@@ -135,9 +141,17 @@ impl Saver {
         *lock(&self.clips_dir) = dir;
     }
 
-    /// Sets (or clears) what saves read from.
+    /// Applies `replay.only_new`; the next save follows it.
+    pub fn set_only_new(&self, on: bool) {
+        self.only_new.store(on, Ordering::Release);
+    }
+
+    /// Sets (or clears) what saves read from. A new pipeline has a clock of its own and an empty
+    /// ring, so the end of the last clip means nothing to it.
     pub fn set_source(&self, source: Option<SaveSource>) {
-        *lock(&self.source) = source;
+        let mut current = lock(&self.source);
+        self.last_end_pts.store(i64::MIN, Ordering::Release);
+        *current = source;
     }
 
     /// The pipeline-clock time of the last saved clip's first video sample (its time zero).
@@ -216,9 +230,12 @@ impl Saver {
         if !reached {
             log::warn!("save: tracks did not reach the hotkey time within 400 ms; saving anyway");
         }
+        let last_end = Some(self.last_end_pts.load(Ordering::Acquire))
+            .filter(|&p| p != i64::MIN && self.only_new.load(Ordering::Acquire));
+        let from = clip_from(t_hot, src.seconds, last_end);
         let snap = src
             .ring
-            .snapshot(src.seconds, t_hot)
+            .snapshot_from(from, t_hot)
             .ok_or_else(|| SaveError {
                 code: ErrorCode::BufferEmpty,
                 message: "nothing has been recorded yet".into(),
@@ -248,6 +265,7 @@ impl Saver {
         .map_err(|e| failed(format!("{}: {e}", path.display())))?;
         let write_ms = t_write.elapsed().as_millis();
         self.last_start_pts.store(snap.start_pts, Ordering::Release);
+        self.note_end(&src.ring, t_hot.min(snap.start_pts + report.duration));
         drop(snap);
         let saved = clip_saved(
             &path,
@@ -268,6 +286,15 @@ impl Saver {
         );
         notify_saved(&saved);
         Ok(saved)
+    }
+
+    /// Remembers where the clip just saved from `ring` ended, unless that pipeline has been
+    /// replaced while the clip was written: the time would be of another clock.
+    fn note_end(&self, ring: &Arc<ReplayRing>, end: Hns) {
+        let current = lock(&self.source);
+        if current.as_ref().is_some_and(|s| Arc::ptr_eq(&s.ring, ring)) {
+            self.last_end_pts.store(end, Ordering::Release);
+        }
     }
 }
 
@@ -299,6 +326,13 @@ pub fn clip_saved(
 /// Seconds to save: the request, capped at the configured length (at least 1).
 pub fn clip_seconds(configured: u32, requested: Option<u32>) -> u32 {
     requested.map_or(configured, |r| r.clamp(1, configured.max(1)))
+}
+
+/// Where a clip of the last `seconds` before `t_hot` starts: not before `last_end`, the end of the
+/// clip saved before it, when there is one to respect. Pure.
+pub fn clip_from(t_hot: Hns, seconds: u32, last_end: Option<Hns>) -> Hns {
+    let from = t_hot.saturating_sub(Hns::from(seconds) * HNS_PER_SEC);
+    last_end.map_or(from, |e| from.max(e.min(t_hot)))
 }
 
 fn failed(message: String) -> SaveError {
@@ -671,6 +705,82 @@ mod tests {
         assert_eq!(clip_seconds(30, Some(30)), 30);
         assert_eq!(clip_seconds(30, Some(31)), 30);
         assert_eq!(clip_seconds(30, Some(0)), 1);
+    }
+
+    #[test]
+    fn a_clip_starts_where_the_last_one_ended() {
+        let s = HNS_PER_SEC;
+        // Off, or the first clip: the whole length.
+        assert_eq!(clip_from(100 * s, 60, None), 40 * s);
+        // 10 seconds after the last clip: those 10 seconds.
+        assert_eq!(clip_from(100 * s, 60, Some(90 * s)), 90 * s);
+        // Longer ago than the replay length: the whole length again.
+        assert_eq!(clip_from(100 * s, 60, Some(20 * s)), 40 * s);
+        // Never past the clip's own end.
+        assert_eq!(clip_from(100 * s, 60, Some(101 * s)), 100 * s);
+    }
+
+    /// A ring with `seconds` one-second GOPs of made-up video, on a clock of its own.
+    fn source(seconds: i64) -> SaveSource {
+        const SPS: &[u8] = &[
+            0x67, 0x64, 0x00, 0x28, 0xac, 0xd9, 0x40, 0x78, 0x02, 0x27, 0xe5, 0xc0, 0x44, 0x00,
+            0x00, 0x03, 0x00, 0x04, 0x00, 0x00, 0x03, 0x00, 0xf0, 0x3c, 0x60, 0xc6, 0x58,
+        ];
+        const PPS: &[u8] = &[0x68, 0xeb, 0xe3, 0xcb, 0x22, 0xc0];
+        let ring = ReplayRing::new(
+            yoink_media::RingConfig {
+                seconds: 60,
+                max_bytes: 1 << 30,
+            },
+            10,
+        );
+        for i in 0..seconds * 10 {
+            let key = i % 10 == 0;
+            let mut au = Vec::new();
+            if key {
+                for nal in [SPS, PPS] {
+                    au.extend_from_slice(&[0, 0, 0, 1]);
+                    au.extend_from_slice(nal);
+                }
+            }
+            au.extend_from_slice(&[0, 0, 0, 1, if key { 0x65 } else { 0x41 }, 0x88, 1, 2, 3]);
+            ring.push_video(i * HNS_PER_SEC / 10, key, &au);
+        }
+        SaveSource {
+            ring: Arc::new(ring),
+            clock: Arc::new(QpcClock::new()),
+            video: ClipVideo::default(),
+            seconds: 60,
+            hdr: None,
+            picture_hidden_at: None,
+        }
+    }
+
+    #[test]
+    fn only_new_leaves_out_what_the_last_clip_holds() {
+        let dir = temp_dir("only-new");
+        let saver = Saver::new(dir.clone(), Box::new(|_| {}));
+        let src = source(50);
+        saver.set_source(Some(src.clone()));
+        let save = |src: &SaveSource, at: i64| {
+            let c = saver.run(src, at * HNS_PER_SEC, None, None).unwrap();
+            c.duration_s.round() as i64
+        };
+        // Off: every clip goes back the whole length.
+        assert_eq!(save(&src, 30), 30);
+        assert_eq!(save(&src, 40), 40);
+        // On: only what came after the last clip. A clip saved while it was off counts too.
+        saver.set_only_new(true);
+        assert_eq!(save(&src, 45), 5);
+        assert_eq!(save(&src, 50), 5);
+        // A new pipeline starts over, and a save of the old one that ends late says nothing
+        // about it.
+        let next = source(50);
+        saver.set_source(Some(next.clone()));
+        assert_eq!(save(&src, 50), 50);
+        assert_eq!(save(&next, 20), 20);
+        assert_eq!(save(&next, 23), 3);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

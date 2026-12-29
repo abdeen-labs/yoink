@@ -265,6 +265,9 @@ impl App {
         if ch.hotkey || ch.hotkey_mode {
             self.hotkey.update(s);
         }
+        if ch.only_new {
+            self.saver.set_only_new(s.replay.only_new);
+        }
         if ch.clips_dir {
             let dir = self.paths.clips_dir(s);
             log::info!("clips folder: {}", dir.display());

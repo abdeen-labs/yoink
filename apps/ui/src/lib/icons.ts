@@ -33,6 +33,10 @@ export const icons = {
   },
   // A paper plane: sending a clip to a chat (5.6).
   share: { paths: ['M13.5 2.5L2.5 6.5l4.75 2.25L9.5 13.5z', 'M13.5 2.5L7.25 8.75'] },
+  // An arrow into a tray: the trim goes into the clip (6.3).
+  save: {
+    paths: ['M8 2.5v7', 'M5 6.75l3 3 3-3', 'M2.75 9v3.25a1.25 1.25 0 0 0 1.25 1.25h8a1.25 1.25 0 0 0 1.25-1.25V9'],
+  },
   copy: {
     paths: [
       'M6 7a1 1 0 0 1 1-1h5.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z',

@@ -9,7 +9,7 @@
 
 import { BackendError } from './backend';
 import type { MockLibrary } from './mock-library';
-import type { ClipEntry, ClipOpen, EditState, EditorTrack, FilmstripInfo, PeaksDto, TrackRole } from './types';
+import type { ClipEntry, ClipOpen, EditState, EditorTrack, FilmstripInfo, PeaksDto, TrackRole, Trim, TrimPlan } from './types';
 
 export const editorScenarios = [
   'editor',
@@ -28,6 +28,7 @@ const OPEN_MS = 30;
 const AUDIO_MS = 60;
 const PEAKS_MS = 120;
 const STRIP_MS = 200;
+const TRIM_MS = 700;
 
 const MEDIA = '/dev-media/';
 const CLIPS_DIR = 'C:\\Users\\me\\Videos\\Yoink';
@@ -111,6 +112,9 @@ export interface MockEditor {
   clipPeaks(path: string, track: number): Promise<PeaksDto>;
   filmstrip(path: string): Promise<FilmstripInfo>;
   editSave(clipId: string, state: EditState): Promise<EditState>;
+  trimPlan(path: string, trim: Trim): Promise<TrimPlan>;
+  /** The trimmed clip plays the same media; only its length and size are the trimmed ones. */
+  trimSave(path: string, trim: Trim, asNew: boolean): Promise<ClipEntry>;
 }
 
 /** `scenario` null: no clip of its own; library clips open on the 20 s test media. */
@@ -236,6 +240,16 @@ export function createMockEditor(scenario: EditorScenario | null, library: MockL
     }
   }
 
+  /** The test media has a full picture every second, like a real clip. */
+  async function trimPlan(path: string, trim: Trim): Promise<TrimPlan> {
+    const c = await find(path);
+    await delay(OPEN_MS);
+    const d = c.media.duration_s;
+    const in_s = Math.floor(trim.in_s + 1e-6);
+    const out_s = trim.out_s >= d - 1e-3 ? d : trim.out_s;
+    return { in_s, out_s, duration_s: d, changes: in_s > 0 || out_s < d };
+  }
+
   return {
     launchPath: () => startPath,
 
@@ -269,6 +283,7 @@ export function createMockEditor(scenario: EditorScenario | null, library: MockL
       return {
         clip: entry,
         in_library: true,
+        can_trim: true,
         duration_s: c.media.duration_s,
         fps: c.media.fps,
         width: c.media.width,
@@ -315,6 +330,33 @@ export function createMockEditor(scenario: EditorScenario | null, library: MockL
       else sessionStorage.setItem(storageKey(id), JSON.stringify(stored));
       saves.push({ clipId: id, state: structuredClone(stored), at: performance.now() });
       return stored;
+    },
+
+    trimPlan,
+
+    async trimSave(path, trim, asNew) {
+      const c = await find(path);
+      const plan = await trimPlan(path, trim);
+      await delay(TRIM_MS);
+      const length = plan.out_s - plan.in_s;
+      const media = { ...c.media, duration_s: length, bytes: Math.round((c.media.bytes * length) / c.media.duration_s) };
+      const old = library.entry(path) ?? entryFor(path, c.media, c.clipId);
+      const id = asNew ? crypto.randomUUID() : c.clipId;
+      const to = asNew ? path.replace(/( \(\d+\))?\.mp4$/i, ` (${clips.size + 1}).mp4`) : path;
+      const entry: ClipEntry = {
+        ...old,
+        path: to,
+        file_name: to.slice(to.lastIndexOf('\\') + 1),
+        clip_id: id,
+        duration_s: media.duration_s,
+        bytes: media.bytes,
+      };
+      const edit = { ...loadEdit(c.clipId), clip_id: id, trim: null };
+      sessionStorage.setItem(storageKey(id), JSON.stringify(edit));
+      clips.set(to, { ...c, media, clipId: id });
+      if (asNew) library.insert(entry);
+      else library.replace(entry);
+      return entry;
     },
   };
 }
