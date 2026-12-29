@@ -10,6 +10,8 @@ instructions.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+
 ### Added
 
 - **Only what's new** toggle in **Settings → Recording**: starts each saved clip where the previous
@@ -182,7 +184,8 @@ The first release.
 - Export to a file size, such as 10 MB for Discord.
 - An installer for the current user, and a portable zip. Both include FFmpeg.
 
-[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/abdeen-labs/yoink/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/abdeen-labs/yoink/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/abdeen-labs/yoink/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/abdeen-labs/yoink/compare/v0.7.0...v0.7.1
