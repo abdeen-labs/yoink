@@ -56,7 +56,7 @@
     {/snippet}
     {#snippet below()}
       {#if update?.channel === 'off'}
-        <span class="small quiet">This copy does not check for updates (a development build or a test profile).</span>
+        <span class="small quiet">Update checks are disabled in development builds and test profiles.</span>
       {:else if update}
         <Button disabled={updates.busy} onclick={() => void updates.check()}>Check now</Button>
         {#if update.available}
@@ -86,7 +86,7 @@
 
   <Row label="Third-party notices" status={noticesStatus} keywords={['licenses', 'Open']}>
     {#snippet children()}
-      <span title={info && !info.notices ? 'The notices file is not next to the program.' : undefined}>
+      <span title={info && !info.notices ? 'Third-party notices file not found.' : undefined}>
         <!-- The row's label already says what this opens; the button says what it does. -->
         <Button
           aria-label="Open third-party notices"

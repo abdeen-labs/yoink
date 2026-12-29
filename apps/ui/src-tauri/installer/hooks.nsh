@@ -79,18 +79,18 @@ Var YoinkRunAfter
     !insertmacro YoinkRecorderRunning $YoinkRunning
   ${EndIf}
   ${If} $YoinkRunning = 1
-    DetailPrint "Stopping the Yoink recorder"
+    DetailPrint "Stopping Yoink recorder"
     nsExec::Exec '"$INSTDIR\${YOINK_RECORDER}" quit --wait 10'
     Pop $YoinkExitCode
     DetailPrint "yoinkd.exe quit: exit code $YoinkExitCode"
     Push $YoinkRunning
     !insertmacro YoinkRecorderRunning $YoinkRunning
     ${If} $YoinkRunning = 1
-      DetailPrint "The Yoink recorder did not quit; ending it"
+      DetailPrint "Yoink recorder did not exit; terminating"
       !insertmacro RestartManager_ShutdownFile "$INSTDIR\${YOINK_RECORDER}" $YoinkExitCode
       !insertmacro YoinkRecorderRunning $YoinkRunning
       ${If} $YoinkRunning = 1
-        Abort "The Yoink recorder ($INSTDIR\${YOINK_RECORDER}) is still running. Quit it from its tray icon and try again."
+        Abort "Yoink recorder ($INSTDIR\${YOINK_RECORDER}) is still running. Quit it from the system tray and try again."
       ${EndIf}
     ${EndIf}
     ; It was running.
@@ -132,7 +132,7 @@ FunctionEnd
 !macro NSIS_HOOK_POSTINSTALL
   ${If} $YoinkUpdate = 1
   ${AndIf} $YoinkRecorderWasRunning = 1
-    DetailPrint "Starting the Yoink recorder again"
+    DetailPrint "Restarting Yoink recorder"
     nsis_tauri_utils::RunAsUser "$INSTDIR\${YOINK_RECORDER}" ""
   ${EndIf}
 !macroend

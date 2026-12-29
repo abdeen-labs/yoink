@@ -96,7 +96,7 @@
 </script>
 
 <Group>
-  <Row label="Recording" help="Yoink always remembers the last moments. Turn it off to take a break." status={pauseStatus} keywords={['pause', 'resume', 'on', 'off']}>
+  <Row label="Recording" help="Keep recording in the background. Turn off to pause." status={pauseStatus} keywords={['pause', 'resume', 'on', 'off']}>
     {#snippet children(id)}
       <Toggle
         checked={buffering}
@@ -107,7 +107,7 @@
     {/snippet}
   </Row>
 
-  <Row label="Replay length" help="How far back a clip goes." paths={['replay.seconds']} keywords={['seconds', 'duration', 'minutes', ...presetOptions.map((o) => o.label)]}>
+  <Row label="Replay length" help="Duration of each saved clip." paths={['replay.seconds']} keywords={['seconds', 'duration', 'minutes', ...presetOptions.map((o) => o.label)]}>
     {#snippet children(id)}
       <Segmented
         options={presetOptions}
@@ -134,7 +134,7 @@
 
   <Row
     label="Only what's new"
-    help="A clip starts where your last one ended, so the same moments are not saved twice."
+    help="Start each clip where the previous one ended instead of overlapping."
     paths={['replay.only_new']}
     keywords={['since', 'last', 'overlap', 'repeat', 'duplicate', 'storage', 'space', 'again']}
   >
@@ -151,7 +151,7 @@
 </Group>
 
 <Group title="When a clip is saved">
-  <Row label="Save notification" help="A small “Yoinked!” in the corner. It is never in the clip." paths={['general.save_toast']} keywords={['toast', 'popup']}>
+  <Row label="Save notification" help="Show a brief “Yoinked!” popup in the corner (excluded from clips)." paths={['general.save_toast']} keywords={['toast', 'popup']}>
     {#snippet children(id)}
       <Toggle
         checked={s.general.save_toast}
@@ -163,12 +163,12 @@
   </Row>
 
   <!-- One row for the switch and the choice (D-54): choosing a sound turns it on and plays it. -->
-  <Row label="Save sound" help="Pick one to hear it." paths={SOUND_PATHS} keywords={['play', ...SAVE_SOUNDS.map((o) => o.label)]}>
+  <Row label="Save sound" help="Plays when a clip is saved. Click an option to preview." paths={SOUND_PATHS} keywords={['play', ...SAVE_SOUNDS.map((o) => o.label)]}>
     {#snippet children()}
       <Segmented options={SAVE_SOUNDS} value={sound} label="Save sound" disabled={off} onchange={chooseSound} />
       <Button
         icon="play"
-        label={sound === 'off' ? 'Play the save sound' : `Play ${saveSoundLabel(sound)}`}
+        label={sound === 'off' ? 'Play save sound' : `Play ${saveSoundLabel(sound)}`}
         disabled={off || sound === 'off'}
         onclick={() => sound !== 'off' && hear(sound)}
       />
@@ -176,8 +176,8 @@
   </Row>
 </Group>
 
-<Group title="Picture">
-  <Row label="Display" help="The screen that is recorded." paths={['capture.display']} keywords={['monitor', 'screen', ...displayOptions.map((o) => o.label)]}>
+<Group title="Capture">
+  <Row label="Display" help="Monitor to record." paths={['capture.display']} keywords={['monitor', 'screen', ...displayOptions.map((o) => o.label)]}>
     {#snippet children(id)}
       <Select
         options={displayOptions}
@@ -190,7 +190,7 @@
     {/snippet}
   </Row>
 
-  <Row label="Show cursor" help="Your mouse pointer is part of the picture." paths={['capture.cursor']} keywords={['mouse', 'pointer']}>
+  <Row label="Show cursor" help="Include the mouse cursor in clips." paths={['capture.cursor']} keywords={['mouse', 'pointer']}>
     {#snippet children(id)}
       <Toggle
         checked={s.capture.cursor}

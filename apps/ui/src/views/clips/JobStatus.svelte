@@ -60,7 +60,7 @@
   <Popover bind:open={batchExport.confirmStop} anchor={stopEl} placement="top" label="Stop exporting?" autofocus={false}>
     <div class="confirm">
       <p class="body">Stop exporting?</p>
-      <p class="small note">The clips saved so far are kept.</p>
+      <p class="small note">Clips already saved will be kept.</p>
       <div class="buttons">
         <Button onclick={() => batchExport.stop()}>Stop export</Button>
         <Button bind:el={keepEl} variant="primary" onclick={() => (batchExport.confirmStop = false)}>Keep going</Button>
@@ -79,11 +79,11 @@
     {#if o.problem}
       <span class="small warn" title={o.problem}>{o.problem}</span>
     {:else if share}
-      <span class="small quiet">Press <Keys combo="Ctrl+V" /> in your chat</span>
+      <span class="small quiet">Press <Keys combo="Ctrl+V" /> to paste</span>
     {:else if done.copied}
       <span class="small quiet">Copied to clipboard</span>
     {:else if done.copyError}
-      <span class="small warn" title={done.copyError}>Could not copy to the clipboard</span>
+      <span class="small warn" title={done.copyError}>Could not copy to clipboard</span>
     {/if}
   </div>
   <div class="actions">
@@ -92,7 +92,7 @@
     {/if}
     {#if share}
       {#if !done.copied}<Button onclick={() => void batchExport.shareAgain()}>Try again</Button>{/if}
-      <Select label="Size of the copy" options={SHARE_SIZES} value={batchExport.shareSize} onchange={(v) => batchExport.setShareSize(v)} />
+      <Select label="Share size" options={SHARE_SIZES} value={batchExport.shareSize} onchange={(v) => batchExport.setShareSize(v)} />
     {:else if done.outputs.length > 0 && onrevealexports}
       <Button onclick={onrevealexports}>Show in folder</Button>
     {/if}

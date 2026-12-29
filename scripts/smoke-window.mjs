@@ -686,7 +686,7 @@ class Run {
         5000,
         'the update card did not open',
       );
-      if (r.heading !== `Yoink ${UPDATE_VERSION} is here`) throw new Error(`heading ${r.heading}`);
+      if (r.heading !== `Yoink ${UPDATE_VERSION} available`) throw new Error(`heading ${r.heading}`);
       if (!r.notes.includes('A made-up update for the smoke test.')) throw new Error(`notes ${r.notes}`);
       if (!r.notes.includes('<img src="x" onerror=')) throw new Error(`the markup is not shown as text: ${r.notes}`);
       if (r.elements !== 0 || r.ran !== null) throw new Error(`markup from the notes became elements (${r.elements}) or ran (${r.ran})`);
@@ -735,7 +735,7 @@ class Run {
       const c = await this.page.invoke('update_check');
       if (c.error || c.available?.version !== UPDATE_VERSION) throw new Error(JSON.stringify(c));
       const error = await this.updateInstallEnds();
-      if (!/did not pass the signature check/.test(error)) throw new Error(error);
+      if (!/failed signature verification/.test(error)) throw new Error(error);
       return error;
     });
     await this.step('update: a download announced as far larger than an update is stopped', async () => {
@@ -743,7 +743,7 @@ class Run {
       const c = await this.page.invoke('update_check');
       if (c.error || c.available?.version !== UPDATE_VERSION) throw new Error(JSON.stringify(c));
       const error = await this.updateInstallEnds();
-      if (error !== 'The download is far larger than an update of Yoink, so it was stopped.') throw new Error(error);
+      if (error !== 'Update download exceeded the maximum allowed size and was canceled.') throw new Error(error);
       return error;
     });
     await this.step('update: an installer signed for another version than the one announced is refused', async () => {
@@ -751,7 +751,7 @@ class Run {
       const c = await this.page.invoke('update_check');
       if (c.error || c.available?.version !== '99.1.0') throw new Error(JSON.stringify(c));
       const error = await this.updateInstallEnds();
-      if (!/did not pass the signature check/.test(error)) throw new Error(error);
+      if (!/failed signature verification/.test(error)) throw new Error(error);
       return error;
     });
     await this.step('update: a failing server is said in a sentence, and what was known is kept', async () => {
@@ -1007,7 +1007,7 @@ class Run {
         const help = (label) => { const r = rows.find((x) => x.querySelector('.name')?.innerText.trim() === label); return r ? (r.querySelector('.help')?.innerText.trim() ?? '') : null; };
         return { always: help('Always a game'), never: help('Never a game') };
       })()`);
-      const want = { always: 'For games Yoink does not recognize.', never: 'For programs Yoink wrongly takes for games.' };
+      const want = { always: 'Apps to always treat as games.', never: 'Apps to ignore during game detection.' };
       if (JSON.stringify(help) !== JSON.stringify(want)) throw new Error(`help lines ${JSON.stringify(help)}, expected ${JSON.stringify(want)}`);
       return help;
     });
@@ -1030,7 +1030,7 @@ class Run {
           play: play ? { label: play.getAttribute('aria-label'), disabled: play.disabled } : null,
         };
       })()`);
-      const want = { segments: ['Off', 'Glint', 'Bloop', 'Marimba'], chosen: ['Off'], play: { label: 'Play the save sound', disabled: true } };
+      const want = { segments: ['Off', 'Glint', 'Bloop', 'Marimba'], chosen: ['Off'], play: { label: 'Play save sound', disabled: true } };
       if (JSON.stringify(row) !== JSON.stringify(want)) throw new Error(`the row is ${JSON.stringify(row)}, expected ${JSON.stringify(want)}`);
       return row.segments.join(', ');
     });
@@ -1230,7 +1230,7 @@ class Run {
       const g = await this.page.until(`(() => { const g = ${GAME}; return g && g.options && g.options.length === ${devices.length + 1} ? g : null; })()`, 5_000, `no Output Select with ${devices.length + 1} entries`, this.win);
       if (!g.options[0].startsWith('Default')) throw new Error(`the first entry is ${JSON.stringify(g.options[0])}`);
       if (g.never !== null) throw new Error('the Never record list is still shown');
-      if (g.help !== 'Records everything that plays on this output.') throw new Error(`help line ${JSON.stringify(g.help)}`);
+      if (g.help !== 'Records all audio played on this output device.') throw new Error(`help line ${JSON.stringify(g.help)}`);
       return { outputs: devices.length, first: g.options[0], neverRecordHidden: true };
     });
     await this.step('the recorder records the output: settings.get has audio.game.source "device"', async () => {
@@ -1503,7 +1503,7 @@ async function saveTrim(run, win) {
   const dir = path.join(dataDir, 'clips', 'Desktop');
   const file = path.join(dir, 'Trim me.mp4');
   const copy = path.join(dir, 'Trim me (2).mp4');
-  const card = `[...document.querySelectorAll('dialog[open]')].find((d) => /^Save this trim/.test(__smoke.text(d)))`;
+  const card = `[...document.querySelectorAll('dialog[open]')].find((d) => /^Save trim/.test(__smoke.text(d)))`;
   const key = async (k, code, modifiers = 0) => {
     const ev = { key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: code, modifiers };
     await page().send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
@@ -1552,7 +1552,7 @@ async function saveTrim(run, win) {
     const text = await openCard(() =>
       page().until(`(() => { const b = __smoke.button(document.querySelector('header .header'), /^Save…$/); if (b.disabled) return null; b.click(); return true; })()`, 5_000, 'Save… stays disabled', win),
     );
-    if (!/permanent/.test(text) || !/0:04\.40/.test(text)) throw new Error(`the card says: ${text}`);
+    if (!/Permanent\./.test(text) || !/0:04\.40/.test(text)) throw new Error(`the card says: ${text}`);
     await page().js(`__smoke.button(${card}, /^Save as new clip$/).click()`);
     await page().until(
       `(() => { const c = ${card}; const e = c?.querySelector('[role="alert"]'); if (e) throw new Error('the card says: ' + __smoke.text(e)); return c ? null : true; })()`,

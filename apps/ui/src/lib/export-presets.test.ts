@@ -120,10 +120,10 @@ const lineTable: [Parameters<typeof planLine>, { text: string; warn: boolean }][
   [[null, '20mb', true], { text: '', warn: false }],
   [[plan({ height: 720, fps: 30, bps: 2_400_000 }), '10mb', true], { text: '720p30 · 2.4 Mbps', warn: false }],
   [[plan({ height: 1080, fps: 59.94, bps: 12_600_000 }), '50mb', true], { text: '1080p60 · 12.6 Mbps', warn: false }],
-  [[plan({ copy: true }), '100mb', true], { text: 'Fits already · video copied', warn: false }],
+  [[plan({ copy: true }), '100mb', true], { text: 'Already fits · video copied', warn: false }],
   [[plan({ copy: true, tracks: 3 }), 'full', true], { text: 'Original video · 3 separate tracks', warn: false }],
   [[plan({ copy: true, tracks: 1 }), 'full', true], { text: 'Original video · 1 track', warn: false }],
-  [[plan({ copy: true, tracks: 1 }), 'full', false], { text: 'Original video · mixed to one track', warn: false }],
+  [[plan({ copy: true, tracks: 1 }), 'full', false], { text: 'Original video · mixed audio', warn: false }],
   [[{ ok: false, code: 'too_long', message: tooLong }, '10mb', true], { text: tooLong, warn: true }],
 ];
 for (const [args, expected] of lineTable) eq(planLine(...args), expected, `line ${JSON.stringify(args[0])}`);
@@ -131,7 +131,7 @@ for (const [args, expected] of lineTable) eq(planLine(...args), expected, `line 
 // Short plans (a tile's line 2): before the first separator; no separator; loading; too long.
 const shortTable: [{ text: string; warn: boolean }, { text: string; warn: boolean }][] = [
   [{ text: '720p30 · 2.4 Mbps', warn: false }, { text: '720p30', warn: false }],
-  [{ text: 'Fits already · video copied', warn: false }, { text: 'Fits already', warn: false }],
+  [{ text: 'Already fits · video copied', warn: false }, { text: 'Already fits', warn: false }],
   [{ text: 'a · b · c', warn: false }, { text: 'a', warn: false }],
   [{ text: '1080p60', warn: false }, { text: '1080p60', warn: false }],
   [{ text: '', warn: false }, { text: '', warn: false }],
@@ -169,8 +169,8 @@ eq(stageText({ kind: 'mixing' }), 'Mixing audio', 'mixing');
 eq(stageText({ kind: 'encoding', pass: 1, passes: 1 }), 'Encoding', 'one pass');
 eq(stageText({ kind: 'encoding', pass: 1, passes: 2 }), 'Encoding, pass 1 of 2', 'pass 1');
 eq(stageText({ kind: 'encoding', pass: 2, passes: 2 }), 'Encoding, pass 2 of 2', 'pass 2');
-eq(stageText({ kind: 'retrying', attempt: 1, over_percent: 3.2 }), '3 % over target, encoding again', 'retry');
-eq(stageText({ kind: 'retrying', attempt: 1, over_percent: 0.4 }), '0.4 % over target, encoding again', 'small retry');
+eq(stageText({ kind: 'retrying', attempt: 1, over_percent: 3.2 }), '3 % over target, re-encoding', 'retry');
+eq(stageText({ kind: 'retrying', attempt: 1, over_percent: 0.4 }), '0.4 % over target, re-encoding', 'small retry');
 eq(stageText({ kind: 'finishing' }), 'Finishing', 'finishing');
 eq(
   [0, 0.004, 0.42, 0.999, 1, 1.5, NaN].map(percentText),

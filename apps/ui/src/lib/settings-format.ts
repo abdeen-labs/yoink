@@ -134,7 +134,7 @@ export function qualityTiles(displayHeight: number | null): QualityTile[] {
     const height = own ?? displayHeight;
     out.push({
       ...q,
-      text: `${height === null ? 'Screen size' : `${height}p`} · ${q.fps} fps`,
+      text: `${height === null ? 'Native' : `${height}p`} · ${q.fps} fps`,
       bitrate_kbps: suggestedBitrateMbps(height ?? 1080, q.fps) * 1000,
     });
   }
@@ -153,9 +153,9 @@ export function currentQuality(
   return tile?.id ?? null;
 }
 
-/** The note under the bitrate while it equals the suggestion: "Suggested for 1080p at 60 fps". */
+/** The note under the bitrate while it equals the recommendation: "Recommended for 1080p at 60 fps". */
 export function suggestionNote(height: number, fps: number): string {
-  return `Suggested for ${height}p at ${fps} fps`;
+  return `Recommended for ${height}p at ${fps} fps`;
 }
 
 /** Bitrate slider stops in Mbps: 1 Mbps steps from 2 to 50, then 5 Mbps steps to 150. */
@@ -286,9 +286,9 @@ const BAD_EXE_CHARS = /[<>:"/\\|?*\u0000-\u001f]/;
 /** A typed exe name for `Add app…`: stored in lower case, must end in `.exe`. */
 export function checkExeName(text: string): { ok: true; exe: string } | { ok: false; message: string } {
   const t = text.trim().toLowerCase();
-  if (t === '') return { ok: false, message: 'Type an exe name, such as game.exe.' };
-  if (BAD_EXE_CHARS.test(t)) return { ok: false, message: 'Type only the file name, such as game.exe.' };
-  if (!t.endsWith('.exe') || t.length <= 4) return { ok: false, message: 'The name must end in .exe.' };
+  if (t === '') return { ok: false, message: 'Enter an executable name, like game.exe.' };
+  if (BAD_EXE_CHARS.test(t)) return { ok: false, message: 'Enter only the file name, like game.exe.' };
+  if (!t.endsWith('.exe') || t.length <= 4) return { ok: false, message: 'Name must end with .exe.' };
   return { ok: true, exe: t };
 }
 

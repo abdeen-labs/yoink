@@ -20,7 +20,7 @@ pub(crate) const ATTR_SYSTEM: u32 = 0x4;
 fn outside(path: &Path) -> IpcErrorDto {
     err(
         code::OUTSIDE_LIBRARY,
-        format!("{} is not a clip in the clips folder.", path.display()),
+        format!("{} is outside the clips folder.", path.display()),
     )
 }
 

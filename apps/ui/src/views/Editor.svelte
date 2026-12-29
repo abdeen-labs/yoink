@@ -358,19 +358,19 @@
 <section class="editor" aria-label="Editor">
   <div class="main">
     {#if devMediaMissing}
-      <NoticeBar tone="err" message="The editor's test media is missing: run npm run dev:media in apps/ui, then reload." />
+      <NoticeBar tone="err" message="Missing test media. Run npm run dev:media in apps/ui, then reload." />
     {:else if editor.error}
-      <NoticeBar tone="err" message="This clip could not be opened: {editor.error.message}" />
+      <NoticeBar tone="err" message="Could not open clip: {editor.error.message}" />
     {:else if editor.mediaError}
-      <NoticeBar tone="err" message="This clip could not be played: {editor.mediaError}" />
+      <NoticeBar tone="err" message="Could not play clip: {editor.mediaError}" />
     {:else if editor.ffmpegMissing}
       <NoticeBar
-        message="FFmpeg was not found, so audio preview and export are unavailable."
+        message="FFmpeg not found. Audio preview and export are unavailable."
         action="Locate…"
         onaction={() => nav.go('settings', 'general')}
       />
     {:else if editor.fallback}
-      <NoticeBar message="Preview is using basic audio: gains above 0 dB are not audible in the preview but are exported." />
+      <NoticeBar message="Basic audio preview active: gain boosts above 0 dB will still apply on export." />
     {/if}
     {#if frozen && !editor.error}
       <NoticeBar message={FROZEN_NOTICE} action={FIX_ACTION} onaction={() => cards.show('fullscreen-fix')} />

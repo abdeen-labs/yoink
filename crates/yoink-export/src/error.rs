@@ -13,13 +13,13 @@ use std::path::PathBuf;
 #[derive(Debug, thiserror::Error)]
 pub enum ExportError {
     /// No `ffmpeg.exe` in any of the searched places.
-    #[error("FFmpeg was not found. Set its location in Settings or put ffmpeg.exe on PATH.")]
+    #[error("FFmpeg not found. Set its path in Settings or add ffmpeg.exe to PATH.")]
     FfmpegNotFound {
         /// Every path that was checked, in search order.
         searched: Vec<PathBuf>,
     },
     /// A file was found but does not behave like FFmpeg (or lacks what an export needs).
-    #[error("FFmpeg cannot be used: {0}")]
+    #[error("FFmpeg is unusable: {0}")]
     FfmpegUnusable(String),
     /// The request does not make sense for this clip.
     #[error("Invalid export request: {0}")]
@@ -31,7 +31,7 @@ pub enum ExportError {
         max_duration_s: f64,
     },
     /// After two corrective encodes the file is still larger than the target.
-    #[error("The export is {bytes} bytes, over the {target} byte target.")]
+    #[error("Exported file is {bytes} bytes, exceeding the {target} byte limit.")]
     OverTarget {
         /// Size of the last attempt.
         bytes: u64,
@@ -47,10 +47,10 @@ pub enum ExportError {
         stderr_tail: String,
     },
     /// FFmpeg made no progress for 30 seconds and was stopped.
-    #[error("FFmpeg stopped making progress and was stopped.")]
+    #[error("FFmpeg stopped responding and was terminated.")]
     Stalled,
     /// A media tool did not finish within its time limit and was stopped.
-    #[error("FFmpeg did not finish within {limit_s} s and was stopped.")]
+    #[error("FFmpeg timed out after {limit_s} s.")]
     TimedOut {
         /// The limit in seconds.
         limit_s: u32,

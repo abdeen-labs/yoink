@@ -66,31 +66,31 @@ eq(tileLine(loading, '10mb'), { text: '', warn: false }, 'tile, loading');
 eq(tileLine(none, 'full'), { text: '', warn: false }, 'full quality never warns on its tile');
 
 // The detail line.
-eq(detailLine(all, '20mb', '20 MB'), { text: 'Each clip at most 20 MB', warn: false, bytes: 41_500_000 }, 'detail, all fit');
+eq(detailLine(all, '20mb', '20 MB'), { text: 'Up to 20 MB per clip', warn: false, bytes: 41_500_000 }, 'detail, all fit');
 eq(
   detailLine(some, '10mb', '10 MB'),
-  { text: '2 clips are too long for 10 MB and left out.', warn: true, bytes: 9_000_000 },
+  { text: '2 clips are too long for 10 MB and will be skipped.', warn: true, bytes: 9_000_000 },
   'detail, some too long',
 );
 eq(
   detailLine(summarize([fits(1), tooLong]), '10mb', '10 MB'),
-  { text: '1 clip is too long for 10 MB and left out.', warn: true, bytes: 1 },
+  { text: '1 clip is too long for 10 MB and will be skipped.', warn: true, bytes: 1 },
   'detail, one too long',
 );
 eq(detailLine(none, '10mb', '10 MB'), { text: 'These clips are too long for 10 MB.', warn: true, bytes: null }, 'detail, none fit');
 eq(detailLine(summarize([tooLong]), '10mb', '10 MB').text, 'This clip is too long for 10 MB.', 'detail, the only clip too long');
-eq(detailLine(loading, '20mb', '20 MB'), { text: 'Checking the clips…', warn: false, bytes: null }, 'detail, loading');
+eq(detailLine(loading, '20mb', '20 MB'), { text: 'Checking clips…', warn: false, bytes: null }, 'detail, loading');
 eq(detailLine(all, 'full', 'Full quality'), { text: '', warn: false, bytes: null }, 'detail, full quality');
 
 eq(exportLabel(3), 'Export 3 clips', 'action');
 eq(exportLabel(1), 'Export 1 clip', 'action, one');
 eq(exportLabel(0), 'Export', 'action, none');
 eq(editedNote(0), '', 'no edited clips');
-eq(editedNote(1), '1 clip uses the trim and sound set in the editor.', 'one edited clip');
-eq(editedNote(2), '2 clips use the trim and sound set in the editor.', 'edited clips');
+eq(editedNote(1), '1 clip uses your saved trim and audio edits.', 'one edited clip');
+eq(editedNote(2), '2 clips use your saved trim and audio edits.', 'edited clips');
 eq(unreadableNote(0), '', 'nothing unreadable');
-eq(unreadableNote(1), '1 file that cannot be read is left out.', 'one unreadable');
-eq(unreadableNote(3), '3 files that cannot be read are left out.', 'unreadable files');
+eq(unreadableNote(1), '1 unreadable file will be skipped.', 'one unreadable');
+eq(unreadableNote(3), '3 unreadable files will be skipped.', 'unreadable files');
 
 // Progress over the whole batch.
 eq(progressText(0, 5), 'Exporting 1 of 5', 'first clip');
@@ -121,7 +121,7 @@ eq(outcome([ok(0, 10), bad(1), ok(2, 30)], 3, false), {
   success: false,
 }, 'one failed');
 eq(outcome([bad(0), bad(1)], 2, false), {
-  headline: 'Nothing was exported',
+  headline: 'No clips were exported',
   size: null,
   problem: '2 clips could not be exported',
   saved: 0,

@@ -59,14 +59,14 @@ eq(suggestedBitrateMbps(outputHeight('native', 1200) ?? 0, 60), 30, 'Native on 1
 eq(suggestedBitrateMbps(outputHeight('native', 2880) ?? 0, 120), 80, 'above 2160p: the last row');
 eq(outputHeight('1080p', 2160), 1080, 'explicit resolution');
 eq(outputHeight('2160p', 1440), 1440, 'never above the display');
-eq(suggestionNote(1080, 60), 'Suggested for 1080p at 60 fps', 'suggestion note');
-eq(suggestionNote(outputHeight('native', 1440) ?? 0, 30), 'Suggested for 1440p at 30 fps', 'Native names its height');
+eq(suggestionNote(1080, 60), 'Recommended for 1080p at 60 fps', 'suggestion note');
+eq(suggestionNote(outputHeight('native', 1440) ?? 0, 30), 'Recommended for 1440p at 30 fps', 'Native names its height');
 
 // Quality tiles.
 eq(qualityTiles(2160).map((t) => `${t.name}: ${t.text}, ${t.bitrate_kbps}`), ['Small: 720p · 30 fps, 5000', 'Balanced: 1080p · 60 fps, 20000', 'Sharp: 1440p · 60 fps, 30000', 'Best: 2160p · 60 fps, 50000'], 'tiles on a 4K display');
 eq(qualityTiles(1440).map((t) => t.id), ['small', 'balanced', 'best'], '1440p: Best is Sharp, so Sharp is left out');
 eq(qualityTiles(1080).map((t) => t.id), ['small', 'best'], '1080p: Best is Balanced');
-eq(qualityTiles(null).map((t) => t.text), ['720p · 30 fps', '1080p · 60 fps', '1440p · 60 fps', 'Screen size · 60 fps'], 'no display known');
+eq(qualityTiles(null).map((t) => t.text), ['720p · 30 fps', '1080p · 60 fps', '1440p · 60 fps', 'Native · 60 fps'], 'no display known');
 eq(currentQuality({ resolution: '1080p', fps: 60, bitrate_kbps: 20000 }, 2160), 'balanced', 'the defaults are Balanced');
 eq(currentQuality({ resolution: '1080p', fps: 60, bitrate_kbps: 20000 }, 1080), 'best', 'the defaults on a 1080p display are Best');
 eq(currentQuality({ resolution: '1080p', fps: 60, bitrate_kbps: 20000 }, null), 'balanced', 'the defaults with no display known');

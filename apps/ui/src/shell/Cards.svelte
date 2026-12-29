@@ -41,7 +41,7 @@
   title={version ? `What's new in ${version}` : "What's new"}
   onclose={() => cards.closed('whats-new')}
 >
-  <div class="whats-new"><Notes body={notes} empty="No notes for this version." /></div>
+  <div class="whats-new"><Notes body={notes} empty="No release notes for this version." /></div>
 </Card>
 
 <Card
@@ -56,7 +56,7 @@
   </ul>
 </Card>
 
-<Card open={cards.current === 'save-trim'} title="Save this trim" onclose={() => cards.closed('save-trim')}>
+<Card open={cards.current === 'save-trim'} title="Save trim" onclose={() => cards.closed('save-trim')}>
   <SaveTrim />
 </Card>
 

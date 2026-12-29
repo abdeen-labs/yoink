@@ -43,17 +43,17 @@ eq(pictureHidden(status('buffering', ['picture_hidden'])), true, 'sound only');
 eq(pictureHidden(status('buffering', ['hotkey_unregistered', 'picture_hidden'])), true, 'with another warning');
 eq(pictureHidden(status('paused', ['picture_hidden'])), false, 'a leftover warning while paused');
 eq(pictureHidden(status('error', ['picture_hidden'])), false, 'a leftover warning in an error');
-eq(SOUND_ONLY_WORD, 'Sound only', 'the top bar word');
+eq(SOUND_ONLY_WORD, 'Audio only', 'the top bar word');
 
 // The popover's sentence names the game when it is known.
 eq(
   soundOnlySentence('Geometry Dash'),
-  'Recording sound only. Geometry Dash has the screen to itself, so there is no picture to record.',
+  'Recording audio only. Geometry Dash is using exclusive fullscreen, so video cannot be captured.',
   'with a game',
 );
 eq(
   soundOnlySentence(null),
-  'Recording sound only. A game has the screen to itself, so there is no picture to record.',
+  'Recording audio only. A game is using exclusive fullscreen, so video cannot be captured.',
   'without a game',
 );
 eq(soundOnlySentence('   '), soundOnlySentence(null), 'a blank name is no name');
@@ -63,7 +63,7 @@ eq(showFrozenBadge({ readable: true, picture_frozen: true }), true, 'a frozen cl
 eq(showFrozenBadge({ readable: true, picture_frozen: false }), false, 'a clip with its picture');
 eq(showFrozenBadge({ readable: false, picture_frozen: true }), false, 'an unreadable file');
 eq(showFrozenBadge({ readable: true } as never), false, 'a clip listed before the flag existed');
-eq(FROZEN_BADGE, 'Frozen picture', 'the badge');
+eq(FROZEN_BADGE, 'Frozen video', 'the badge');
 
 // The button that opens the card.
 eq(FIX_ACTION, 'How to fix', 'the action');
@@ -93,11 +93,11 @@ eq(matchesAll(searchTerms('bitrate'), rowTexts), false, 'not by an unrelated wor
 // to find in AMD Software).
 eq(FIX_WHAT.length, 2, 'what is happening: two sentences');
 eq(FIX_STEPS.length, 4, 'four steps');
-eq(FIX_STEPS[0]!.startsWith("In the game's own settings, switch to borderless"), true, 'step 1: borderless');
-eq(FIX_STEPS[0]!.includes('Borderless Fix'), true, 'step 1: Geometry Dash');
-eq(FIX_STEPS[1]!.startsWith('With an NVIDIA card'), true, 'step 2: NVIDIA');
+eq(FIX_STEPS[0]!.startsWith('Switch the game to borderless'), true, 'step 1: borderless');
+eq(FIX_STEPS[0]!.includes('Borderless Fix'), true, 'step 1: borderless fix');
+eq(FIX_STEPS[1]!.startsWith('NVIDIA GPUs:'), true, 'step 2: NVIDIA');
 eq(FIX_STEPS[1]!.includes('"Prefer layered on DXGI Swapchain"'), true, 'step 2: the setting');
-eq(FIX_STEPS[2]!.startsWith('With an AMD card'), true, 'step 3: AMD');
+eq(FIX_STEPS[2]!.startsWith('AMD GPUs:'), true, 'step 3: AMD');
 eq(FIX_STEPS[2]!.includes('"OpenGL Triple Buffering"'), true, 'step 3: the setting');
 eq(FIX_STEPS[3]!.includes('"Disable fullscreen optimizations"'), true, 'step 4: compatibility');
 const all = [...FIX_WHAT, ...FIX_STEPS, FIX_CAUTION, FROZEN_BADGE_TIP, FROZEN_NOTICE, SETTINGS_HELP].join(' ');

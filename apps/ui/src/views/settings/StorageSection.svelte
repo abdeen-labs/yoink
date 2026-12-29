@@ -80,7 +80,7 @@
 <Group>
   <Row
     label="Share size"
-    help="How large a clip can be when you share it. After sharing you can pick another size for that clip."
+    help="Default target size for Share. You can pick another size afterward."
     paths={['export.share_preset']}
     keywords={['compression', 'compress', 'quality', 'MB', 'chat', 'copy', ...SHARE_SIZES.map((o) => o.label)]}
   >
@@ -100,7 +100,7 @@
   <Row
     label="Clips folder"
     wide
-    help="New clips are saved here. Existing clips stay where they are."
+    help="New clips are saved here. Existing clips are not moved."
     paths={['general.clips_dir']}
     status={clipsStatus}
     keywords={['Change', 'Open', 'directory', 'path', 'location']}
@@ -118,7 +118,7 @@
 
   <Row
     label="Exports folder"
-    help="Clips you export go here. Shared ones do not."
+    help="Saved exports go here. Shared copies use a temporary cache."
     wide
     paths={['export.dir']}
     status={exportsStatus}

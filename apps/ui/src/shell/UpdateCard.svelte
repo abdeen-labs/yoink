@@ -46,15 +46,15 @@
 <div class="card" role="group" aria-labelledby={headingId}>
   <section class="head">
     <h2 class="title-s" id={headingId}>
-      {available ? `Yoink ${available.version} is here` : 'Yoink is up to date'}
+      {available ? `Yoink ${available.version} available` : 'Yoink is up to date'}
     </h2>
-    {#if s}<p class="small quiet">You have {s.current}</p>{/if}
+    {#if s}<p class="small quiet">Current version: {s.current}</p>{/if}
   </section>
 
   {#if available}
     <!-- Scrolls when the notes are long; Chromium makes a scrolling region keyboard-focusable. -->
     <section class="notes" aria-label="What's new in {available.version}">
-      <Notes body={available.notes} empty="No notes came with this version." />
+      <Notes body={available.notes} empty="No release notes for this version." />
     </section>
 
     <section class="footer">
@@ -73,7 +73,7 @@
           </div>
         {/if}
       {:else if phase === 'installing'}
-        <p class="body" aria-live="polite">Installing… Yoink will close in a moment.</p>
+        <p class="body" aria-live="polite">Installing… Yoink will restart shortly.</p>
       {:else if phase === 'checking'}
         <p class="body" aria-live="polite">Checking…</p>
       {/if}
@@ -83,7 +83,7 @@
       <div class="buttons">
         {#if portable}
           <Button variant="primary" disabled={working} onclick={() => act(() => updates.openDownloadPage())}>
-            Open the download page
+            Open download page
           </Button>
         {:else}
           <Button variant="primary" disabled={working} onclick={() => act(() => updates.install())}>
@@ -94,8 +94,8 @@
       </div>
       <p class="small quiet">
         {portable
-          ? 'This is a portable copy: download the new zip and replace the folder.'
-          : 'Yoink closes, updates and opens again. Your settings and clips are kept.'}
+          ? 'Portable build: download the new zip and replace this folder.'
+          : 'Yoink will close, update, and reopen automatically. Your settings and clips are preserved.'}
       </p>
     </section>
   {/if}

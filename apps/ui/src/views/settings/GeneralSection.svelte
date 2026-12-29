@@ -67,7 +67,7 @@
 </script>
 
 <Group>
-  <Row label="Start with Windows" help="Yoink is ready as soon as you sign in." paths={['general.start_with_windows']} keywords={['startup', 'launch', 'sign in']}>
+  <Row label="Start with Windows" help="Launch the recorder when you sign in to Windows." paths={['general.start_with_windows']} keywords={['startup', 'launch', 'sign in']}>
     {#snippet children(id)}
       <Toggle
         checked={s.general.start_with_windows}
@@ -80,7 +80,7 @@
 
   <Row
     label="Check for updates"
-    help="Once a day, Yoink asks GitHub whether there is a newer version. Nothing about you is sent."
+    help="Check GitHub once a day for new releases. No personal data is sent."
     paths={['general.check_for_updates']}
     keywords={['version', 'update']}
   >
@@ -98,7 +98,7 @@
 <Group>
   <Row
     label="FFmpeg"
-    help="The tool that makes thumbnails, exports and shared copies."
+    help="Used for thumbnails, editor audio, and exports."
     wide
     paths={['export.ffmpeg_path']}
     status={ffStatus}
@@ -114,7 +114,7 @@
         {:else}
           <span class="body err">Not found</span>
           <!-- The backend's sentence names Settings; on this page say what to do here. -->
-          <span class="small muted">Choose Locate… to point to ffmpeg.exe, or put it on PATH and choose Check again.</span>
+          <span class="small muted">Click Locate… to select ffmpeg.exe, or add it to PATH and click Check again.</span>
         {/if}
       </span>
     {/snippet}

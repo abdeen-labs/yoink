@@ -116,9 +116,9 @@
 
   const folderNotice = $derived.by(() => {
     if (!listing) return null;
-    if (listing.state === 'unreadable') return { tone: 'err' as const, text: `The clips folder ${listing.dir} cannot be read.` };
+    if (listing.state === 'unreadable') return { tone: 'err' as const, text: `Cannot read clips folder: ${listing.dir}` };
     if (listing.state === 'missing' && !listing.default_dir) {
-      return { tone: 'warn' as const, text: `The clips folder ${listing.dir} does not exist.` };
+      return { tone: 'warn' as const, text: `Clips folder does not exist: ${listing.dir}` };
     }
     return null;
   });
@@ -141,15 +141,15 @@
       case 'game':
         return 'Yoink is recording.';
       case 'paused':
-        return 'The recorder is paused.';
+        return 'Recorder is paused.';
       case 'waiting':
-        return 'The recorder is waiting for a game.';
+        return 'Waiting for a game.';
       case 'starting':
-        return 'The recorder is starting.';
+        return 'Recorder is starting.';
       case 'error':
-        return 'The recorder has stopped because of an error.';
+        return 'Recorder stopped due to an error.';
       case 'nodaemon':
-        return 'The recorder is not running.';
+        return 'Recorder is not running.';
     }
   });
 
@@ -505,8 +505,8 @@
   /** What the toolbar says when a clip that is being exported would be renamed or deleted. */
   function busyText(): string {
     return batchExport.kind === 'share'
-      ? 'Wait until the copy is ready to change the clip'
-      : 'Wait until the export is done to change the clips in it';
+      ? 'Wait for Share to finish before changing this clip.'
+      : 'Wait for the export to finish before changing these clips.';
   }
 
   function askDelete(clips: ClipEntry[], anchor: HTMLElement | undefined, placement: Placement = 'bottom-start') {
@@ -606,7 +606,7 @@
   /** Copies small enough for a chat, on the clipboard and not in the export folder (5.6). */
   function share(clips: ClipEntry[]) {
     if (batchExport.busy) {
-      say(batchExport.kind === 'share' ? 'Wait until the last copy is ready' : 'Wait until the export is done');
+      say(batchExport.kind === 'share' ? 'Wait for the current share to finish.' : 'Wait for the export to finish.');
       return;
     }
     void batchExport.share(clips.filter((c) => c.readable).map(shareSource));
@@ -725,7 +725,7 @@
   {:else if library.ffmpegMissing && all.length > 0}
     <div class="notice">
       <NoticeBar
-        message="FFmpeg was not found, so thumbnails cannot be made."
+        message="FFmpeg not found. Thumbnails are unavailable."
         action="Open settings"
         onaction={() => nav.go('settings', 'general')}
       />

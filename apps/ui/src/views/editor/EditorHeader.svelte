@@ -157,7 +157,7 @@
     >
       <Button icon="save" disabled={!open || trimSave.blocked !== null} onclick={() => trimSave.ask()}>Save…</Button>
     </span>
-    <span class={['export-wrap', 'foldable', { missing: editor.ffmpegMissing }]} {@attach tooltip(() => editor.ffmpegMissing ? 'FFmpeg was not found' : SHARE_TIP)}>
+    <span class={['export-wrap', 'foldable', { missing: editor.ffmpegMissing }]} {@attach tooltip(() => editor.ffmpegMissing ? 'FFmpeg not found' : SHARE_TIP)}>
       <Button
         icon="share"
         disabled={!open || editor.ffmpegMissing || batchExport.busy || exportPanel.busy || editor.savingTrim}
@@ -166,7 +166,7 @@
         Share
       </Button>
     </span>
-    <span class={['export-wrap', { missing: editor.ffmpegMissing }]} {@attach tooltip(() => editor.ffmpegMissing ? 'FFmpeg was not found' : '')}>
+    <span class={['export-wrap', { missing: editor.ffmpegMissing }]} {@attach tooltip(() => editor.ffmpegMissing ? 'FFmpeg not found' : '')}>
       <Button
         id={EXPORT_BUTTON_ID}
         variant="primary"

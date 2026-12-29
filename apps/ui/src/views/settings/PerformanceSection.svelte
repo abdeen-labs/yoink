@@ -28,7 +28,7 @@
 <Group>
   <Row
     label="GPU priority"
-    help="Low keeps Yoink out of the game's way. Use Normal if clips stutter when the GPU is at its limit."
+    help="Low prioritizes games. Switch to Normal if clips stutter at high GPU load."
     paths={['performance.gpu_priority']}
     keywords={priorityOptions.map((o) => o.label)}
   >
@@ -44,6 +44,6 @@
   </Row>
 </Group>
 
-<Group title="Right now">
+<Group title="Live usage">
   <PerformanceTable {live} />
 </Group>

@@ -40,20 +40,20 @@
 
   /** The sections in order, each with its icon, its color and what it is about. */
   const SECTIONS: readonly { id: string; title: string; icon: IconName; color: string; note: string }[] = [
-    { id: 'recording', title: 'Recording', icon: 'record', color: 'var(--candy-1)', note: 'How far back a clip goes, and how you save one.' },
-    { id: 'games', title: 'Games', icon: 'gamepad', color: 'var(--candy-2)', note: 'When Yoink records, and what counts as a game.' },
-    { id: 'video', title: 'Video', icon: 'camera', color: 'var(--candy-3)', note: 'How your clips look. A change here restarts the recording.' },
+    { id: 'recording', title: 'Recording', icon: 'record', color: 'var(--candy-1)', note: 'Replay length, hotkeys, and capture feedback.' },
+    { id: 'games', title: 'Games', icon: 'gamepad', color: 'var(--candy-2)', note: 'Automatic recording rules and game detection.' },
+    { id: 'video', title: 'Video', icon: 'camera', color: 'var(--candy-3)', note: 'Resolution, frame rate, and bitrate. Changes here restart recording.' },
     {
       id: 'audio',
       title: 'Audio',
       icon: 'speaker',
       color: 'var(--candy-4)',
-      note: 'Three tracks, so you can change each one later. Using Wave Link, Sonar or Voicemeeter? Set Game and Comms to its outputs.',
+      note: 'Separate Game, Comms, and Mic tracks. Using Wave Link, Sonar, or Voicemeeter? Set Game and Comms to their output devices.',
     },
-    { id: 'storage', title: 'Clips and sharing', icon: 'folder', color: 'var(--candy-5)', note: 'Where your clips go, and how large a shared one can be.' },
-    { id: 'general', title: 'General', icon: 'sliders', color: 'var(--candy-6)', note: 'Starting up, updates and FFmpeg.' },
-    { id: 'performance', title: 'Performance', icon: 'gauge', color: 'var(--candy-2)', note: 'How little of your PC Yoink uses.' },
-    { id: 'about', title: 'About', icon: 'info', color: 'var(--candy-3)', note: 'Your version, what is new, and the fine print.' },
+    { id: 'storage', title: 'Clips and sharing', icon: 'folder', color: 'var(--candy-5)', note: 'Clip folders and default Share size.' },
+    { id: 'general', title: 'General', icon: 'sliders', color: 'var(--candy-6)', note: 'Startup, updates, and FFmpeg.' },
+    { id: 'performance', title: 'Performance', icon: 'gauge', color: 'var(--candy-2)', note: 'GPU priority and live resource usage.' },
+    { id: 'about', title: 'About', icon: 'info', color: 'var(--candy-3)', note: 'Version, release notes, licenses, and logs.' },
   ];
 
   const search = new SettingsSearch();
@@ -321,7 +321,7 @@
     {#if recorder.known && !recorder.connection.connected}
       <div class="notice">
         <NoticeBar
-          message="The recorder is not running, so settings cannot be changed."
+          message="Recorder is not running. Start it to change settings."
           action="Start recorder"
           actionDisabled={starting}
           onaction={start}
@@ -329,7 +329,7 @@
       </div>
     {:else if settingsStore.loadError}
       <div class="notice">
-        <NoticeBar message="The settings could not be read: {settingsStore.loadError}" />
+        <NoticeBar message="Could not load settings: {settingsStore.loadError}" />
       </div>
     {/if}
     <div class="content" bind:this={content} onscroll={follow} onfocusin={onPageFocus}>

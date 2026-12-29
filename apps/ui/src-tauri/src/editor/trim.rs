@@ -60,7 +60,10 @@ fn plan_of(info: &ClipInfo, trim: Trim) -> Result<TrimPlan, IpcErrorDto> {
         || trim.out_s <= trim.in_s
         || trim.in_s >= info.duration_s
     {
-        return Err(err("invalid_request", "This trim does not fit the clip."));
+        return Err(err(
+            "invalid_request",
+            "Trim range is outside the clip duration.",
+        ));
     }
     let (in_s, out_s) = yoink_mp4::cut_range(info, trim.in_s, trim.out_s);
     Ok(TrimPlan {
@@ -128,7 +131,7 @@ fn write_part(
     yoink_mp4::cut_clip(src, trim.in_s, trim.out_s, meta_json, &mut out).map_err(|e| match e {
         Mp4Error::Unsupported(_) => err(
             "unsupported",
-            "This file is not a clip recorded by Yoink, so it cannot be trimmed.",
+            "Only clips recorded by Yoink can be trimmed.",
         ),
         e => io_err(e),
     })?;
@@ -141,7 +144,7 @@ fn write_part(
         return Err(err(
             code::INTERNAL,
             format!(
-                "The trimmed clip came out {:.2} s long instead of {:.2} s.",
+                "Trimmed clip duration ({:.2} s) did not match expected ({:.2} s).",
                 info.duration_s,
                 plan.out_s - plan.in_s
             ),
@@ -169,7 +172,7 @@ fn replace(part: &Path, clip: &Path) -> Result<(), IpcErrorDto> {
     log::warn!("trim: {} was not replaced: {e}", clip.display());
     Err(err(
         code::IO,
-        format!("The clip is in use by another program, so it was left as it was. ({e})"),
+        format!("Clip is in use by another program and was left unchanged. ({e})"),
     ))
 }
 
@@ -204,7 +207,7 @@ impl Editor {
         if !self.in_library(&full) {
             return Err(err(
                 code::OUTSIDE_LIBRARY,
-                format!("{} is not a clip of the library.", path.display()),
+                format!("{} is outside the clips folder.", path.display()),
             ));
         }
         let info = self
@@ -215,7 +218,7 @@ impl Editor {
         if !is_yoink_clip(&info) {
             return Err(err(
                 "unsupported",
-                "This file is not a clip recorded by Yoink, so it cannot be trimmed.",
+                "Only clips recorded by Yoink can be trimmed.",
             ));
         }
         Ok((full, info))
@@ -246,7 +249,7 @@ impl Editor {
         if !plan.changes {
             return Err(err(
                 "invalid_request",
-                "This trim keeps the whole clip, so there is nothing to save.",
+                "This trim covers the entire clip; nothing to save.",
             ));
         }
         let mut meta: serde_json::Value =

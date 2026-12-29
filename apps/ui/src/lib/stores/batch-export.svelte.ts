@@ -379,7 +379,7 @@ class BatchExport {
       fitting.map((c) => c.clip),
     );
     backend.uiLog('info', `export: ${args.items.length} clips as ${preset} to ${args.dir ?? '(settings folder)'}`);
-    await this.launch(args, 'Nothing was exported');
+    await this.launch(args, 'No clips were exported');
   }
 
   /**
@@ -430,7 +430,7 @@ class BatchExport {
     await this.launch(
       // One mixed track also at Full quality: chats play only the first one.
       { items, preset: presetFor(this.shareSize, 0, false), dir: null, copy_to_clipboard: true, share: true },
-      sources.length === 1 ? 'This clip could not be shared' : 'Nothing could be shared',
+      sources.length === 1 ? 'Could not share clip' : 'Could not share clips',
     );
   }
 

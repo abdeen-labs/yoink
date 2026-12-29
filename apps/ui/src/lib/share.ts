@@ -9,8 +9,8 @@ import type { BatchResult } from './api/types';
 import { clipsText, type BatchOutcome } from './batch-export.ts';
 import { PRESET_ROWS, type PresetId } from './export-presets.ts';
 
-/** What Share does, in its tooltip. */
-export const SHARE_TIP = 'Make a small copy to paste into a chat. Nothing is added to your exports.';
+/** Tooltip for the Share button. */
+export const SHARE_TIP = 'Create a compressed copy on your clipboard ready to paste. Not saved to your exports folder.';
 
 export type ShareSize = Extract<PresetId, '10mb' | '20mb' | '50mb' | '100mb' | 'full'>;
 
@@ -32,9 +32,9 @@ export function parseShareSize(s: string | null | undefined): ShareSize {
   return SIZES.find((x) => x === v) ?? DEFAULT_SHARE_SIZE;
 }
 
-/** The bar while the copies are made: `Getting it ready`, `Getting 2 of 5 ready`. */
+/** Progress label while preparing copies: `Preparing copy`, `Preparing 2 of 5`. */
 export function shareProgressText(item: number, items: number): string {
-  return items <= 1 ? 'Getting it ready' : `Getting ${Math.min(items, item + 1)} of ${items} ready`;
+  return items <= 1 ? 'Preparing copy' : `Preparing ${Math.min(items, item + 1)} of ${items}`;
 }
 
 /** The outcome of sharing `items` clips; null for a stop (nothing was put on the clipboard). */
@@ -59,12 +59,12 @@ export function shareOutcome(
   const base = { size: saved > 0 ? bytes : null, saved, failed, success: false };
   if (saved === 0) {
     // One clip: the bar gives the reason itself.
-    if (items === 1) return { ...base, headline: 'This clip could not be shared', problem: messages[0] ?? '' };
-    return { ...base, headline: 'Nothing could be shared', problem: `${clipsText(failed)} could not be made ready` };
+    if (items === 1) return { ...base, headline: 'Could not share clip', problem: messages[0] ?? '' };
+    return { ...base, headline: 'Could not share clips', problem: `${clipsText(failed)} failed` };
   }
-  if (!copied) return { ...base, size: null, headline: 'Could not copy to the clipboard', problem: copyError ?? '' };
+  if (!copied) return { ...base, size: null, headline: 'Could not copy to clipboard', problem: copyError ?? '' };
   if (failed > 0) {
-    return { ...base, headline: `${saved} of ${clipsText(items)} ready to paste`, problem: `${clipsText(failed)} could not be made ready` };
+    return { ...base, headline: `${saved} of ${clipsText(items)} ready to paste`, problem: `${clipsText(failed)} failed` };
   }
   return { ...base, headline: items === 1 ? 'Ready to paste' : `${clipsText(saved)} ready to paste`, problem: '', success: true };
 }

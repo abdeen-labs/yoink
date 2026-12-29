@@ -161,7 +161,7 @@ fn run_open(action: &OpenAction) -> Result<(), String> {
             .arg(path)
             .spawn()
             .map(|_| ())
-            .map_err(|e| format!("Notepad could not be started ({e})")),
+            .map_err(|e| format!("Could not launch Notepad ({e})")),
     }
 }
 
@@ -173,7 +173,7 @@ pub(crate) fn open_notices_in(
     let Some(action) = dir.and_then(find_notices) else {
         return Err(err(
             code::NOT_FOUND,
-            "The license file is not next to the program (a development build).",
+            "Third-party notices file not found (development build).",
         ));
     };
     run(&action).map_err(|m| err(code::IO, m))

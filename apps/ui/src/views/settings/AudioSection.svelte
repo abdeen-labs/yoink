@@ -147,7 +147,7 @@
     label="Output"
     paths={[`audio.${role}.device`]}
     dim={!enabled(role)}
-    keywords={['Records everything that plays on this output.', 'device', 'Wave Link', 'Sonar', 'Voicemeeter', ...options.map((o) => o.label)]}
+    keywords={['Records all audio played on this output device.', 'device', 'Wave Link', 'Sonar', 'Voicemeeter', ...options.map((o) => o.label)]}
   >
     {#snippet children(id)}
       <Select
@@ -160,9 +160,9 @@
       />
     {/snippet}
     {#snippet below()}
-      <span class={['small help', { dim: !enabled(role) }]}>Records everything that plays on this output.</span>
+      <span class={['small help', { dim: !enabled(role) }]}>Records all audio played on this output device.</span>
       {#if warn}
-        <span class="small warn">Game and Comms record the same output, so both tracks hold the same sound.</span>
+        <span class="small warn">Game and Comms are set to the same output, so both tracks will record identical audio.</span>
       {/if}
     {/snippet}
   </Row>
@@ -188,7 +188,7 @@
 
 <Group scope={scopes.game}>
   {#snippet head()}{@render header('game', 'Game')}{/snippet}
-  <Row label="Source" help="What goes on this track." paths={['audio.game.source']} dim={!enabled('game')} keywords={['chat', 'voice', ...gameSources.map((o) => o.label)]}>
+  <Row label="Source" help="Audio captured on this track." paths={['audio.game.source']} dim={!enabled('game')} keywords={['chat', 'voice', ...gameSources.map((o) => o.label)]}>
     {#snippet children()}
       <Segmented
         options={gameSources}
@@ -204,7 +204,7 @@
   {:else}
     <Row
       label="Never record"
-      help="Audio routers such as Wave Link, Sonar and Voicemeeter are always skipped."
+      help="Audio routers like Wave Link, Sonar, and Voicemeeter are always excluded."
       paths={['audio.game.exclude']}
       dim={!enabled('game')}
       keywords={['Add app', 'exclude', 'apps', 'exe', 'router']}
@@ -225,7 +225,7 @@
 
 <Group scope={scopes.comms}>
   {#snippet head()}{@render header('comms', 'Comms')}{/snippet}
-  <Row label="Source" help="Where you hear your friends." paths={['audio.comms.source']} dim={!enabled('comms')} keywords={commsSources.map((o) => o.label)}>
+  <Row label="Source" help="Voice chat apps or output device." paths={['audio.comms.source']} dim={!enabled('comms')} keywords={commsSources.map((o) => o.label)}>
     {#snippet children()}
       <Segmented
         options={commsSources}
@@ -239,7 +239,7 @@
   {#if s.audio.comms.source === 'device'}
     {@render output('comms', commsOutputs, sameSound)}
   {:else}
-    <Row label="Apps" help="The programs you talk in." wide paths={['audio.comms.apps']} dim={!enabled('comms')} keywords={['Chosen apps', 'Add app', 'chat', 'voice', 'Discord', 'exe']}>
+    <Row label="Apps" help="Voice chat apps to capture on this track." wide paths={['audio.comms.apps']} dim={!enabled('comms')} keywords={['Chosen apps', 'Add app', 'chat', 'voice', 'Discord', 'exe']}>
       {#snippet children(id)}
         <AppList
           apps={s.audio.comms.apps}
@@ -256,7 +256,7 @@
 
 <Group scope={scopes.mic}>
   {#snippet head()}{@render header('mic', 'Mic')}{/snippet}
-  <Row label="Device" help="The microphone you speak into." paths={['audio.mic.device']} dim={!enabled('mic')} keywords={['microphone', 'input', ...micChoices.map((o) => o.label)]}>
+  <Row label="Device" help="Microphone input device." paths={['audio.mic.device']} dim={!enabled('mic')} keywords={['microphone', 'input', ...micChoices.map((o) => o.label)]}>
     {#snippet children(id)}
       <Select
         options={micChoices}
@@ -268,7 +268,7 @@
       />
     {/snippet}
   </Row>
-  <Row label="Gain" help="Louder or quieter, only in your clips." paths={['audio.mic.gain_db']} dim={!enabled('mic')} keywords={['microphone', 'volume', 'level', 'dB', 'decibels']}>
+  <Row label="Gain" help="Adjusts microphone volume in clips only." paths={['audio.mic.gain_db']} dim={!enabled('mic')} keywords={['microphone', 'volume', 'level', 'dB', 'decibels']}>
     {#snippet children(id)}
       <span class="slider">
         <Slider
@@ -308,7 +308,7 @@
 </Group>
 
 <Group scope={scopes.bitrate}>
-  <Row label="Audio bitrate" help="How much detail of the sound is kept." paths={['audio.bitrate_kbps']} keywords={['kbps', 'quality', ...bitrateOptions.map((o) => o.label)]}>
+  <Row label="Audio bitrate" help="Higher bitrates improve audio quality." paths={['audio.bitrate_kbps']} keywords={['kbps', 'quality', ...bitrateOptions.map((o) => o.label)]}>
     {#snippet children()}
       <Segmented
         options={bitrateOptions}

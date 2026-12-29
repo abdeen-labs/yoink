@@ -84,11 +84,11 @@
 <Popover bind:open anchor={opener} placement="bottom-start" label="Add app to {label}" trap>
   <div class="add">
     {#if choices === null}
-      <p class="small note">Looking for programs that play sound…</p>
+      <p class="small note">Checking active audio apps…</p>
     {:else if choices.length === 0}
-      <p class="small note">Nothing is playing sound right now.</p>
+      <p class="small note">No apps are playing audio right now.</p>
     {:else}
-      <ul class="sessions" aria-label="Programs playing sound">
+      <ul class="sessions" aria-label="Apps playing audio">
         {#each choices as c (c.exe)}
           <li>
             <button type="button" class="session" onclick={() => add(c.exe)}>
@@ -108,8 +108,8 @@
     >
       <TextField
         bind:value={typed}
-        placeholder="or type an exe name"
-        label="Exe name"
+        placeholder="or enter an .exe name"
+        label="Executable name"
         aria-invalid={error !== null}
         oninput={() => (error = null)}
       />

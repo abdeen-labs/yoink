@@ -39,12 +39,12 @@ pub struct DeleteResult {
 pub fn renamed_path(src: &Path, new_name: &str) -> Result<PathBuf, IpcErrorDto> {
     let trimmed = new_name.trim();
     if trimmed.is_empty() || is_blank_name(trimmed) {
-        return Err(err(code::INVALID_NAME, "Enter a name."));
+        return Err(err(code::INVALID_NAME, "Name cannot be empty."));
     }
     let stem = sanitize_file_component(trimmed);
     // A name ending in `.part` would turn the clip into a partial file the scan skips.
     if stem.to_lowercase().ends_with(".part") {
-        return Err(err(code::INVALID_NAME, "This name cannot be used."));
+        return Err(err(code::INVALID_NAME, "This file name is reserved."));
     }
     let ext = src
         .extension()

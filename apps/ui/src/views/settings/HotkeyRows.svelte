@@ -79,7 +79,7 @@
 
 <Row
   label="Hotkey"
-  help="Press it any time to save a clip. Click it to change it."
+  help="Global shortcut to save a clip. Click to change."
   paths={['replay.hotkey']}
   {status}
   keywords={['Save replay', 'shortcut', 'key', 'clip', s.replay.hotkey]}
@@ -88,7 +88,7 @@
     <HotkeyField
       value={s.replay.hotkey}
       defaultValue={DEFAULT_HOTKEY}
-      check={(text) => check(text, s.replay.folder_hotkey, 'Already opens your clips folder')}
+      check={(text) => check(text, s.replay.folder_hotkey, 'Already assigned to Clips folder hotkey')}
       aria-labelledby={id}
       disabled={off}
       {oncapture}
@@ -100,7 +100,7 @@
 
 <Row
   label="Hotkey mode"
-  help="Use Compatibility if a game swallows the hotkey."
+  help="Switch to Compatibility if a game blocks the hotkey."
   paths={['replay.hotkey_mode']}
   keywords={modeOptions.map((o) => o.label)}
 >
@@ -117,7 +117,7 @@
 
 <Row
   label="Clips folder hotkey"
-  help="Opens your clips folder from anywhere. Backspace removes it."
+  help="Open your clips folder from anywhere. Press Backspace to clear."
   paths={['replay.folder_hotkey']}
   status={folderStatus}
   keywords={['shortcut', 'key', 'open', 'exports', s.replay.folder_hotkey]}
@@ -126,7 +126,7 @@
     <HotkeyField
       value={s.replay.folder_hotkey ?? ''}
       defaultValue=""
-      check={(text) => check(text, s.replay.hotkey, 'Already saves a clip')}
+      check={(text) => check(text, s.replay.hotkey, 'Already assigned to Save hotkey')}
       aria-labelledby={id}
       disabled={off}
       {oncapture}

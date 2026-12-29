@@ -69,8 +69,8 @@ export function checkedWhen(checkedAt: string | null, nowMs: number = Date.now()
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
   if (day === yesterday.getTime()) return `yesterday at ${clock}`;
-  const base = `on ${at.getDate()} ${MONTHS[at.getMonth()]}`;
-  return at.getFullYear() === now.getFullYear() ? base : `${base} ${at.getFullYear()}`;
+  const base = `on ${MONTHS[at.getMonth()]} ${at.getDate()}`;
+  return at.getFullYear() === now.getFullYear() ? base : `${base}, ${at.getFullYear()}`;
 }
 
 /** The state beside the version in Settings, About, and its tone. */

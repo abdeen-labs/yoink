@@ -1,391 +1,380 @@
-![The Yoink buddy, a smiling little flying saucer, beaming up the last few frames of a replay and its three audio tracks](.github/banner.svg)
+![Yoink banner: flying saucer mascot capturing video frames and three audio tracks](.github/banner.svg)
 
 # Yoink
 
 [**Download**](https://yoink.abdeen.dev/download) · [Website](https://yoink.abdeen.dev) · [Changelog](CHANGELOG.md)
 
-Yoink is an instant-replay clipper for Windows 11. A small background recorder keeps the last 30
-seconds of your screen in memory and saves them as an MP4 when you press a hotkey. Every clip has
-three separate audio tracks, **Game**, **Comms** (Discord and other voice chat) and **Mic**, so
-you can turn your friends down or your own voice off after the fact. A separate window holds the
-clip library, an editor and an export that fits a clip into a chosen file size.
+Yoink is a lightweight instant-replay clipper for Windows 11. A native background recorder keeps the
+last 30 seconds of your screen in RAM and saves an MP4 when you press a hotkey. Every clip records
+three separate audio tracks—**Game**, **Comms** (Discord and other voice chat), and **Mic**—so you
+can adjust or mute any track afterward. The desktop app handles your clip library, timeline editor,
+and size-targeted exports.
 
-Yoink has no account and no telemetry. It checks GitHub once a day for a new version, and you can
-turn that off. It is free software under the Mozilla Public License 2.0.
+No account, no telemetry. Yoink checks GitHub once a day for updates (which you can disable) and is
+free software under the Mozilla Public License 2.0.
 
-![The clip library: clips grouped by day, each with a thumbnail, the game's name, the time and the size](.github/screenshots/library.png)
+![Yoink clip library grouped by day with thumbnails, game names, timestamps, and file sizes](.github/screenshots/library.png)
 
 > [!NOTE]
-> Yoink is early. It has been developed on a single PC with an NVIDIA GPU, and it has been used
-> in only a few real games so far. AMD and Intel encoders use the same Windows
-> path but are untested. Please report what does not work, with the
+> Yoink is early-stage software. It has been developed and tested on a single PC with an NVIDIA GPU
+> in a handful of games. AMD and Intel hardware encoders use the same Windows Media Foundation path
+> but have not been tested yet. Please report bugs along with your
 > [log files](#where-yoink-keeps-its-files).
 
 ## Features
 
-- **Instant replay.** Keeps the last 5 to 600 seconds (30 by default) as encoded video and audio
-  in RAM.
-- **One hotkey.** `Alt+S` saves a clip, and you can change it. A compatibility mode covers games
-  that swallow ordinary hotkeys. A second hotkey can open your clips folder, if you set one.
-- **Three audio tracks.** Game, voice chat and microphone are recorded separately, per app or per
-  output device, so you can balance or mute them later.
-- **Game detection.** Clips are named after the game in front and sorted into a folder per game.
-  Yoink can also record only while a game is running.
-- **Light on the game.** The recorder is a small native program that encodes on the GPU, at up
-  to your display's resolution and 120 fps. The window exists only while it is open.
-- **Clip library.** Clips by day with thumbnails, search, a filter by game and hover scrubbing.
-  Rename, copy the file to the clipboard, or delete to the Recycle Bin. Select several clips to
-  share, export, copy, show or delete them together.
-- **Share without exporting.** One click makes a copy small enough for Discord and puts it on the
-  clipboard, ready to paste. Nothing is added to your exports, and the copy is removed after a day.
-- **Editor.** A lane per audio track with its own waveform, gain, mute and solo. Trim, step frame
-  by frame, undo and redo. Edits are saved beside the clip, and the clip file changes only when you
-  save a trim into it.
-- **Export to a size.** Full quality, or 10 MB, 20 MB, 50 MB, 100 MB, 1 GB or a custom size. Yoink
-  picks the resolution, frame rate and bitrate that fit, and checks the result.
-- **Quiet feedback.** A tray icon, a small "Yoinked!" notification that stays out of your clips,
-  and an optional save sound, with three to choose from.
-- **HDR desktops** are tone-mapped to SDR, so clips play everywhere.
+- **Instant replay:** Keeps the last 5 to 600 seconds (30 seconds by default) of encoded video and
+  audio in RAM.
+- **Global hotkeys:** Press `Alt+S` (customizable) to save a clip. Includes a Compatibility mode for
+  games that block standard hotkeys, plus an optional hotkey to open your clips folder.
+- **Three audio tracks:** Captures Game, voice chat, and Mic on separate tracks—either per app or
+  per output device—so you can rebalance or mute them later.
+- **Automatic game detection:** Names clips after the active game and sorts them into per-game
+  folders. Optionally records only while a game is running.
+- **Low overhead:** The recorder is a native Windows executable using GPU hardware encoding up to
+  native display resolution and 120 fps. The UI process only runs while the window is open.
+- **Clip library:** Browse clips grouped by day with thumbnails, search, game filters, and hover
+  scrubbing. Rename, copy to clipboard, send to the Recycle Bin, or multi-select clips for batch
+  export, sharing, copying, and deletion.
+- **One-click Share:** Compresses a clip (with your edits) to fit Discord and copies it straight to
+  your clipboard. Shared copies stay out of your exports folder and expire after 24 hours.
+- **Non-destructive editor:** Per-track waveforms, gain sliders, mute, and solo, plus frame-by-frame
+  scrubbing, trimming, and undo/redo. Edits save alongside the clip without modifying the original
+  file unless you choose to save a trim directly.
+- **Export to file size:** Export at Full quality, or target 10 MB, 20 MB, 50 MB, 100 MB, 1 GB, or a
+  custom size. Yoink calculates the resolution, frame rate, and bitrate to hit the target and
+  verifies the output size.
+- **Minimal feedback:** System tray icon, a small "Yoinked!" overlay excluded from recordings, and
+  three optional save sounds.
+- **HDR tone-mapping:** Automatically tone-maps HDR displays to SDR so clips look right on standard
+  monitors and players.
 
 ## Requirements
 
 - **Windows 11** (build 22621 or later), 64-bit. Windows 10 is not supported.
-- **A GPU with a hardware H.264 encoder.** NVIDIA is the tested case; AMD and Intel are untested.
-  There is no software encoder.
-- **Windows 11 N editions** need the Media Feature Pack (Windows Settings, System, Optional
-  features).
-- **The Microsoft Edge WebView2 Runtime**, which ships with Windows 11. Only the window uses it.
-- **FFmpeg** for thumbnails, the editor's audio and export. The downloads include it; recording
-  and saving clips work without it. See [FFmpeg](#ffmpeg).
+- **GPU with a hardware H.264 encoder.** NVIDIA is tested; AMD and Intel are untested. Software
+  encoding is not supported.
+- **Windows 11 N editions** require the Media Feature Pack (**Windows Settings → System → Optional
+  features**).
+- **Microsoft Edge WebView2 Runtime** (preinstalled on Windows 11, used by the UI window only).
+- **FFmpeg** for thumbnails, editor audio previews, waveforms, and exports. Release downloads bundle
+  it; recording and saving clips work without it. See [FFmpeg](#ffmpeg).
 
-## Install
+## Installation
 
-Download the installer or the portable zip from the
-[releases page](https://github.com/abdeen-labs/yoink/releases). Both include FFmpeg. You can also
-build them yourself, as described in [Building from source](#building-from-source).
+Download either the installer or the portable zip from the
+[GitHub releases page](https://github.com/abdeen-labs/yoink/releases). Both include FFmpeg. You can
+also [build from source](#building-from-source).
 
-**Installer** (`Yoink-<version>-win-x64-setup.exe`). Installs for your user account only, with no
-administrator rights. It is not code-signed, so Windows SmartScreen warns the first time: choose
-**More info**, then **Run anyway**. To check the file, compare its SHA-256 with its line in
-`SHA256SUMS.txt`:
+- **Installer (`Yoink-<version>-win-x64-setup.exe`):** Per-user install with no administrator
+  privileges required. Because the installer is not code-signed, Windows SmartScreen will show a
+  warning on first run—click **More info**, then **Run anyway**. You can verify the download against
+  `SHA256SUMS.txt`:
 
-```powershell
-(Get-FileHash .\Yoink-<version>-win-x64-setup.exe -Algorithm SHA256).Hash
-```
+  ```powershell
+  (Get-FileHash .\Yoink-<version>-win-x64-setup.exe -Algorithm SHA256).Hash
+  ```
 
-**Portable folder** (`Yoink-<version>-win-x64`, also as a zip). Unzip it somewhere it can stay
-and start `yoink.exe`. Nothing is installed.
+- **Portable zip (`Yoink-<version>-win-x64`):** Extract to any folder and run `yoink.exe`.
 
-**Updating.** The window checks once a day whether a newer version exists. When there is one, an
-**Update** button appears at the top of the window and shows what is new.
+### Updating
 
-- **Installed with the installer:** **Update now** downloads the new installer, checks that it
-  was signed with Yoink's update key, and installs it in place. Yoink closes, updates and opens
-  again. Your settings, saved edits and clips are kept, and a recorder that was running is
-  started again.
-- **Portable folder:** the button opens the download page. Unzip the new version and replace the
-  folder.
+The app checks GitHub once a day for newer versions. When an update is available, an **Update**
+button appears in the top bar with release notes:
 
-**Settings, About** has **Check now**, and **What's new** shows what changed in the version you
-are running; [CHANGELOG.md](CHANGELOG.md) has every version. Turn the daily check off under
-**Settings, General, Check for updates**. You can also update by hand at any time: run a newer
-installer over the installed one. Version 0.1.0 came before the updater, so from 0.1.0 that is
-the way.
+- **Installed builds:** Click **Update now** to download the installer, verify its signature against
+  Yoink's update key, and install in place. Yoink closes, updates, and reopens with your settings,
+  edits, and clips intact (restarting the recorder if it was running).
+- **Portable builds:** Click **Open download page**, download the new zip, and replace the folder.
 
-**Removing Yoink.** With the installer: Windows Settings, Apps, Installed apps, Yoink, Uninstall.
-Tick **Delete the application data** to remove the settings, saved edits, cache and logs as well.
-With the portable folder: turn off Start with Windows in Settings, choose **Quit Yoink** in the
-tray menu and delete the folder. Clips and exports are never removed for you.
+You can check manually or read release notes in **Settings → About**, and disable daily checks in
+**Settings → General → Check for updates**. You can also update manually at any time by running a
+newer installer over an existing install (required when upgrading from v0.1.0, which predates the
+updater).
+
+### Uninstalling
+
+- **Installed builds:** Uninstall Yoink from **Windows Settings → Apps → Installed apps**. Check
+  **Delete the application data** if you also want to remove settings, saved edits, cache, and logs.
+- **Portable builds:** Disable **Start with Windows** in Settings, choose **Quit Yoink** from the
+  tray menu, and delete the folder.
+
+Uninstalling never deletes your clips or exports.
 
 ## Quick start
 
-1. Start Yoink. The window starts the recorder, which sits in the tray as a little yellow flying
-   saucer with its beam on while it records.
-2. Press `Alt+S`. A "Yoinked!" notification appears and the clip is saved in
-   `%USERPROFILE%\Videos\Yoink\`, in a folder named after the game (or `Desktop`).
-3. Open the window, point at the clip and click the paper plane to share it: paste it into your
-   chat with Ctrl+V. Or click the clip to edit it, and click `Export…` to keep a file.
-4. Close the window when you are done. The recorder keeps recording in the tray; choose **Quit
-   Yoink** in the tray menu to stop it.
+1. Open Yoink. The app launches the background recorder, which appears in the system tray as a
+   yellow flying saucer with its beam lit while recording.
+2. Press `Alt+S`. A "Yoinked!" popup confirms the save, and the clip is written to
+   `%USERPROFILE%\Videos\Yoink\<Game>\` (or `Desktop`).
+3. Hover over a clip in the library and click the Share icon to copy a Discord-ready version to your
+   clipboard (`Ctrl+V` to paste), or click the clip to edit and export it.
+4. Close the window when you are done. The recorder keeps running in the tray; right-click the tray
+   icon and choose **Quit Yoink** to exit completely.
 
-The recorder starts with Windows by default. Turn that off in **Settings, General, Start with
-Windows**. The replay length and the hotkey are in **Settings, Recording**, and whether Yoink
-records always or only while a game is in front is in **Settings, Games**. How your clips look is one
-choice, **Settings, Video, Quality**, from Small to Best. To find any other setting, type a word into the search field at
-the top of Settings (**Ctrl+F** jumps to it).
+The recorder starts with Windows by default (toggle in **Settings → General → Start with Windows**).
+Configure replay length and hotkeys in **Settings → Recording**, automatic game recording in
+**Settings → Games**, and video quality presets (Small to Best) in **Settings → Video**. Use the
+search box at the top of Settings (or press `Ctrl+F`) to jump to any option.
 
-![Settings, with the search field above the list of topics, open at Video: four qualities to choose from, the replay memory, HDR, and the finer settings below](.github/screenshots/settings.png)
+![Yoink Settings open to the Video section, showing quality presets, replay memory estimate, HDR toggle, and fine-tuning controls](.github/screenshots/settings.png)
 
-## Using Yoink
+## Usage
 
 ### Saving clips
 
-Press the hotkey, choose **Save replay** in the tray menu, or click `Save replay` in the recorder
-status at the top right of the window. Clips are named after the game and the local time:
+Press your save hotkey, click **Save replay** in the tray menu, or click **Save replay** in the top
+bar's recorder status popover. Clips are named after the active game and local timestamp:
 
 ```
 Counter-Strike 2\Counter-Strike 2 2026-12-17 21-04-33.mp4
 Desktop\Desktop 2026-12-17 21-10-02.mp4
 ```
 
-A clip is an ordinary MP4: H.264 video with three AAC stereo tracks named Game, Comms and Mic.
-Most players play only the first track, Game.
+Clips are standard MP4 files containing H.264 video and three stereo AAC audio tracks (`Game`,
+`Comms`, and `Mic`). Most media players play only the first track (`Game`).
 
-Two clips saved shortly after each other both hold the moments they have in common. Turn on
-**Settings, Recording, Only what's new** to have each clip start where the last one ended: with a
-replay length of a minute, a clip saved ten seconds after another holds those ten seconds.
+- **Only what's new:** By default, saving two clips back-to-back includes the overlapping footage.
+  Enable **Settings → Recording → Only what's new** to start each clip where the previous one ended
+  (for example, with a 1-minute replay length, saving again 10 seconds later saves only those 10
+  seconds).
+- **Exclusive fullscreen feedback:** The save popup is suppressed over exclusive-fullscreen games so
+  Windows will not minimize them. Enable a save sound (**Glint**, **Bloop**, or **Marimba**) in
+  **Settings → Recording → Save sound** for audio confirmation instead.
+- **Exclusive fullscreen video capture:** Some exclusive-fullscreen games bypass Windows display
+  capture. When this happens, Yoink automatically switches to **Audio only** so the game keeps its
+  mouse cursor, and marks affected clips as **Frozen video**. See
+  [Troubleshooting](#troubleshooting) for workarounds.
 
-Over a game in exclusive fullscreen the notification is not shown, because a window on top would
-minimize the game. Choose a sound under **Settings, Recording, Save sound** for a confirmation
-there: Glint, Bloop or Marimba. Choosing one plays it, and so does the play button beside them.
+**Tray icon states:**
+- **Yellow saucer with beam:** Recording.
+- **Gray saucer (no beam):** Paused, starting, or waiting for a game.
+- **Gray saucer with red dot:** Recorder error.
 
-Some games in real (exclusive) fullscreen take the display for themselves and send their picture
-straight to it, around Windows. Yoink gets no picture from them, and holding on to the screen
-would make the game's mouse pointer disappear. While a game has the display to itself like that,
-Yoink lets go of the screen by itself and keeps recording sound: the status at the top of the
-window reads **Sound only**, the tray tooltip says so, and clips saved meanwhile show a still
-picture and are marked **Frozen picture** in the library. Yoink takes the screen back when the
-game gives the display up. See [Troubleshooting](#troubleshooting) for what to try.
+Left-click the tray icon to open the window; right-click to save a replay, pause/resume recording,
+open the clips folder, or quit.
 
-The tray icon is a yellow saucer with its beam on while recording, a gray saucer without the
-beam while paused, starting or waiting for a game, and gray with a red dot on an error. Click it to open the window; right-click it to save, pause
-recording, open the clips folder or quit.
+### Editing clips
 
-### Editing
+Click any clip in the library to open the editor. Each audio track has its own waveform lane with a
+gain slider, mute (`M`), and solo (`S`). Click the timeline to scrub and drag the handles on the
+video strip to trim.
 
-Click a clip in the library to open it in the editor. Each audio track has a lane with its
-waveform, a gain slider, `M` (mute) and `S` (solo). Click anywhere in the timeline to move the
-playhead, and drag the grips at the ends of the video strip to trim.
+![Yoink clip editor showing video preview, trimmed timeline, and waveforms for Game, Comms, and Mic tracks](.github/screenshots/editor.png)
 
-![The editor: the video above a timeline with a trimmed selection and a waveform lane each for Game, Comms and Mic](.github/screenshots/editor.png)
-
-| Key | Action |
+| Shortcut | Action |
 |---|---|
-| Space or K | Play / pause, whatever you clicked last |
-| ← / → | Previous / next frame |
-| J / L | 5 s back / forward |
-| I / O | Set the in / out point at the playhead |
-| X | Clear the trim |
-| 1 / 2 / 3, then M / S | Focus the Game / Comms / Mic lane, then mute / solo it |
-| Ctrl+S | Save the trim into the clip, or as a new clip |
-| Ctrl+E | Open the export panel |
-| Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
-| Escape | Close the export panel, or go back to Clips |
+| `Space` or `K` | Play / pause |
+| `←` / `→` | Previous / next frame |
+| `J` / `L` | Seek 5 s backward / forward |
+| `I` / `O` | Set trim in / out point at playhead |
+| `X` | Clear trim |
+| `1` / `2` / `3`, then `M` / `S` | Focus Game / Comms / Mic lane, then mute / solo |
+| `Ctrl+S` | Save trim (new clip or overwrite original) |
+| `Ctrl+E` | Toggle export panel |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
+| `Escape` | Close export panel, or return to Clips |
 
 ### Saving a trim
 
-Trimming alone does not make the clip smaller: it is remembered, and shared copies and exports use
-it. If you keep your clips in Yoink, click `Save…` (or press Ctrl+S) to cut the clip itself. There
-are two ways:
+Trimming in the editor is non-destructive—your trim points are saved separately and applied when you
+share or export. To cut the clip file itself without re-encoding, click **Save…** (or press
+`Ctrl+S`):
 
-- **Save as new clip** puts the trimmed part beside the clip as a clip of its own. The clip stays as
-  it is.
-- **Save** keeps only the trimmed part. **This is permanent:** what you trimmed off is deleted, does
-  not go to the Recycle Bin, and cannot be brought back.
+- **Save as new clip:** Writes the trimmed section as a new clip alongside the original.
+- **Overwrite original clip:** Permanently replaces the original clip file with the trimmed section.
+  Deleted footage does not go to the Recycle Bin and cannot be recovered.
 
-The picture and the sound are kept exactly as they were recorded. The picture can only start about
-once a second, so the saved clip may start up to a second before your trim; Yoink tells you
-before you save. Your volume settings stay with the clip.
+Both options perform a lossless stream copy (no FFmpeg required) and keep your audio volume edits.
+Because H.264 stream cuts must start on a keyframe (roughly once per second), the saved clip may
+start up to a second before your trim point; Yoink shows the exact duration before you confirm.
 
-### Sharing a clip
+### Sharing clips
 
-Point at a clip in the library and click the paper plane, or click `Share` in the editor. Yoink
-makes a copy at most 20 MB large, with the trim and the track volumes you set, and puts it on the
-clipboard. When it says **Ready to paste**, press Ctrl+V in Discord or any other chat.
+Click the Share button on a clip in the library (or in the editor) to create a compressed copy
+(20 MB by default) with your trim and audio mix applied and copy it to the clipboard. Once it says
+**Ready to paste**, press `Ctrl+V` in Discord or another chat app.
 
-Another size picked in the bar afterwards makes that copy again. The size Yoink starts with is in
-**Settings, Clips and sharing, Share size**. Shared copies are not exports: they are kept out of your exports
-folder and removed after a day.
+You can pick a different target size from the Share bar afterward to re-encode that clip, or change
+the default size in **Settings → Clips and sharing → Share size**. Shared copies are stored in a
+temporary cache (not your exports folder) and cleaned up automatically after 24 hours.
 
 ### Exporting for Discord
 
-1. Open the clip, set the trim and the track volumes. Mute Mic if you do not want your voice in
-   it.
-2. Click `Export…` (or press Ctrl+E) and pick a size. Each tile shows what it will produce, for
-   example `720p30`.
-3. Click `Export`, then paste the file into Discord or use `Show in folder`.
+1. Open a clip, trim it, and adjust track volumes (mute Mic if you want to exclude your voice).
+2. Click **Export…** (or press `Ctrl+E`) and choose a target size. Each tile previews the output
+   format, such as `720p30`.
+3. Click **Export**, then paste the file into Discord or click **Show in folder**.
 
-The **20 MB** tile fits Discord's upload limit without Nitro and **50 MB** fits Nitro Basic, as
-of August 2026. Services change their limits, so check the current one. Sizes are decimal
-megabytes with a 3 % margin.
+As of August 2026, **20 MB** fits Discord's free upload limit and **50 MB** fits Nitro Basic
+(limits vary by platform and plan). File sizes use decimal megabytes with a 3% safety margin.
 
-![The export panel beside the editor, with the 10 MB size chosen and the resolution, frame rate and bitrate it will use](.github/screenshots/export.png)
+![Yoink export panel open beside the editor with the 10 MB preset selected and output resolution, frame rate, and bitrate previewed](.github/screenshots/export.png)
 
-Every size except **Full quality** mixes the audio into one track, because Discord and most
-players only play the first track of a file. **Full quality** keeps the original video and the
-three separate tracks. Exports never overwrite an existing file.
+All size-targeted presets mix audio down to a single stereo track for compatibility with Discord and
+web players. **Full quality** copies the original video stream and preserves all three separate
+audio tracks by default. Exports never overwrite existing files.
 
-### Working with several clips
+### Multi-select and batch actions
 
-Drag a box over clips to select them, or hover a clip and click the round check at its top right.
-The check beside a day selects the whole day, Ctrl+click and Shift+click add or take out just the
-clip you click, and Ctrl+A selects everything. While clips are selected, a bar at the bottom of the
-library offers `Export…`, `Share`, `Copy`, show in folder and `Delete` for all of them; Escape
-clears the selection.
+Drag a selection box over clips, click the circle checkbox on a clip or day header, use
+`Ctrl+click` / `Shift+click` to toggle individual clips, or press `Ctrl+A` to select all visible
+clips. Press `Escape` to clear the selection.
 
-`Export…` exports every selected clip at the size you pick, each with the trim and the track
-volumes you set for it in the editor. Each file is named after its clip, like a single export.
-A clip that is too long for the size is left out, and one that fails does not stop the others.
+The bottom action bar lets you **Export…**, **Share**, **Copy**, **Show in folder**, or **Delete**
+all selected clips at once. Batch exports apply each clip's saved trim and audio mix, skip clips
+that are too long for the chosen target size, and continue if an individual clip fails.
 
-### Changing the hotkeys
+### Customizing hotkeys
 
-In **Settings, Recording**, click the **Hotkey** field and press the new combination. The line
-next to its name says "In use by another app" when another program already holds it.
+Go to **Settings → Recording**, click **Hotkey**, and press a new key combination. If another app
+already registered it, Yoink displays "In use by another app".
 
-- The hotkey works everywhere, so in the default **Standard** mode `Alt+S` does not reach other
-  programs while the recorder runs. Choose another combination if that gets in the way, but avoid
-  `Alt+F9` and `Alt+F10`, which belong to NVIDIA's overlay.
-- If a game swallows the hotkey, set **Hotkey mode** to **Compatibility**. The key then still reaches
-  the program in front.
+- **Standard mode (default):** Registers a system-wide hotkey, which prevents the key combination
+  from reaching other apps while Yoink is running. Avoid `Alt+F9` and `Alt+F10` if you use NVIDIA's
+  overlay.
+- **Compatibility mode:** Uses a low-level keyboard hook for games that block registered hotkeys.
+  The key press still passes through to the active app.
 
-**Clips folder hotkey**, in the same place, opens your clips folder from anywhere; the exports
-folder is inside it unless you moved it. There is none until you set one, and Backspace in the field
-removes it. It always works the **Standard** way, whatever the hotkey mode is.
+**Clips folder hotkey** opens your clips folder from anywhere. It is unassigned by default; press
+`Backspace` while capturing to clear it. It always uses Standard registration.
 
 ## Audio tracks
 
-Windows can capture the sound of one program at a time, and Yoink uses that to split the sound
-into three tracks. Choose each track's source in **Settings, Audio**.
+Yoink uses Windows per-process audio capture to separate sound into three tracks. Configure each
+track in **Settings → Audio**:
 
 | Track | Sources |
 |---|---|
-| **Game** | **All apps except Comms** (default): every program except the Comms apps and your **Never record** list, which starts empty. **An output**: one output device. |
-| **Comms** | **Chosen apps** (default): the programs on the Comms list, which starts with Discord, TeamSpeak and Mumble. **An output**: one output device. |
-| **Mic** | The Windows default microphone or a device you choose, with a gain of -20 to +20 dB. |
+| **Game** | **All apps except Comms** (default): captures all apps except Comms apps and your **Never record** list. **An output**: captures a specific output device. |
+| **Comms** | **Chosen apps** (default): captures apps on the Comms list (Discord, TeamSpeak, and Mumble by default). **An output**: captures a specific output device. |
+| **Mic** | Windows default microphone or a specific input device, with -20 to +20 dB gain. |
 
-A track that is turned off is written as silence, so every clip has the same three tracks.
+Disabled tracks are written as silence so every clip keeps a consistent three-track layout.
 
-![Settings, Audio: the Game, Comms and Mic tracks, each with its source, its app list and a level meter](.github/screenshots/settings-audio.png)
+![Yoink Settings open to the Audio section showing Game, Comms, and Mic sources, app lists, and live level meters](.github/screenshots/settings-audio.png)
 
-Things to know:
-
-- **System sounds** belong to no program and are not recorded by the app sources.
-- **The Windows volume mixer applies.** A program muted there is silent in its track.
-- **New programs take a moment.** In "All apps except Comms", a program is picked up within 2
-  seconds of its first sound.
-- **A game started from Discord** is still the game: it goes on Game, not Comms.
-- **Voice chat in a browser** is the browser's sound and cannot be separated from the rest of it.
+Notes on per-app capture:
+- **Windows system sounds** do not belong to an app process and are not captured in app mode.
+- **Windows Volume Mixer applies:** Muting an app in Windows mutes it in Yoink as well.
+- **Newly launched apps** are picked up within about 2 seconds of playing audio.
+- **Games launched from Discord** are routed to Game, not Comms.
+- **Browser-based voice chat** cannot be separated from other audio in the same browser.
 
 ### Audio routers
 
-Audio routers such as Elgato Wave Link, SteelSeries Sonar and Voicemeeter replay other programs'
-sound from their own process, so Yoink never records them as an app. If you use one, set Game and
-Comms to **An output** instead: Game to the output your game plays on, and Comms to the chat
-output. In Wave Link that is typically **System** for the game and **Voice chat** for Comms.
+Virtual audio routers (Elgato Wave Link, SteelSeries Sonar, Voicemeeter, AudioRelay) re-render
+other apps' audio from their own process, so Yoink automatically excludes them in app mode. If you
+use a router, switch Game and Comms to **An output** instead—for example, Wave Link's **System**
+output for Game and **Voice Chat** for Comms.
 
-A track that records an output holds everything that plays on it, from any program. If both
-tracks are set to the same output, both hold the same sound; Settings warns about that.
+Output mode records all audio sent to that device. Settings warns you if Game and Comms point to
+the same output.
 
 ## FFmpeg
 
-Yoink uses FFmpeg for thumbnails, the editor's audio preview and waveforms, and export. It is a
-separate program under its own license, and Yoink only ever runs it as a separate process.
+Yoink uses FFmpeg as an external process for thumbnails, editor audio previews, waveforms, and
+exports. Yoink does not link FFmpeg or contain FFmpeg code.
 
-The installer and the zip from the releases page include FFmpeg: `ffmpeg.exe` sits next to
-`yoink.exe`, with its license in `FFMPEG-LICENSE.txt`, and nothing more is needed. A package you
-build yourself has it only when you build it in (see
-[Building from source](#building-from-source)). Without it, get FFmpeg in one of these ways:
+Official release downloads bundle `ffmpeg.exe` alongside `yoink.exe` (with its license in
+`FFMPEG-LICENSE.txt`). If you build from source without bundling FFmpeg, you can provide it in any
+of three ways:
 
-- Install it, for example with `winget install Gyan.FFmpeg`.
-- Download a Windows build from [ffmpeg.org](https://ffmpeg.org/download.html) and put
-  `ffmpeg.exe` next to `yoink.exe`.
-- Point **Settings, General, FFmpeg, Locate…** at an `ffmpeg.exe` you already have.
+- Install via winget: `winget install Gyan.FFmpeg`
+- Download a Windows build from [ffmpeg.org](https://ffmpeg.org/download.html) and place `ffmpeg.exe`
+  next to `yoink.exe`
+- Point **Settings → General → FFmpeg → Locate…** to an existing `ffmpeg.exe`
 
-Yoink looks in that setting first, then next to `yoink.exe`, then on `PATH`. A build with libx264
-gives the best quality at small export sizes.
+Yoink checks the configured path first, then the directory next to `yoink.exe`, then `PATH`. A build
+including `libx264` gives the best quality at small file-size targets.
 
 ## Where Yoink keeps its files
 
-| What | Where |
+| Data | Location |
 |---|---|
-| Clips | `%USERPROFILE%\Videos\Yoink\` (change it in Settings, Clips and sharing) |
-| Exports | `Exports` inside the clips folder |
-| Settings and saved edits | `%APPDATA%\Yoink\` |
+| Clips | `%USERPROFILE%\Videos\Yoink\` (configurable in Settings → Clips and sharing) |
+| Exports | `Exports\` inside your clips folder (configurable) |
+| Settings & saved edits | `%APPDATA%\Yoink\` |
 | Logs | `%LOCALAPPDATA%\Yoink\logs\` (`yoinkd.log`, `yoink-ui.log`) |
-| Cache (thumbnails, waveforms, preview audio, shared copies for a day) | `%LOCALAPPDATA%\Yoink\` |
-| Program files (installer) | `%LOCALAPPDATA%\Yoink\` unless you chose another folder |
+| Cache (thumbnails, waveforms, audio previews, 24 h shared copies) | `%LOCALAPPDATA%\Yoink\cache\` |
+| Program files (installer) | `%LOCALAPPDATA%\Yoink\` (default install folder) |
 
-The cache cleans itself up and is safe to delete. **Settings, About, Open logs folder** opens the
-logs.
+The cache manages its own size and can be deleted safely at any time. Use
+**Settings → About → Open logs folder** to jump straight to the logs.
 
 ## Troubleshooting
 
-**The hotkey does nothing in a game**
+**Hotkey does nothing in a game**
+- Check the tray tooltip or Settings to see if another app already uses that key combination.
+- Switch **Settings → Recording → Hotkey mode** to **Compatibility** if the game blocks standard
+  hotkeys.
+- If the game runs as administrator, Windows blocks standard apps from seeing its input. Quit Yoink
+  from the tray, right-click `yoinkd.exe`, and select **Run as administrator**.
+- Verify the recorder is not paused, starting, or waiting for a game.
+- In exclusive fullscreen, the save notification is suppressed—check your clips folder to see if the
+  clip saved.
 
-- Another program holds the combination. The tray tooltip says so; choose another one.
-- The game swallows registered hotkeys. Set **Settings, Recording, Hotkey mode** to **Compatibility**.
-- The game runs as administrator. Windows does not pass key presses to a normal program then.
-  Quit Yoink from the tray, right-click `yoinkd.exe` and choose **Run as administrator**.
-- The recorder is paused, starting, or waiting for a game. The notification gives the reason.
-- It worked, but over exclusive fullscreen no notification is shown. Check the clips folder.
+**Cursor disappears or video freezes in a fullscreen game**
 
-**In a fullscreen game the mouse pointer disappears, or clips show a frozen picture**
+Some games in exclusive fullscreen bypass Windows display capture, preventing Yoink from capturing
+video. Continuing to capture can also hide the game's cursor, so Yoink automatically switches to
+**Audio only** and marks affected clips as **Frozen video** until the game exits exclusive
+fullscreen. Try these workarounds in order (none works for every game):
 
-Some games in real (exclusive) fullscreen take the display for themselves and send their picture
-straight to it, around Windows, where screen recording does not see it. While a game has the
-display to itself like that, Yoink lets go of the screen by itself, so that the game keeps its
-mouse pointer, and records sound only (the status reads **Sound only**). Clips saved meanwhile
-are marked **Frozen picture**, and Yoink takes the screen back when the game gives the display
-up. To get the picture into your clips, try these, in this order; none of them helps with every
-game:
+1. Switch the game to **Borderless** or **Windowed Fullscreen** in its video settings, and enable
+   **Borderless Fix** if the game has it.
+2. **NVIDIA GPUs:** Open NVIDIA Control Panel → **Manage 3D settings** → **Program Settings**,
+   select the game, set **Vulkan/OpenGL present method** to **Prefer layered on DXGI Swapchain**,
+   and restart the game.
+3. **AMD GPUs:** Open AMD Software → **Gaming** → select the game, enable **OpenGL Triple
+   Buffering**, and restart the game.
+4. Open the game `.exe` Properties → **Compatibility** and uncheck **Disable fullscreen
+   optimizations** if it is checked.
 
-1. In the game's own settings, switch to borderless or windowed fullscreen. In Geometry Dash,
-   turn on both **Borderless** and **Borderless Fix**.
-2. With an NVIDIA card: in NVIDIA Control Panel, open **Manage 3D settings**, then **Program
-   Settings**, choose the game and set **Vulkan/OpenGL present method** to **Prefer layered on
-   DXGI Swapchain**. Then restart the game.
-3. With an AMD card: in AMD Software, open **Gaming**, then the game's graphics settings, and
-   turn on **OpenGL Triple Buffering**. Then restart the game.
-4. If **Disable fullscreen optimizations** is turned on for the game (in the Properties of its
-   `.exe`, under Compatibility), turn it off.
+You can also view these steps in the app by clicking **How to fix** in the status popover, on an
+affected clip in the editor, or in **Settings → Games → Fullscreen games**.
 
-**How to fix** in the window opens a card with the same steps: in the recorder status, on such a
-clip in the editor, and in **Settings, Games, Fullscreen games**.
+**Game not detected (or clips named "Desktop")**
 
-**A game is not recognized, or clips are named "Desktop"**
+Add the game's `.exe` to **Always a game** in **Settings → Games**. Add misclassified non-game apps
+to **Never a game**.
 
-Add the game to **Always a game** in **Settings, Games**. A program wrongly taken for a game
-goes on **Never a game**.
-
-**No sound on a track**
-
-- The recorder status in the window shows what each track is recording, with a level meter.
-- Check that the track is turned on, and that the program is not muted in the Windows volume
-  mixer.
-- **Game:** check that the program is not on the **Never record** list. Audio routers are never
-  recorded by the app source (see [Audio routers](#audio-routers)).
-- **Comms:** the chat program must be on the Comms list. Use `Add app…` while it plays sound.
-- **An output:** "Output not connected" means the device is unplugged or disabled. Otherwise
-  check in the Windows volume mixer which output the program really uses.
-- **Mic:** "Let desktop apps access your microphone" must be on in Windows Settings, Privacy &
-  security, Microphone.
+**No audio on a track**
+- Open the top-bar recorder status popover to see active sources and live meters.
+- Confirm the track is enabled and the app is not muted in Windows Volume Mixer.
+- **Game:** Verify the app is not in **Never record**. Audio routers are excluded in app mode (see
+  [Audio routers](#audio-routers)).
+- **Comms:** Ensure your chat app is listed in Comms apps (use **Add app…** while it plays audio).
+- **Output mode:** "Output not connected" means the device is unplugged or disabled. Otherwise,
+  check Windows Volume Mixer to confirm which output the app uses.
+- **Mic:** Ensure **Let desktop apps access your microphone** is enabled in **Windows Settings →
+  Privacy & security → Microphone**.
 
 **"FFmpeg not found"**
 
-See [FFmpeg](#ffmpeg), then choose `Check again` in Settings, General.
+See [FFmpeg](#ffmpeg), then click **Check again** in **Settings → General**.
 
 **"Recorder not running"**
 
-Click `Start recorder` in the window. If it stops again, look at `yoinkd.log`, or quit any
-running copy and run `.\yoinkd.exe --console` in PowerShell to see its messages. The usual causes
-are a GPU without a usable hardware H.264 encoder, or a Windows N edition without the Media
-Feature Pack.
+Click **Start recorder**. If it exits immediately, inspect `yoinkd.log` or run
+`.\yoinkd.exe --console` in PowerShell. The most common causes are a GPU without hardware H.264
+encoding or a Windows 11 N edition missing the Media Feature Pack.
 
-**HDR looks wrong**
+**HDR colors look washed out or clipped**
 
-Clips are always SDR. Make sure **Settings, Video, HDR** is on.
+Clips are always encoded in SDR. Make sure **Settings → Video → HDR** is enabled.
 
 ## Performance
 
-While you play, only the recorder runs. It encodes on the GPU, keeps the encoded video in RAM,
-runs at below-normal priority and asks Windows for low GPU priority by default.
+While you play, only the native recorder process runs. It encodes on the GPU, buffers encoded
+packets in RAM, runs at below-normal CPU priority, and requests low GPU priority by default.
 
-On the one NVIDIA system it has been measured on, recording 1080p60 at 20 Mbps cost 1 to 3 % of
-one CPU core and about 120 MB of memory, plus about 75 MB for 30 seconds of replay. Saving a clip
-took under 0.2 seconds. The effect on a game's frame rate has not been measured yet.
+On the development system (NVIDIA GPU, 1080p60 at 20 Mbps), recording used 1–3% of one CPU core
+and ~120 MB of RAM, plus ~75 MB for 30 seconds of replay memory, with clips saving in under 0.2 s.
+In-game frame-rate impact has not been benchmarked yet.
 
-**Settings, Performance** shows your own numbers live. For a benchmark, quit the recorder and
-run:
+View live usage in **Settings → Performance**, or run the built-in benchmark (quit the recorder
+first):
 
 ```powershell
 .\yoinkd.exe bench --seconds 20 --animate
@@ -393,111 +382,99 @@ run:
 
 ## Privacy
 
-- Yoink has no account and no telemetry. Your clips and settings stay on your PC.
-- Yoink checks GitHub for a new version once a day, and downloads it when you choose **Update
-  now**. Turn the check off under **Settings, General, Check for updates**. GitHub sees your IP
-  address when Yoink connects.
-- Everything on the recorded display is captured, including notifications and other windows. A
-  track set to **An output** records everything that plays on that output.
-- Each clip file contains the app name and version, a random clip ID, the time, the game's name
-  and `.exe` name, and the video settings. Those details stay in the file when you share it.
+- No accounts, analytics, or telemetry. Clips and settings stay local.
+- Daily update checks query GitHub releases and download installers only when you click **Update
+  now**. GitHub receives standard HTTP request metadata (including your IP address). You can disable
+  automatic checks in **Settings → General → Check for updates**.
+- Display capture records everything visible on the selected monitor, including desktop
+  notifications. Output-mode audio tracks capture all audio sent to that output device.
+- Saved clip files embed metadata: app name/version, a random clip ID, timestamp, game name and
+  `.exe` name, and video settings. This metadata remains in shared and exported clips.
 
 ## Known limitations
 
-- Yoink records a whole display, not a single game window.
-- Windows 11 only, and only with a hardware H.264 encoder. AMD and Intel GPUs are untested.
-- Clips are SDR; HDR is tone-mapped.
-- With Display set to Auto, the recording does not follow a game to a display driven by another
-  GPU. Choose that display by name instead.
-- The hotkey may not work while a game running as administrator is in front.
-- There is no notification over exclusive-fullscreen games; use the save sound.
-- A game in real (exclusive) fullscreen that has the display to itself is recorded as sound
-  only, with a still picture, until it gives the display up. See
-  [Troubleshooting](#troubleshooting).
-- A clip can be up to one second longer than the replay length. With **Only what's new** on, it can
-  begin with up to a second of the clip before it.
-- A trim can be saved only into clips that Yoink recorded and that are in the clips folder.
-- While the PC is locked the recorder pauses, and after sleep the recording starts
-  over.
-- Size-targeted exports have one mixed audio track.
-- Settings cannot be changed while the recorder is not running.
-- The window has a dark theme only and does not show the Windows 11 snap-layout popup.
-- The installer is not code-signed. Updates from inside Yoink are checked against Yoink's own
-  update key instead, which Windows SmartScreen does not know about.
-- Version 0.1.0 cannot update itself: install the next version by hand once.
+- Captures an entire monitor rather than individual game windows.
+- Windows 11 only; requires a hardware H.264 encoder (AMD and Intel are untested).
+- Output is always SDR (HDR displays are tone-mapped).
+- With Display set to **Auto**, capture does not follow a game across monitors connected to
+  different GPUs—select the monitor explicitly instead.
+- Hotkeys may not trigger while an elevated (administrator) game has focus.
+- Save notifications are not shown over exclusive-fullscreen games; use a save sound instead.
+- Games in true exclusive fullscreen that bypass Windows capture record as audio only with frozen
+  video until they exit fullscreen (see [Troubleshooting](#troubleshooting)).
+- Saved clips may be up to 1 second longer than the configured replay length (and with **Only what's
+  new**, may include up to 1 second of overlap from the previous clip).
+- Lossless trim saving works only on clips recorded by Yoink inside the clips folder.
+- Recording pauses while the PC is locked and resets after sleep.
+- Size-targeted exports mix audio into a single track.
+- Changing settings requires the recorder to be running.
+- Dark theme only; the custom title bar does not trigger the Windows 11 snap-layout hover popup.
+- The installer is not Windows code-signed; in-app updates verify signatures against Yoink's own
+  update key instead.
+- Upgrading from v0.1.0 requires running a newer installer manually once.
 
 ## Building from source
 
-You need Windows 11 x64, Rust (stable, through `rustup`), the Visual Studio Build Tools with the
-C++ workload, Node.js with npm, and PowerShell 5.1 or later.
+Prerequisites: Windows 11 x64, Rust (stable via `rustup`), Visual Studio Build Tools (C++ workload),
+Node.js with npm, and PowerShell 5.1+.
 
-To build both programs and make the portable folder and the installer in `dist\`:
+Build the portable folder and installer into `dist\`:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Installer
 ```
 
-To include FFmpeg in both, fetch its latest release build first (a download of about 120 MB,
-checked against the hash its author publishes, and skipped when that release is already there),
-then name it when packaging:
+To bundle FFmpeg (downloads the ~120 MB gyan.dev essentials release and verifies its SHA-256 hash;
+skipped if already up to date):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1
-```
-
-```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Installer -Ffmpeg vendor\ffmpeg\ffmpeg.exe
 ```
 
-To build the programs on their own, build the recorder from the repository root:
+To build binaries directly without packaging:
 
 ```powershell
+# Recorder (from repo root)
 cargo build --release -p yoink-daemon
-```
 
-and the window from `apps\ui`:
-
-```powershell
+# UI window (from apps\ui)
 npm ci
-```
-
-```powershell
 npm run tauri build -- --no-bundle
 ```
 
-Both end up in `target\release\`. A copy you build yourself checks for updates like any other,
-and what it then installs is the released version, not your build: turn **Check for updates**
-off to stay on your own. The checks that every change must pass:
+Outputs are written to `target\release\`. Self-built release binaries still check for official
+GitHub updates; disable **Check for updates** if you want to stay on your local build.
+
+Run the full verification suite:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
 ```
 
-[AGENTS.md](AGENTS.md) has the full notes on building, testing and packaging.
+See [AGENTS.md](AGENTS.md) for detailed build, test, and packaging documentation.
 
 ## Contributing
 
-Bug reports are welcome; please attach the log files. For code changes, read
-[AGENTS.md](AGENTS.md) first: it describes the project layout, the checks and the rules a change
-has to follow.
+Bug reports are welcome—please attach your log files. Before submitting code changes, read
+[AGENTS.md](AGENTS.md) for repository layout, coding rules, and verification steps.
 
 ## Acknowledgments
 
-The design learned from studying other open-source game clippers: clip, backtrack, captail,
-Rewind, LeanClip, vidyaclips, discord-clip, clippiboy and ReplayCapture. They contributed ideas
-and lessons about what breaks; no code from any of them is in Yoink.
+Yoink's design drew lessons from open-source clippers including clip, backtrack, captail, Rewind,
+LeanClip, vidyaclips, discord-clip, clippiboy, and ReplayCapture. No code from those projects is
+used in Yoink.
 
-Yoink is built with [windows-rs](https://github.com/microsoft/windows-rs), Tauri, Svelte, Vite,
-TypeScript, serde, tokio, log, thiserror and anyhow. The window runs on the
-[Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) runtime, and
-editing and export use [FFmpeg](https://ffmpeg.org/) as a separate program. The window's typeface
-is [Allo](https://github.com/joshpuckett/allo) by Josh Puckett, under the SIL Open Font License
-1.1.
+Built with [windows-rs](https://github.com/microsoft/windows-rs), Tauri, Svelte, Vite, TypeScript,
+serde, tokio, log, thiserror, and anyhow. The UI runs on
+[Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), uses
+[FFmpeg](https://ffmpeg.org/) as an external tool for editing and exports, and sets its interface in
+[Allo](https://github.com/joshpuckett/allo) by Josh Puckett (SIL Open Font License 1.1).
 
 ## License
 
-Yoink is licensed under the [Mozilla Public License 2.0](LICENSE). Copyright 2026 Abdeen
-Industries. See `LICENSE` and `NOTICE`.
+Licensed under the [Mozilla Public License 2.0](LICENSE). Copyright 2026 Abdeen Industries. See
+`LICENSE` and `NOTICE`.
 
-Third-party components are listed in `THIRD_PARTY_NOTICES`. FFmpeg is not covered by Yoink's
-license; a package that includes `ffmpeg.exe` also contains `FFMPEG-LICENSE.txt`.
+Third-party components are listed in `THIRD_PARTY_NOTICES`. FFmpeg is distributed separately under
+its own license; packages that bundle `ffmpeg.exe` include `FFMPEG-LICENSE.txt`.

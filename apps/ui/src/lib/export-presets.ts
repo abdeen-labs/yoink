@@ -112,12 +112,12 @@ export function planLine(row: ExportPlanRow | null, id: PresetId, keepTracks: bo
   if (!row.ok) return { text: row.message, warn: true };
   const p = row.plan;
   if (id === 'full') {
-    if (!keepTracks) return { text: 'Original video · mixed to one track', warn: false };
+    if (!keepTracks) return { text: 'Original video · mixed audio', warn: false };
     const n = p.audio.tracks;
     const tracks = n === 0 ? 'no audio' : n === 1 ? '1 track' : `${n} separate tracks`;
     return { text: `Original video · ${tracks}`, warn: false };
   }
-  if (p.video.copy) return { text: 'Fits already · video copied', warn: false };
+  if (p.video.copy) return { text: 'Already fits · video copied', warn: false };
   return {
     text: `${p.video.height}p${Math.round(p.video.fps)} · ${formatVideoBitrate(p.video.bitrate_bps)}`,
     warn: false,
@@ -171,7 +171,7 @@ export function stageText(stage: ExportStage): string {
     case 'retrying': {
       const over = stage.over_percent;
       const shown = over < 1 ? over.toFixed(1) : String(Math.round(over));
-      return `${shown} % over target, encoding again`;
+      return `${shown} % over target, re-encoding`;
     }
     case 'finishing':
       return 'Finishing';

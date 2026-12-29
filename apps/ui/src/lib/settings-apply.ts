@@ -112,7 +112,7 @@ function reason(e: unknown): string {
     const m = String((e as { message: unknown }).message).trim();
     if (m) return m.replace(/\.$/, '');
   }
-  return 'the recorder did not answer';
+  return 'recorder did not respond';
 }
 
 /**

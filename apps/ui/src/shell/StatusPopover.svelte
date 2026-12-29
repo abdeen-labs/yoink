@@ -51,9 +51,9 @@
   ];
 
   const PAUSE_REASONS = {
-    user: 'Paused. Nothing is being recorded.',
-    locked: 'Paused while the session is locked.',
-    sleep: 'Paused while the computer sleeps.',
+    user: 'Paused. Recording is off.',
+    locked: 'Paused while PC is locked.',
+    sleep: 'Paused while PC is asleep.',
   } as const;
 
   const sentence = $derived.by(() => {
@@ -67,13 +67,13 @@
       case 'paused':
         return PAUSE_REASONS[status?.paused_reason ?? 'user'];
       case 'waiting':
-        return 'Waiting for a game. Recording starts when one is detected.';
+        return 'Waiting for a game. Recording starts automatically when one launches.';
       case 'starting':
-        return 'The recorder is starting.';
+        return 'Starting recorder…';
       case 'error':
-        return status?.error?.message || 'The recorder stopped because of an error.';
+        return status?.error?.message || 'Recorder stopped due to an error.';
       case 'nodaemon':
-        return 'The recorder is not running.';
+        return 'Recorder is not running.';
     }
   });
 
@@ -81,9 +81,9 @@
     const out: string[] = [];
     for (const w of status?.warnings ?? []) {
       if (w === 'hotkey_unregistered') {
-        out.push(`The hotkey ${status?.hotkey.combo ?? ''} is in use by another app.`);
+        out.push(`Hotkey ${status?.hotkey.combo ?? ''} is in use by another app.`);
       } else if (w === 'game_elevated') {
-        out.push('The game runs as administrator, so the hotkey may not reach it.');
+        out.push('This game is running as administrator, so the hotkey may not work.');
       }
     }
     return out;
@@ -179,7 +179,7 @@
   const startRecorder = () =>
     run(async () => {
       await backend.startDaemon();
-      return { tone: 'ok', text: 'Starting the recorder', transient: true };
+      return { tone: 'ok', text: 'Starting recorder…', transient: true };
     });
 
   const dash = '–';

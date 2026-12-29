@@ -33,9 +33,9 @@ eq(parseShareSize('custom:25'), DEFAULT_SHARE_SIZE, 'a size that is not offered'
 eq(parseShareSize(null), DEFAULT_SHARE_SIZE, 'nothing stored');
 
 // While the copies are made.
-eq(shareProgressText(0, 1), 'Getting it ready', 'one clip');
-eq(shareProgressText(1, 5), 'Getting 2 of 5 ready', 'several clips');
-eq(shareProgressText(5, 5), 'Getting 5 of 5 ready', 'never past the last');
+eq(shareProgressText(0, 1), 'Preparing copy', 'one clip');
+eq(shareProgressText(1, 5), 'Preparing 2 of 5', 'several clips');
+eq(shareProgressText(5, 5), 'Preparing 5 of 5', 'never past the last');
 
 // Afterwards.
 eq(
@@ -46,14 +46,14 @@ eq(
 eq(shareOutcome([ok(0, 4), ok(1, 5)], 2, false, true, null)?.headline, '2 clips ready to paste', 'two clips');
 eq(
   shareOutcome([bad(0, 'Too long for this size.')], 1, false, false, null),
-  { size: null, saved: 0, failed: 1, success: false, headline: 'This clip could not be shared', problem: 'Too long for this size.' },
+  { size: null, saved: 0, failed: 1, success: false, headline: 'Could not share clip', problem: 'Too long for this size.' },
   'one clip that fails says why',
 );
-eq(shareOutcome([bad(0, 'a'), bad(1, 'b')], 2, false, false, null)?.headline, 'Nothing could be shared', 'all fail');
+eq(shareOutcome([bad(0, 'a'), bad(1, 'b')], 2, false, false, null)?.headline, 'Could not share clips', 'all fail');
 const some = shareOutcome([ok(0, 4), bad(1, 'b')], 2, false, true, null);
-eq([some?.headline, some?.problem, some?.success], ['1 of 2 clips ready to paste', '1 clip could not be made ready', false], 'some fail');
-const busy = shareOutcome([ok(0, 4)], 1, false, false, 'The clipboard is in use.');
-eq([busy?.headline, busy?.problem, busy?.success], ['Could not copy to the clipboard', 'The clipboard is in use.', false], 'clipboard in use');
+eq([some?.headline, some?.problem, some?.success], ['1 of 2 clips ready to paste', '1 clip failed', false], 'some fail');
+const busy = shareOutcome([ok(0, 4)], 1, false, false, 'Clipboard is in use.');
+eq([busy?.headline, busy?.problem, busy?.success], ['Could not copy to clipboard', 'Clipboard is in use.', false], 'clipboard in use');
 eq(shareOutcome([ok(0, 4)], 2, true, false, null), null, 'stopped: nothing to say');
 
 console.log(`share.ts: ${checks} checks passed`);

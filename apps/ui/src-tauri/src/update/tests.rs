@@ -432,9 +432,9 @@ fn old_installers_are_removed_and_nothing_else() {
 #[test]
 fn failures_are_said_in_plain_words() {
     use tauri_plugin_updater::Error as E;
-    assert!(super::describe(&E::Network("502".into())).contains("could not reach GitHub"));
+    assert!(super::describe(&E::Network("502".into())).contains("Could not reach GitHub"));
     assert!(super::describe(&E::ReleaseNotFound).contains("release information"));
-    assert!(super::describe(&E::MissingSignedVersion).contains("signature check"));
+    assert!(super::describe(&E::MissingSignedVersion).contains("signature verification"));
     assert!(
         super::describe(&E::SignedVersionMismatch {
             signed: "0.1.0".into(),
@@ -442,7 +442,7 @@ fn failures_are_said_in_plain_words() {
         })
         .contains("was not installed")
     );
-    assert!(super::describe(&E::InvalidUpdaterFormat).contains("not an installer"));
+    assert!(super::describe(&E::InvalidUpdaterFormat).contains("not a valid installer"));
     for message in [
         super::describe(&E::ReleaseNotFound),
         super::describe(&E::EmptyEndpoints),

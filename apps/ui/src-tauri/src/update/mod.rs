@@ -216,10 +216,10 @@ pub fn due(checked_unix: Option<u64>, now_unix: u64) -> bool {
 }
 
 /// What the page is told when an update is asked for, or ready, while an export runs.
-pub const EXPORT_RUNNING: &str = "An export is running. Let it finish or cancel it, then update.";
+pub const EXPORT_RUNNING: &str =
+    "An export is running. Wait for it to finish or cancel it before updating.";
 /// What the page is told when a download was stopped for its size.
-pub const TOO_LARGE: &str =
-    "The download is far larger than an update of Yoink, so it was stopped.";
+pub const TOO_LARGE: &str = "Update download exceeded the maximum allowed size and was canceled.";
 
 /// Whether a download has to be stopped: it has grown past [`MAX_DOWNLOAD_BYTES`], or the
 /// server announced more than that.
@@ -232,25 +232,25 @@ pub fn describe(e: &tauri_plugin_updater::Error) -> String {
     use tauri_plugin_updater::Error as E;
     match e {
         E::Reqwest(_) | E::Network(_) => {
-            "Yoink could not reach GitHub. Check the connection and try again.".to_owned()
+            "Could not reach GitHub. Check your internet connection and try again.".to_owned()
         }
         E::ReleaseNotFound | E::Serialization(_) | E::TargetNotFound(_) | E::TargetsNotFound(_) => {
-            "The release information on GitHub could not be read. Try again later.".to_owned()
+            "Could not read release information from GitHub. Try again later.".to_owned()
         }
         E::Minisign(_)
         | E::Base64(_)
         | E::SignatureUtf8(_)
         | E::SignedVersionMismatch { .. }
         | E::MissingSignedVersion => {
-            "The download did not pass the signature check, so it was not installed.".to_owned()
+            "Update failed signature verification and was not installed.".to_owned()
         }
         E::InvalidUpdaterFormat => {
-            "The download is not an installer, so it was not installed.".to_owned()
+            "Downloaded file is not a valid installer and was not installed.".to_owned()
         }
         E::Io(_) | E::TempDirNotFound => {
-            "The update could not be written to the temporary folder.".to_owned()
+            "Could not write the update to the temporary folder.".to_owned()
         }
-        other => format!("The update failed: {other}"),
+        other => format!("Update failed: {other}"),
     }
 }
 
@@ -323,13 +323,16 @@ impl Updater {
         if self.channel == Channel::Off {
             return Err(err(
                 update_code::OFF,
-                "This copy does not check for updates (a development build or a test profile).",
+                "Update checks are disabled in development builds and test profiles.",
             ));
         }
         let status = {
             let mut live = self.live();
             if live.phase != Phase::Idle {
-                return Err(err(code::BUSY, "An update check or install is running."));
+                return Err(err(
+                    code::BUSY,
+                    "An update check or installation is already in progress.",
+                ));
             }
             live.phase = phase;
             live.error = None;
@@ -467,19 +470,19 @@ impl Updater {
             Channel::Off => {
                 return Err(err(
                     update_code::OFF,
-                    "This copy does not check for updates (a development build or a test profile).",
+                    "Update checks are disabled in development builds and test profiles.",
                 ));
             }
             Channel::Portable => {
                 return Err(err(
                     update_code::PORTABLE,
-                    "A portable copy is not updated in place. Download the new version and replace the folder.",
+                    "Portable builds cannot update in place. Download the new release and replace the folder.",
                 ));
             }
             Channel::Installed => {}
         }
         if self.live().stored.available.is_none() {
-            return Err(err(update_code::NONE, "There is no update to install."));
+            return Err(err(update_code::NONE, "No update available to install."));
         }
         // The installer ends this process: an export would be cut off halfway.
         if self.export_running() {
@@ -599,7 +602,7 @@ impl Updater {
             }
             Err(e) => {
                 log::error!("update: the install task failed: {e}");
-                "The update could not be started.".to_owned()
+                "Could not start the update installer.".to_owned()
             }
         };
         self.fail(message);
@@ -632,7 +635,7 @@ pub fn open_releases_page() -> Result<(), String> {
     if h.0 as isize > 32 {
         Ok(())
     } else {
-        Err("The download page could not be opened in the browser.".to_owned())
+        Err("Could not open the download page in your browser.".to_owned())
     }
 }
 

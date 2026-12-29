@@ -37,8 +37,8 @@ fn error_message(s: &RecorderStatus) -> Option<&str> {
 /// and a refused save. The tooltip keeps `Yoink: paused` for every reason (ui-spec 9).
 fn paused_away(s: &RecorderStatus) -> Option<&'static str> {
     match s.paused_reason? {
-        PausedReason::Locked => Some("Paused while the PC is locked"),
-        PausedReason::Sleep => Some("Paused while the PC sleeps"),
+        PausedReason::Locked => Some("Paused while PC is locked"),
+        PausedReason::Sleep => Some("Paused while PC is asleep"),
         PausedReason::User => None,
     }
 }
@@ -61,7 +61,7 @@ pub fn tray_view(s: &RecorderStatus) -> (TrayState, String) {
             RecorderState::Buffering if s.warnings.iter().any(|w| w == warning::PICTURE_HIDDEN) => {
                 (
                     TrayState::Active,
-                    "sound only, the game has the screen to itself".to_owned(),
+                    "audio only (exclusive fullscreen game)".to_owned(),
                 )
             }
             RecorderState::Buffering => {
@@ -82,10 +82,10 @@ pub fn tray_view(s: &RecorderStatus) -> (TrayState, String) {
     };
     let mut warnings = Vec::new();
     if s.warnings.iter().any(|w| w == warning::HOTKEY_UNREGISTERED) {
-        warnings.push(format!("{} is in use by another program", s.hotkey.combo));
+        warnings.push(format!("{} is in use by another app", s.hotkey.combo));
     }
     if s.warnings.iter().any(|w| w == warning::GAME_ELEVATED) {
-        warnings.push("The game runs as administrator: the hotkey may not work".to_owned());
+        warnings.push("Game is running as administrator; hotkey may not work".to_owned());
     }
     let w = warnings.join("\n");
     (state, tooltip_text(&line1, Some(&w)))
@@ -138,13 +138,11 @@ pub fn not_buffering_reason(s: &RecorderStatus) -> String {
         return msg.to_owned();
     }
     match s.state {
-        RecorderState::Paused => paused_away(s)
-            .unwrap_or("The recorder is paused")
-            .to_owned(),
+        RecorderState::Paused => paused_away(s).unwrap_or("Recorder is paused").to_owned(),
         RecorderState::Waiting => "Waiting for a game".to_owned(),
-        RecorderState::Error => "The recorder has stopped after an error".to_owned(),
+        RecorderState::Error => "Recorder stopped due to an error".to_owned(),
         // Starting, or buffering a moment before the saver could take the request.
-        RecorderState::Starting | RecorderState::Buffering => "The recorder is starting".to_owned(),
+        RecorderState::Starting | RecorderState::Buffering => "Recorder is starting".to_owned(),
     }
 }
 
@@ -224,13 +222,12 @@ mod tests {
         s.warnings = vec![warning::HOTKEY_UNREGISTERED.into()];
         assert_eq!(
             tray_view(&s).1,
-            "Yoink: recording 30 s · 1080p60\nAlt+S is in use by another program"
+            "Yoink: recording 30 s · 1080p60\nAlt+S is in use by another app"
         );
         s.warnings = vec![warning::GAME_ELEVATED.into()];
         assert_eq!(
             tray_view(&s).1,
-            "Yoink: recording 30 s · 1080p60\nThe game runs as administrator: the hotkey may not \
-             work"
+            "Yoink: recording 30 s · 1080p60\nGame is running as administrator; hotkey may not work"
         );
         s.warnings.push(warning::HOTKEY_UNREGISTERED.into());
         let t = tray_view(&s).1;
@@ -256,14 +253,13 @@ mod tests {
             tray_view(&s),
             (
                 TrayState::Active,
-                "Yoink: sound only, the game has the screen to itself".into()
+                "Yoink: audio only (exclusive fullscreen game)".into()
             )
         );
         s.warnings.push(warning::HOTKEY_UNREGISTERED.into());
         assert_eq!(
             tray_view(&s).1,
-            "Yoink: sound only, the game has the screen to itself\nAlt+S is in use by another \
-             program"
+            "Yoink: audio only (exclusive fullscreen game)\nAlt+S is in use by another app"
         );
         // The menu has no new entry and the same status line.
         assert_eq!(
@@ -324,7 +320,7 @@ mod tests {
     fn not_buffering_reasons() {
         assert_eq!(
             not_buffering_reason(&with_state(RecorderState::Paused)),
-            "The recorder is paused"
+            "Recorder is paused"
         );
         assert_eq!(
             not_buffering_reason(&with_state(RecorderState::Waiting)),
@@ -332,7 +328,7 @@ mod tests {
         );
         assert_eq!(
             not_buffering_reason(&with_state(RecorderState::Starting)),
-            "The recorder is starting"
+            "Recorder is starting"
         );
         let mut e = with_state(RecorderState::Error);
         e.error = err("No hardware encoder found");
@@ -360,11 +356,11 @@ mod tests {
         assert_eq!(menu_model(&user, true).status_line, "Paused");
         assert_eq!(
             menu_model(&locked, false).status_line,
-            "Paused while the PC is locked"
+            "Paused while PC is locked"
         );
         assert_eq!(
             menu_model(&sleep, false).status_line,
-            "Paused while the PC sleeps"
+            "Paused while PC is asleep"
         );
         for s in [&user, &locked, &sleep] {
             let m = menu_model(s, false);
@@ -372,16 +368,13 @@ mod tests {
             // Not the user's pause: the Buffering check mark stays.
             assert!(m.buffering);
         }
-        assert_eq!(not_buffering_reason(&user), "The recorder is paused");
-        assert_eq!(
-            not_buffering_reason(&locked),
-            "Paused while the PC is locked"
-        );
-        assert_eq!(not_buffering_reason(&sleep), "Paused while the PC sleeps");
+        assert_eq!(not_buffering_reason(&user), "Recorder is paused");
+        assert_eq!(not_buffering_reason(&locked), "Paused while PC is locked");
+        assert_eq!(not_buffering_reason(&sleep), "Paused while PC is asleep");
         // A reason left on a status that is not paused is ignored.
         let mut b = buffering();
         b.paused_reason = Some(PausedReason::Locked);
-        assert_eq!(not_buffering_reason(&b), "The recorder is starting");
+        assert_eq!(not_buffering_reason(&b), "Recorder is starting");
     }
 
     #[test]

@@ -124,7 +124,7 @@
 <Group>
   <Row
     label="Quality"
-    help="Better quality makes larger files."
+    help="Higher quality produces larger files."
     wide
     paths={QUALITY_PATHS}
     keywords={['resolution', 'fps', 'preset', ...tiles.flatMap((t) => [t.name, t.text])]}
@@ -135,21 +135,21 @@
     {#snippet below()}
       <!-- Always one line, so nothing below moves when a tile is chosen. -->
       <span class="small limit">
-        {quality === null ? 'You have a mix of your own, set under Fine-tuning.' : 'This sets the resolution, the frame rate and the bitrate for you.'}
+        {quality === null ? 'Using custom settings from Fine-tuning.' : 'Sets resolution, frame rate, and bitrate together.'}
       </span>
     {/snippet}
   </Row>
 
-  <Row label="Replay memory" help="What the replay takes of your PC's memory while it records." keywords={['RAM', 'MB', 'estimate']}>
+  <Row label="Replay memory" help="Estimated RAM used by the replay memory." keywords={['RAM', 'MB', 'estimate']}>
     {#snippet children()}
       <span class="estimate">
         <span class="num">{estimate ? `${approxMb(estimate.typical_bytes)} for ${s.replay.seconds} s` : '–'}</span>
-        {#if estimate}<span class="small limit">at most {Math.round(estimate.limit_bytes / 1e6)} MB</span>{/if}
+        {#if estimate}<span class="small limit">max {Math.round(estimate.limit_bytes / 1e6)} MB</span>{/if}
       </span>
     {/snippet}
   </Row>
 
-  <Row label="HDR" help="Keeps the colors right when your screen is in HDR." paths={['video.hdr_tonemap']} keywords={['Tone-map HDR to SDR', 'tone mapping']}>
+  <Row label="HDR" help="Tone-map HDR displays to SDR so colors look natural." paths={['video.hdr_tonemap']} keywords={['Tone-map HDR to SDR', 'tone mapping']}>
     {#snippet children(id)}
       <Toggle
         checked={s.video.hdr_tonemap}
@@ -161,8 +161,8 @@
   </Row>
 </Group>
 
-<Group title="Fine-tuning" note="The defaults are good. Change these only if you want to.">
-  <Row label="Resolution" help="How sharp the picture is. Never larger than your screen." paths={['video.resolution']} keywords={['size', ...RESOLUTIONS.map((r) => r.label)]}>
+<Group title="Fine-tuning" note="Defaults work well for most setups.">
+  <Row label="Resolution" help="Output resolution (never upscaled)." paths={['video.resolution']} keywords={['size', ...RESOLUTIONS.map((r) => r.label)]}>
     {#snippet children(id)}
       <Select
         options={resolutionOptions}
@@ -174,7 +174,7 @@
     {/snippet}
   </Row>
 
-  <Row label="Frame rate" help="How smooth movement looks." paths={['video.fps']} keywords={['fps', ...fpsOptions.map((o) => o.label)]}>
+  <Row label="Frame rate" help="Recording frame rate." paths={['video.fps']} keywords={['fps', ...fpsOptions.map((o) => o.label)]}>
     {#snippet children()}
       <Segmented
         options={fpsOptions}
@@ -186,7 +186,7 @@
     {/snippet}
   </Row>
 
-  <Row label="Bitrate" help="How much detail is kept." paths={['video.bitrate_kbps']} keywords={['Mbps', 'quality', 'Use suggested']}>
+  <Row label="Bitrate" help="Higher bitrates improve detail and increase memory use." paths={['video.bitrate_kbps']} keywords={['Mbps', 'quality', 'Use recommended', 'Use suggested']}>
     {#snippet children(id)}
       <span class="slider">
         <Slider
@@ -218,7 +218,7 @@
       <span class="suggestion">
         {#if mbps !== suggested}
           <Button variant="ghost" disabled={off} onclick={() => setBitrate(suggested * 1000)}>
-            Use suggested ({suggested} Mbps)
+            Use recommended ({suggested} Mbps)
           </Button>
         {:else}
           <span class="small limit">{suggestionNote(height, s.video.fps)}</span>
@@ -227,7 +227,7 @@
     {/snippet}
   </Row>
 
-  <Row label="Rate control" help="VBR saves space in calm scenes. CBR is always the same size." paths={['video.rate_control']} keywords={rateOptions.map((o) => o.label)}>
+  <Row label="Rate control" help="VBR saves space during low motion. CBR keeps a constant bitrate." paths={['video.rate_control']} keywords={rateOptions.map((o) => o.label)}>
     {#snippet children()}
       <Segmented
         options={rateOptions}
@@ -239,7 +239,7 @@
     {/snippet}
   </Row>
 
-  <Row label="Encoder" help="The part of your graphics card that makes the video." paths={['video.encoder']} keywords={['GPU', 'NVIDIA', 'AMD', 'Intel', 'H.264', ...encoderList.map((o) => o.label)]}>
+  <Row label="Encoder" help="Hardware video encoder." paths={['video.encoder']} keywords={['GPU', 'NVIDIA', 'AMD', 'Intel', 'H.264', ...encoderList.map((o) => o.label)]}>
     {#snippet children(id)}
       <Select
         options={encoderList}
@@ -251,7 +251,7 @@
     {/snippet}
   </Row>
 
-  <Row label="Encoder preset" help="Performance is lighter on your graphics card." paths={['video.preset']} keywords={presetOptions.map((o) => o.label)}>
+  <Row label="Encoder preset" help="Performance uses less GPU; Quality produces cleaner video." paths={['video.preset']} keywords={presetOptions.map((o) => o.label)}>
     {#snippet children()}
       <Segmented
         options={presetOptions}

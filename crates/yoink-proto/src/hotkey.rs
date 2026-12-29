@@ -37,28 +37,28 @@ pub struct Hotkey {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum HotkeyError {
     /// The string is empty or only whitespace.
-    #[error("The hotkey is empty.")]
+    #[error("Hotkey cannot be empty.")]
     Empty,
     /// A `+` with nothing on one side, such as `Alt+` or `Ctrl++F8`.
-    #[error("The hotkey has an empty part; check the + signs.")]
+    #[error("Invalid hotkey syntax: check for extra or missing + signs.")]
     EmptyPart,
     /// A part that is neither a modifier nor a known key.
-    #[error("\"{0}\" is not a key Yoink knows.")]
+    #[error("\"{0}\" is not a recognized key.")]
     UnknownKey(String),
     /// Only modifiers, no key.
-    #[error("The hotkey needs a key besides Ctrl, Alt, Shift and Win.")]
+    #[error("Hotkey must include a key in addition to modifiers.")]
     NoKey,
     /// More than one non-modifier key.
-    #[error("The hotkey can have only one key besides the modifiers ({0} and {1} were given).")]
+    #[error("Hotkey can only include one non-modifier key (got {0} and {1}).")]
     TooManyKeys(&'static str, &'static str),
     /// Escape is reserved for canceling.
     #[error("Escape cannot be used as a hotkey.")]
     Escape,
     /// The key needs Ctrl, Alt or Win with it.
-    #[error("{0} needs Ctrl, Alt or Win with it (Shift alone is not enough).")]
+    #[error("{0} requires Ctrl, Alt, or Win (Shift alone is not allowed).")]
     NeedsModifier(&'static str),
     /// A virtual-key code that is not in the list of bindable keys.
-    #[error("Virtual-key code {0:#04x} is not a key Yoink supports.")]
+    #[error("Virtual-key code {0:#04x} is not supported.")]
     UnsupportedVk(u32),
 }
 

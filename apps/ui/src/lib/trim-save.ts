@@ -8,7 +8,7 @@
 import type { TrimPlan } from './api/types';
 import { formatDurationPrecise } from './format.ts';
 
-export const SAVE_TIP = 'Save the trimmed clip';
+export const SAVE_TIP = 'Save trimmed clip';
 
 /** An earlier start than the trim's is mentioned from this many seconds on. */
 const EARLY_NOTED_S = 0.05;
@@ -24,9 +24,9 @@ export interface SaveState {
 
 /** Why the trim cannot be saved now, or null when it can. */
 export function saveBlocked(s: SaveState): string | null {
-  if (!s.canTrim) return 'Only clips Yoink recorded can be saved here. Export this one instead.';
-  if (s.busy) return 'Wait for the clip that is being saved.';
-  if (!s.trimmed) return 'Trim the clip first';
+  if (!s.canTrim) return 'Only clips recorded by Yoink can be saved here. Use Export instead.';
+  if (s.busy) return 'Wait for the current operation to finish.';
+  if (!s.trimmed) return 'Trim the clip first.';
   return null;
 }
 
@@ -45,7 +45,7 @@ export function planText(plan: TrimPlan, inS: number): PlanText {
     return {
       before,
       after: before,
-      note: 'There is nothing to save: a clip can only be cut about once a second, and this trim is shorter than that. Trim a little more.',
+      note: 'Nothing to save: lossless trimming can only cut about once per second, and this trim is shorter than that. Trim a little more.',
     };
   }
   const early = inS - plan.in_s;
@@ -54,7 +54,7 @@ export function planText(plan: TrimPlan, inS: number): PlanText {
     after: formatDurationPrecise(plan.out_s - plan.in_s),
     note:
       early >= EARLY_NOTED_S
-        ? `It starts ${early.toFixed(1)} s before your trim, so the picture keeps its full quality.`
+        ? `Starts ${early.toFixed(1)} s before your trim point to keep original video quality.`
         : null,
   };
 }

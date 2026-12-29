@@ -277,7 +277,7 @@ pub fn recycle(path: &Path) -> Result<(), String> {
     let name = wide(path);
     // SAFETY: plain COM creation on a thread with COM initialized (`on_sta_thread`).
     let op: IFileOperation = unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_ALL) }
-        .map_err(|e| format!("The Recycle Bin is not available ({}).", e.message()))?;
+        .map_err(|e| format!("Recycle Bin is unavailable ({}).", e.message()))?;
     let flags = FILEOPERATION_FLAGS(
         FOF_NO_UI.0 | FOF_ALLOWUNDO.0 | FOFX_RECYCLEONDELETE.0 | FOFX_EARLYFAILURE.0,
     );
@@ -298,16 +298,17 @@ pub fn recycle(path: &Path) -> Result<(), String> {
     drop(sink);
     if destroyed {
         return Err(
-            "Not deleted: this drive has no Recycle Bin, or the clip is too large for it.".into(),
+            "Could not delete: this drive has no Recycle Bin, or the file is too large for it."
+                .into(),
         );
     }
     if let Err(e) = performed {
-        return Err(format!("Not deleted: {}", io_error(&e)));
+        return Err(format!("Could not delete: {}", io_error(&e)));
     }
     // SAFETY: `op` is a valid IFileOperation that has run.
     let aborted = unsafe { op.GetAnyOperationsAborted() }.is_ok_and(|b| b.as_bool());
     if aborted || path.exists() {
-        return Err("Not deleted: the file could not be moved to the Recycle Bin.".into());
+        return Err("Could not move file to the Recycle Bin.".into());
     }
     Ok(())
 }
@@ -460,7 +461,7 @@ pub fn copy_files(owner: isize, paths: &[PathBuf]) -> Result<(), String> {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     if !opened {
-        return Err("The clipboard is in use by another program.".into());
+        return Err("Clipboard is in use by another program.".into());
     }
     let result = (|| -> Result<(), String> {
         // SAFETY: the clipboard is open by this thread.

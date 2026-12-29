@@ -108,7 +108,7 @@
               Keep separate tracks
             </Checkbox>
           {:else}
-            <p class="note small">Mixed to one track so it plays everywhere.</p>
+            <p class="note small">Audio is mixed into a single track for compatibility.</p>
           {/if}
         </div>
         <ul class="tracks">
@@ -142,7 +142,7 @@
         <span class="folder"><PathText path={exportPanel.dir} size="small" muted /></span>
         <Button disabled={busy} onclick={() => void exportPanel.pickFolder()}>Change…</Button>
       </div>
-      <Checkbox bind:checked={exportPanel.copyToClipboard} disabled={busy}>Copy the file to the clipboard when done</Checkbox>
+      <Checkbox bind:checked={exportPanel.copyToClipboard} disabled={busy}>Copy file to clipboard when done</Checkbox>
     </section>
   </div>
 

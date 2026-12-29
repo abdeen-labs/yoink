@@ -382,14 +382,13 @@ if ($ffmpegSource) {
     $t.Add('FFmpeg (ffmpeg.exe)')
     $t.Add('===================')
     $t.Add('')
-    $t.Add('ffmpeg.exe in this folder is FFmpeg, a separate program under its own license. Yoink does')
-    $t.Add('not link FFmpeg and contains no FFmpeg code: the Yoink window runs ffmpeg.exe as a child')
-    $t.Add('process for thumbnails, waveforms, preview audio and export. Yoink''s MPL-2.0 license')
-    $t.Add('does not apply to ffmpeg.exe, and FFmpeg''s license does not apply to Yoink.')
+    $t.Add('ffmpeg.exe is a separate program distributed under its own license. Yoink does not')
+    $t.Add('link FFmpeg or contain any FFmpeg code; the Yoink UI runs ffmpeg.exe as a separate')
+    $t.Add('process for thumbnails, waveforms, preview audio, and exports. Yoink''s MPL-2.0')
+    $t.Add('license does not apply to ffmpeg.exe, and FFmpeg''s license does not apply to Yoink.')
     $t.Add('')
-    $t.Add('FFmpeg is licensed under the LGPL-2.1-or-later or, when built with GPL components such as')
-    $t.Add('libx264, under the GPL. You may obtain the complete corresponding source code of this')
-    $t.Add('build as stated below.')
+    $t.Add('FFmpeg is licensed under LGPL-2.1-or-later or, when built with GPL components such')
+    $t.Add('as libx264, under the GPL. Source code information for this build is listed below.')
     $t.Add('')
     $t.Add("SHA-256 of ffmpeg.exe: $ffmpegHash")
     if ($known) {
@@ -403,9 +402,9 @@ if ($ffmpegSource) {
         # says where theirs is. Their versions are in the archive's README.txt, which is copied
         # below. Compare this list with that one when the essentials build gains a library.
         $t.Add('')
-        $t.Add('The source code above is FFmpeg''s own. ffmpeg.exe also has the libraries below built')
-        $t.Add('into it. README.txt, at the end of this file, lists their versions. In a version such as')
-        $t.Add('0.17.5-25-g21b5a54, the part after the "g" is the Git commit. Their source code is at:')
+        $t.Add('The link above provides FFmpeg''s source code. ffmpeg.exe also includes the libraries')
+        $t.Add('listed below. See README.txt at the end of this file for exact versions (in versions')
+        $t.Add('like 0.17.5-25-g21b5a54, the string after "g" is the Git commit):')
         $t.Add('')
         foreach ($lib in @(
                 'amf-headers     https://github.com/GPUOpen-LibrariesAndSDKs/AMF',
@@ -448,7 +447,7 @@ if ($ffmpegSource) {
                 'zimg            https://github.com/sekrit-twc/zimg'
             )) { $t.Add("  $lib") }
         $t.Add('')
-        $t.Add('README.txt names these libraries too, without their versions:')
+        $t.Add('Additional libraries listed in README.txt (without version numbers):')
         $t.Add('')
         foreach ($lib in @(
                 'bzip2           https://sourceware.org/pub/bzip2/',
@@ -470,10 +469,9 @@ if ($ffmpegSource) {
         }
         $ffmpegLine = "yes, $($prov.version) from $($prov.url) (sha256 $ffmpegHash)"
     } else {
-        $t.Add('Origin:                not recorded. This ffmpeg.exe was supplied by the packager; it is')
-        $t.Add('                       not one that scripts/fetch-ffmpeg.ps1 fetched and recorded. Run')
-        $t.Add('                       "ffmpeg.exe -L" for its license and "ffmpeg.exe -version" for')
-        $t.Add('                       its configuration.')
+        $t.Add('Origin:                not recorded (this ffmpeg.exe was provided manually rather than')
+        $t.Add('                       fetched via scripts/fetch-ffmpeg.ps1). Run "ffmpeg.exe -L" for')
+        $t.Add('                       its license and "ffmpeg.exe -version" for its build flags.')
         $t.Add("FFmpeg upstream:       https://ffmpeg.org/ (source: https://ffmpeg.org/download.html)")
         $ffmpegLine = "yes, supplied by the packager, origin not recorded (sha256 $ffmpegHash)"
         Write-Warn "ffmpeg.exe has no matching record from scripts/fetch-ffmpeg.ps1 (ffmpeg.provenance.json next to it); FFMPEG-LICENSE.txt says its origin is not recorded."

@@ -82,7 +82,7 @@ impl Drop for Finish {
             self.events.finished(&FinishedEvent::failed_with(
                 self.job,
                 code::INTERNAL,
-                "The export stopped unexpectedly.".into(),
+                "Export stopped unexpectedly.".into(),
             ));
         }
     }
@@ -201,7 +201,7 @@ pub(crate) fn place_or_remove(from: &Path, dir: &Path, stem: &str) -> std::io::R
 
 /// The page's message when `place_or_remove` failed.
 pub(crate) fn not_saved(e: &std::io::Error) -> String {
-    format!("The exported file could not be saved: {e}")
+    format!("Could not save exported file: {e}")
 }
 
 /// Moves the finished file `from` to the first free `<stem>.mp4`, `<stem> (2).mp4`, ... in

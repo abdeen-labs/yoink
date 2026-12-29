@@ -383,7 +383,7 @@ pub fn free_output(dir: &Path, stem: &str) -> Result<PathBuf, IpcErrorDto> {
             Ok(_) => {}
         }
     }
-    Err(err(code::IO, "No free file name was found."))
+    Err(err(code::IO, "No available file name found."))
 }
 
 /// True if `a` and `b` name the same folder (case-insensitive, component by component).
@@ -458,7 +458,7 @@ fn create_dir(dir: &Path) -> Result<(), IpcErrorDto> {
     std::fs::create_dir_all(dir).map_err(|e| {
         err(
             code::IO,
-            format!("The folder {} cannot be created: {e}", dir.display()),
+            format!("Could not create folder {}: {e}", dir.display()),
         )
     })
 }
@@ -541,7 +541,7 @@ impl Exporter {
         } else {
             Err(err(
                 code::DIR_NOT_ALLOWED,
-                format!("{d} is not an export folder. Choose it with Change… first."),
+                format!("{d} is not an allowed export folder. Select it with Change… first."),
             ))
         }
     }

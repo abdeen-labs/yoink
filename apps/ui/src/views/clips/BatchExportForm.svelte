@@ -93,7 +93,7 @@
         {#if full}
           <Checkbox checked={batchExport.keepTracks} onchange={(v) => batchExport.setKeepTracks(v)}>Keep separate tracks</Checkbox>
         {:else}
-          <p class="note small">Mixed to one track so it plays everywhere.</p>
+          <p class="note small">Audio is mixed into a single track for compatibility.</p>
         {/if}
       </div>
       {#each notes as note (note)}
@@ -107,7 +107,7 @@
         <span class="folder"><PathText path={batchExport.dir} size="small" muted /></span>
         <Button onclick={() => void pickFolder()}>Change…</Button>
       </div>
-      <Checkbox bind:checked={batchExport.copyToClipboard}>Copy the files to the clipboard when done</Checkbox>
+      <Checkbox bind:checked={batchExport.copyToClipboard}>Copy files to clipboard when done</Checkbox>
     </section>
   </div>
 

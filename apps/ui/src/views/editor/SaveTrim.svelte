@@ -23,7 +23,7 @@
       <span class="sr-only">becomes</span>
       <span class="num after">{text.after}</span>
     {:else if !trimSave.error}
-      <span class="small wait">One moment…</span>
+      <span class="small wait">Calculating…</span>
     {/if}
   </p>
   {#if text?.note}<p class="small note">{text.note}</p>{/if}
@@ -31,7 +31,7 @@
   <div class="way">
     <div class="what">
       <span class="label">Keep both</span>
-      <span class="small help">The trimmed part becomes a new clip. This one stays as it is.</span>
+      <span class="small help">Saves the trimmed section as a new clip. The original stays unchanged.</span>
     </div>
     <Button {disabled} onclick={() => void trimSave.save(true)}>
       {trimSave.running === 'new' ? 'Saving…' : 'Save as new clip'}
@@ -39,9 +39,9 @@
   </div>
   <div class="way">
     <div class="what">
-      <span class="label">Keep only the trimmed part</span>
+      <span class="label">Overwrite original clip</span>
       <span class="small help">
-        <strong>This is permanent.</strong> Everything you trimmed off is deleted from the clip and cannot be brought back.
+        <strong>Permanent.</strong> Trimmed sections are deleted and cannot be recovered.
       </span>
     </div>
     <Button variant="danger" {disabled} onclick={() => void trimSave.save(false)}>
@@ -49,7 +49,7 @@
     </Button>
   </div>
 
-  {#if trimSave.error}<p class="small error" role="alert">Not saved: {trimSave.error}</p>{/if}
+  {#if trimSave.error}<p class="small error" role="alert">Save failed: {trimSave.error}</p>{/if}
 </div>
 
 <style>

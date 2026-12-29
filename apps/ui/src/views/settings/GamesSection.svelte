@@ -25,7 +25,7 @@
 <Group>
   <Row
     label="When to record"
-    help="Only in games waits until a game is in front."
+    help="Only in games records while a detected game is active."
     paths={['capture.when']}
     keywords={whenOptions.map((o) => o.label)}
   >
@@ -46,8 +46,8 @@
   </Row>
 </Group>
 
-<Group title="When Yoink gets it wrong" note="Yoink finds most games by itself. Set it right here when it does not.">
-  <Row label="Always a game" help="For games Yoink does not recognize." paths={['games.always']} keywords={['Add app', 'exe', 'detection']}>
+<Group title="Game detection overrides" note="Yoink detects most games automatically. Add overrides below if needed.">
+  <Row label="Always a game" help="Apps to always treat as games." paths={['games.always']} keywords={['Add app', 'exe', 'detection']}>
     {#snippet children(id)}
       <AppList
         apps={s.games.always}
@@ -59,7 +59,7 @@
       />
     {/snippet}
   </Row>
-  <Row label="Never a game" help="For programs Yoink wrongly takes for games." paths={['games.never']} keywords={['Add app', 'exe', 'detection']}>
+  <Row label="Never a game" help="Apps to ignore during game detection." paths={['games.never']} keywords={['Add app', 'exe', 'detection']}>
     {#snippet children(id)}
       <AppList
         apps={s.games.never}

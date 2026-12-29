@@ -91,7 +91,7 @@
         {#if done.copied}
           <span class="small copy-ok">Copied to clipboard</span>
         {:else if done.copyError}
-          <span class="small copy-warn" title={done.copyError}>Could not copy to the clipboard</span>
+          <span class="small copy-warn" title={done.copyError}>Could not copy to clipboard</span>
         {/if}
       </div>
     </div>
@@ -129,8 +129,8 @@
     {#if batchExport.busy}
       <p class="small waiting">
         {batchExport.kind === 'share'
-          ? 'A copy to share is being made. This clip can be exported when it is done.'
-          : 'Clips from the library are being exported. This one can be exported when they are done.'}
+          ? 'A share is in progress. You can export this clip once it finishes.'
+          : 'A batch export is running. You can export this clip once it finishes.'}
       </p>
     {/if}
     <Button bind:el={exportEl} variant="primary" large icon="sparkle" disabled={!exportPanel.canExport} onclick={() => void exportPanel.start()}>

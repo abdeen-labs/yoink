@@ -1,23 +1,26 @@
 # Changelog
 
-What changed in each version of Yoink, written for the people who use it. The newest version is
-at the top. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
-version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+All notable user-facing changes to Yoink, newest first. Follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Each version's section is also its release notes: the packaging script puts it on the GitHub
-release and in the update that the window offers, and the window shows it under **What's new**.
-How to add an entry and how to make a release is in [AGENTS.md](AGENTS.md#changelog-and-releases).
+Each release section doubles as the GitHub release notes, the in-app update notes, and **What's
+new** in **Settings → About**. See [AGENTS.md](AGENTS.md#changelog-and-releases) for release
+instructions.
 
 ## [Unreleased]
 
 ### Added
 
-- **Only what's new**, a switch in Settings, Recording. When you save two clips close together, the
-  second one starts where the first one ended instead of going back the whole replay length again.
-  It is off until you turn it on.
-- **Save a trim into the clip.** `Save…` in the editor (or Ctrl+S) makes the trimmed part a new
-  clip, or keeps only that part of the clip you have open. The second one is permanent: what you
-  trimmed off is deleted. The picture keeps its full quality either way.
+- **Only what's new** toggle in **Settings → Recording**: starts each saved clip where the previous
+  one ended instead of recording overlapping footage. Off by default.
+- **Lossless trim saving:** Click **Save…** in the editor (or press `Ctrl+S`) to save the trimmed
+  section as a new clip or overwrite the original file directly—without re-encoding. Overwriting
+  permanently deletes the trimmed-out sections.
+
+### Changed
+
+- Rewrote UI text, error messages, and documentation for clarity and consistency.
 
 ## [0.8.1] - 2026-12-26
 

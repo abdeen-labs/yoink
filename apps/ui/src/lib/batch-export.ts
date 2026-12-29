@@ -62,7 +62,7 @@ export interface BatchDetail extends BatchLine {
  * it (`20 MB`). Empty for Full quality, whose size is on its tile.
  */
 export function detailLine(s: BatchSummary, id: PresetId, name: string): BatchDetail {
-  if (s.pending > 0) return { text: 'Checking the clips…', warn: false, bytes: null };
+  if (s.pending > 0) return { text: 'Checking clips…', warn: false, bytes: null };
   if (id === 'full') return { text: '', warn: false, bytes: null };
   if (s.fit === 0) {
     const text = s.tooLong === 1 ? `This clip is too long for ${name}.` : `These clips are too long for ${name}.`;
@@ -70,9 +70,9 @@ export function detailLine(s: BatchSummary, id: PresetId, name: string): BatchDe
   }
   if (s.tooLong > 0) {
     const verb = s.tooLong === 1 ? 'is' : 'are';
-    return { text: `${clipsText(s.tooLong)} ${verb} too long for ${name} and left out.`, warn: true, bytes: s.bytes };
+    return { text: `${clipsText(s.tooLong)} ${verb} too long for ${name} and will be skipped.`, warn: true, bytes: s.bytes };
   }
-  return { text: `Each clip at most ${name}`, warn: false, bytes: s.bytes };
+  return { text: `Up to ${name} per clip`, warn: false, bytes: s.bytes };
 }
 
 /** The popover's action: `Export 3 clips`, or `Export` while none can be. */
@@ -84,13 +84,13 @@ export function exportLabel(count: number): string {
 export function editedNote(edited: number): string {
   if (edited <= 0) return '';
   const verb = edited === 1 ? 'uses' : 'use';
-  return `${clipsText(edited)} ${verb} the trim and sound set in the editor.`;
+  return `${clipsText(edited)} ${verb} your saved trim and audio edits.`;
 }
 
 /** The note on selected files that cannot be read as clips; empty when there are none. */
 export function unreadableNote(n: number): string {
   if (n <= 0) return '';
-  return n === 1 ? '1 file that cannot be read is left out.' : `${n} files that cannot be read are left out.`;
+  return n === 1 ? '1 unreadable file will be skipped.' : `${n} unreadable files will be skipped.`;
 }
 
 /** The selection bar while exporting: `Exporting 2 of 5`. */
@@ -137,7 +137,7 @@ export function outcome(results: readonly BatchResult[], items: number, canceled
     const headline = saved > 0 ? `Stopped after ${clipsText(saved)}` : 'Export stopped';
     return { headline, size, problem, saved, failed, success: false };
   }
-  if (saved === 0) return { headline: 'Nothing was exported', size, problem, saved, failed, success: false };
+  if (saved === 0) return { headline: 'No clips were exported', size, problem, saved, failed, success: false };
   if (failed === 0 && saved === items) return { headline: `Saved ${clipsText(saved)}`, size, problem, saved, failed, success: true };
   return { headline: `Saved ${saved} of ${clipsText(items)}`, size, problem, saved, failed, success: false };
 }

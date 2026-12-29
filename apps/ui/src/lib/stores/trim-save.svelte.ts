@@ -80,14 +80,14 @@ class TrimSave {
         if (editor.path === path) await editor.reload();
       }
       if (editor.path === path) {
-        editor.status = { text: asNew ? 'Saved as a new clip' : 'Saved', tone: 'ok', transient: true };
+        editor.status = { text: asNew ? 'Saved as new clip' : 'Saved', tone: 'ok', transient: true };
       }
     } catch (e) {
       const err = BackendError.from(e);
       backend.uiLog('warn', `clip_trim_save failed: ${err.code}: ${err.message}`);
       this.error = err.message;
       // The card may have been closed meanwhile.
-      if (cards.current !== 'save-trim') editor.status = { text: `Not saved: ${err.message}`, tone: 'err' };
+      if (cards.current !== 'save-trim') editor.status = { text: `Save failed: ${err.message}`, tone: 'err' };
     } finally {
       this.running = null;
       editor.exportLocked = false;

@@ -173,7 +173,7 @@ impl App {
         if self.sup.state() != RecorderState::Buffering && self.sup.pipeline().is_none() {
             return Err(IpcError::new(
                 ErrorCode::NotBuffering,
-                "the recorder is not recording",
+                "Recorder is not recording",
             ));
         }
         let game = self.games.state.clip_game(self.games.now_hns());
@@ -181,11 +181,11 @@ impl App {
             Ok(_) => Ok(()),
             Err(SaveRejected::Busy) => Err(IpcError::new(
                 ErrorCode::SaveInProgress,
-                "a save is already running",
+                "A save is already in progress",
             )),
             Err(SaveRejected::NotBuffering) => Err(IpcError::new(
                 ErrorCode::NotBuffering,
-                "the recorder is not recording",
+                "Recorder is not recording",
             )),
         }
     }
@@ -249,7 +249,7 @@ impl App {
             return Err(IpcError::new(
                 ErrorCode::Internal,
                 format!(
-                    "the settings are in effect but could not be written to {}: {e}",
+                    "Settings applied, but could not be saved to {}: {e}",
                     self.paths.settings_file().display()
                 ),
             ));

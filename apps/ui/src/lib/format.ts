@@ -149,8 +149,8 @@ export function formatDayHeader(dayMs: number, nowMs: number = Date.now()): stri
   y.setDate(y.getDate() - 1);
   if (day === y.getTime()) return 'Yesterday';
   const d = new Date(day);
-  const base = `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return d.getFullYear() === new Date(today).getFullYear() ? base : `${base} ${d.getFullYear()}`;
+  const base = `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  return d.getFullYear() === new Date(today).getFullYear() ? base : `${base}, ${d.getFullYear()}`;
 }
 
 /** Local clock time `21:04`. */

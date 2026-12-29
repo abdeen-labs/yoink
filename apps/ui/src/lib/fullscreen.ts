@@ -16,13 +16,13 @@ export function pictureHidden(status: RecorderStatus | null | undefined): boolea
   return status?.state === 'buffering' && (status.warnings ?? []).includes(PICTURE_HIDDEN);
 }
 
-/** The top bar's word while the picture is hidden. */
-export const SOUND_ONLY_WORD = 'Sound only';
+/** The top bar's label while video capture is paused for exclusive fullscreen. */
+export const SOUND_ONLY_WORD = 'Audio only';
 
-/** The popover's sentence while the picture is hidden, with the game's name when known. */
+/** The popover's status message while video capture is paused, naming the game when known. */
 export function soundOnlySentence(game: string | null | undefined): string {
   const who = game?.trim() ? game.trim() : 'A game';
-  return `Recording sound only. ${who} has the screen to itself, so there is no picture to record.`;
+  return `Recording audio only. ${who} is using exclusive fullscreen, so video cannot be captured.`;
 }
 
 /** The clip badge is shown for a readable clip whose picture froze somewhere. */
@@ -30,50 +30,53 @@ export function showFrozenBadge(clip: Pick<ClipEntry, 'readable' | 'picture_froz
   return clip.readable && clip.picture_frozen === true;
 }
 
-/** The badge's words. */
-export const FROZEN_BADGE = 'Frozen picture';
+/** The badge's label. */
+export const FROZEN_BADGE = 'Frozen video';
 
 /** The badge's tooltip. */
 export const FROZEN_BADGE_TIP =
-  'A game had the screen to itself for part of this clip, so the picture stands still there while the sound goes on.';
+  'A game used exclusive fullscreen during part of this clip, so the video froze while audio kept recording.';
 
 /** The editor's notice on such a clip. */
 export const FROZEN_NOTICE =
-  'The picture stands still in part of this clip: a game had the screen to itself, so only its sound was recorded.';
+  'Video is frozen in part of this clip because a game used exclusive fullscreen. Audio was still recorded.';
 
-/** The words of the button that opens the card with the steps, and the card's title. */
+/** The button label that opens the troubleshooting dialog, and the dialog title. */
 export const FIX_ACTION = 'How to fix';
 export const FIX_TITLE = 'Fullscreen games';
 
 /** The settings row. */
 export const SETTINGS_LABEL = 'Fullscreen games';
-export const SETTINGS_HELP = "If a game's picture freezes or its mouse pointer disappears in fullscreen.";
+export const SETTINGS_HELP = 'Fix frozen video or a missing cursor in fullscreen games.';
 export const SETTINGS_KEYWORDS: readonly string[] = [
   'fullscreen',
   'exclusive',
   'frozen',
   'freeze',
+  'video',
+  'audio',
   'cursor',
   'pointer',
+  'mouse',
   'borderless',
   'OpenGL',
   'NVIDIA',
   'AMD',
 ];
 
-/** What is happening, two sentences. */
+/** Explanation shown above the troubleshooting steps. */
 export const FIX_WHAT: readonly string[] = [
-  'Some games in real fullscreen send their picture straight to the display, around Windows, so Yoink gets no picture.',
-  "Holding on to the screen then would also hide the game's mouse pointer, so Yoink lets go and records sound only until the game leaves fullscreen.",
+  'Some games in exclusive fullscreen bypass Windows display capture, so Yoink cannot record video.',
+  'Continuing capture can hide the in-game cursor, so Yoink records audio only until the game exits exclusive fullscreen.',
 ];
 
-/** What to try, in order. */
+/** Troubleshooting steps, in order. */
 export const FIX_STEPS: readonly string[] = [
-  "In the game's own settings, switch to borderless or windowed fullscreen. In Geometry Dash, turn on both Borderless and Borderless Fix.",
-  'With an NVIDIA card: in NVIDIA Control Panel, open Manage 3D settings, then Program Settings, choose the game and set "Vulkan/OpenGL present method" to "Prefer layered on DXGI Swapchain". Then restart the game.',
-  'With an AMD card: in AMD Software, open Gaming, then the game\'s graphics settings, and turn on "OpenGL Triple Buffering". Then restart the game.',
-  'If "Disable fullscreen optimizations" is turned on for the game (in the Properties of its .exe, under Compatibility), turn it off.',
+  'Switch the game to borderless or windowed fullscreen in its video settings, and enable Borderless Fix if the game has it.',
+  'NVIDIA GPUs: Open NVIDIA Control Panel, go to Manage 3D settings → Program Settings, select the game, set "Vulkan/OpenGL present method" to "Prefer layered on DXGI Swapchain", and restart the game.',
+  'AMD GPUs: Open AMD Software, go to Gaming → select the game, enable "OpenGL Triple Buffering", and restart the game.',
+  'In the game .exe Properties under Compatibility, uncheck "Disable fullscreen optimizations" if it is enabled.',
 ];
 
-/** The caution under the steps. */
-export const FIX_CAUTION = 'These do not help with every game, and the driver settings can cost a little smoothness in some.';
+/** Note shown below the steps. */
+export const FIX_CAUTION = 'Not every game responds to these workarounds, and driver overrides can slightly affect frame pacing.';

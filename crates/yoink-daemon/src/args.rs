@@ -99,8 +99,8 @@ usage: yoinkd                      run the recorder daemon
                     [--bitrate-kbps K]
                                    run the pipeline and print its overhead
        yoinkd quit [--wait N]      ask the running recorder to shut down and wait up to N s
-                                   (default 10) until it has gone; exit code 0 = gone or
-                                   none was running, 1 = still running, 2 = bad arguments";
+                                   (default 10); exit code 0 = stopped or not running,
+                                   1 = still running, 2 = invalid arguments";
 
 /// Parses a number in `lo..=hi` for option `name`.
 fn number(name: &str, v: Option<&str>, lo: u32, hi: u32) -> Result<u32, String> {

@@ -102,9 +102,9 @@ pub fn decide(ev: &SaveEvent, save_toast: bool, save_sound: Option<SaveSoundKind
 /// One short sentence for a failed save.
 pub fn failure_reason(e: &SaveError) -> String {
     match e.code {
-        ErrorCode::BufferEmpty => "Nothing has been recorded yet".to_owned(),
-        ErrorCode::SaveFailed => "The clip file could not be written".to_owned(),
-        _ => "Something went wrong while saving".to_owned(),
+        ErrorCode::BufferEmpty => "Nothing recorded yet".to_owned(),
+        ErrorCode::SaveFailed => "Could not write clip file".to_owned(),
+        _ => "Failed to save clip".to_owned(),
     }
 }
 
@@ -235,12 +235,12 @@ mod tests {
             code: ErrorCode::BufferEmpty,
             message: "x".into(),
         };
-        assert_eq!(failure_reason(&e), "Nothing has been recorded yet");
+        assert_eq!(failure_reason(&e), "Nothing recorded yet");
         let e = SaveError {
             code: ErrorCode::SaveFailed,
             message: "C:\\x: disk full".into(),
         };
-        assert_eq!(failure_reason(&e), "The clip file could not be written");
+        assert_eq!(failure_reason(&e), "Could not write clip file");
     }
 
     #[test]

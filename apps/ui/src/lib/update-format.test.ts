@@ -44,8 +44,8 @@ const iso = (y: number, m: number, d: number, h: number, min: number) => new Dat
 
 eq(checkedWhen(iso(2026, 11, 18, 14, 2), now), 'today at 14:02', 'today');
 eq(checkedWhen(iso(2026, 11, 17, 9, 5), now), 'yesterday at 09:05', 'yesterday');
-eq(checkedWhen(iso(2026, 11, 14, 9, 5), now), 'on 14 December', 'this year');
-eq(checkedWhen(iso(2025, 11, 31, 23, 59), now), 'on 31 December 2025', 'another year');
+eq(checkedWhen(iso(2026, 11, 14, 9, 5), now), 'on December 14', 'this year');
+eq(checkedWhen(iso(2025, 11, 31, 23, 59), now), 'on December 31, 2025', 'another year');
 eq(checkedWhen(iso(2026, 0, 1, 0, 0), new Date(2026, 0, 2, 8, 0).getTime()), 'yesterday at 00:00', 'yesterday across a month');
 eq(checkedWhen(null, now), null, 'never');
 eq(checkedWhen('not a time', now), null, 'unreadable');
