@@ -498,7 +498,7 @@ mod tests {
         // Errors read as sentences.
         assert_eq!(
             HotkeyError::NeedsModifier("A").to_string(),
-            "A needs Ctrl, Alt or Win with it (Shift alone is not enough)."
+            "A requires Ctrl, Alt, or Win (Shift alone is not allowed)."
         );
         let bad = Hotkey {
             mods: Modifiers {
