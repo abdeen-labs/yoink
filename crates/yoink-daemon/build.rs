@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Gives `yoinkd.exe` a version resource and the app icon (architecture 16, D-46), so Task
 //! Manager, Explorer and the installer's "close this program" prompts name it "Yoink recorder".
@@ -18,7 +18,7 @@ fn main() {
         .set("FileDescription", "Yoink recorder")
         .set("ProductName", "Yoink")
         .set("CompanyName", "Abdeen Industries")
-        .set("LegalCopyright", "Copyright 2026 Abdeen Industries")
+        .set("LegalCopyright", "Copyright Abdeen Industries")
         .set("OriginalFilename", "yoinkd.exe")
         .set("InternalName", "yoinkd")
         .set_icon(icon);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Windows shell calls of the library: Recycle Bin, Explorer, the clipboard and a rename that
 //! never replaces. Callers have already checked every path with the guard.

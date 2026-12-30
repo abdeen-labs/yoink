@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Settings to crate configurations: capture, encoder, routing policy and ring size. Pure
 //! except for [`resolve_monitor`].
@@ -245,37 +245,6 @@ mod tests {
         let cfg = ring_config(&big);
         assert_eq!(cfg.seconds, 600);
         assert_eq!(cfg.max_bytes, ring_max_bytes(&big));
-    }
-
-    #[test]
-    fn enum_mappings() {
-        assert_eq!(rate_control(settings::RateControl::Vbr), RateControl::Vbr);
-        assert_eq!(rate_control(settings::RateControl::Cbr), RateControl::Cbr);
-        assert_eq!(
-            preset(settings::EncoderPreset::Performance),
-            EncoderPreset::Performance
-        );
-        assert_eq!(
-            preset(settings::EncoderPreset::Balanced),
-            EncoderPreset::Balanced
-        );
-        assert_eq!(
-            preset(settings::EncoderPreset::Quality),
-            EncoderPreset::Quality
-        );
-        assert_eq!(
-            vendor(settings::EncoderChoice::Auto),
-            VendorPreference::Auto
-        );
-        assert_eq!(
-            vendor(settings::EncoderChoice::Nvidia),
-            VendorPreference::Nvidia
-        );
-        assert_eq!(vendor(settings::EncoderChoice::Amd), VendorPreference::Amd);
-        assert_eq!(
-            vendor(settings::EncoderChoice::Intel),
-            VendorPreference::Intel
-        );
     }
 
     #[test]

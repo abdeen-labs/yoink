@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Positioning for popovers, menus and tooltips (fixed positioning in the top layer).
 

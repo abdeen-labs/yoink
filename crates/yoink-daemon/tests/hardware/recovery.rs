@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Hardware tests of recovery (architecture 11.4): lock and unlock, suspend and resume, a
 //! display change with nothing changed, the audio engine retry, the fullscreen guard.

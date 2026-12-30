@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Cutting a clip (architecture 10.1, D-65): a part of a Yoink clip becomes a clip of its own
 //! with the same pictures and the same sound, copied and not encoded again.

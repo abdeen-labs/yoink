@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // HDR pass of yoink-capture: renders an FP16 scRGB capture into an output-sized BGRA8 target.
 // The viewport does the letterboxing; the linear sampler does the scaling in linear light.

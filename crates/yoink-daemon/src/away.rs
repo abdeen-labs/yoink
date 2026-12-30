@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! "Away": the session is locked, disconnected, on the secure desktop or asleep, and the
 //! pipeline must not run (architecture 11.4). WGC goes silent without an error on the lock

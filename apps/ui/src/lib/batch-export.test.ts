@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Checked table of batch-export.ts and edit-model.ts, run by `npm run check` with Node's
 // built-in type stripping (`node src/lib/batch-export.test.ts`): no test framework, no

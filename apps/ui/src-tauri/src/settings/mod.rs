@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Backend commands of the settings page (architecture 14.3). None of them talks to the
 //! recorder: the page reads and writes settings through `daemon_request`. These are the

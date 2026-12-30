@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // TypeScript mirrors of the JSON shapes in crates/yoink-proto (status.rs, ipc.rs, settings/)
 // and of the UI backend's own commands (apps/ui/src-tauri). Field names are the wire names.

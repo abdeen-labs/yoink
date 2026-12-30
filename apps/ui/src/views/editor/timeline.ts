@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Timeline arithmetic: ruler ticks, the time under the pointer, snapping, the waveform drawing. No framework imports.
 

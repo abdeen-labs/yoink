@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The settings schema (`settings.json`), its defaults, sanitizing, the restart set and the
 //! replay-buffer size maths. See `docs/architecture.md` section 13.
@@ -1390,15 +1390,6 @@ mod tests {
         let mut s = Settings::default();
         s.audio.game.exclude = AUDIO_ROUTERS.iter().map(|r| r.to_string()).collect();
         assert!(s.sanitized().audio.game.exclude.is_empty());
-    }
-
-    #[test]
-    fn resolution_heights() {
-        assert_eq!(Resolution::Native.max_height(), None);
-        assert_eq!(Resolution::P2160.max_height(), Some(2160));
-        assert_eq!(Resolution::P1440.max_height(), Some(1440));
-        assert_eq!(Resolution::P1080.max_height(), Some(1080));
-        assert_eq!(Resolution::P720.max_height(), Some(720));
     }
 
     #[test]

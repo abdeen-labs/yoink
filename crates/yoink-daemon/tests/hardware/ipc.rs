@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Hardware tests of the IPC server (architecture 12), with a small synchronous pipe client.
 //! Every daemon runs without `--console` (the console is a stats watcher), so its log is read

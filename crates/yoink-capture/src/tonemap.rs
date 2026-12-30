@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! HDR to SDR tonemap: parameters, the CPU reference of the shader maths (architecture 7.3) and
 //! the embedded HLSL.

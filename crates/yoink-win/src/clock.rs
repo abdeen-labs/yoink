@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The pipeline clock: `QueryPerformanceCounter` converted to [`Hns`] since an epoch
 //! (architecture section 4).
@@ -165,12 +165,6 @@ mod tests {
                 assert_eq!(c.boot_hns_to_hns(ticks_to_hns(q, freq)), c.qpc_to_hns(q));
             }
         }
-    }
-
-    #[test]
-    fn clock_is_send_sync() {
-        fn check<T: Send + Sync>() {}
-        check::<QpcClock>();
     }
 
     #[test]

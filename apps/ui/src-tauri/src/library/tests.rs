@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Library tests. The plain ones use temporary folders with empty files (no FFmpeg, no shell).
 //! The `hardware` ones generate synthetic clips with FFmpeg (`testsrc2`, `sine`) and need

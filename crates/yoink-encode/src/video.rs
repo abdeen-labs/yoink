@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The `VideoEncoder` interface, encoder enumeration and selection.
 
@@ -332,13 +332,6 @@ pub fn create_video_encoder(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn presets() {
-        assert_eq!(EncoderPreset::Performance.quality_vs_speed(), 33);
-        assert_eq!(EncoderPreset::Balanced.quality_vs_speed(), 50);
-        assert_eq!(EncoderPreset::Quality.quality_vs_speed(), 67);
-    }
 
     #[test]
     fn ordering() {

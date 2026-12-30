@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Minimal Annex B helpers: walking NAL units, checking SPS/PPS/IDR presence, and inserting a
 //! sequence header into a keyframe access unit.

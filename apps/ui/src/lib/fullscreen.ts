@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // A game in exclusive fullscreen that keeps its picture from Windows (D-59): the recorder lets go
 // of the screen and records sound only. The text the window shows about it lives here once (the

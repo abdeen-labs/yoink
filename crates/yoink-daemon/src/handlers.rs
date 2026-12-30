@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Execution of IPC method calls on the main thread (architecture 12). Each call answers at
 //! once, except `clip.save` (answered when the save ends, see [`App::on_saved`]) and the four

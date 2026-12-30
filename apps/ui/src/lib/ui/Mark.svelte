@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The mark (ui-spec 2.5): a little flying saucer with its beam on, the shapes of
   docs/design/mark.svg, in --accent unless `color` says otherwise. The dome's edge and the three

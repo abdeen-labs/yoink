@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Hardware tests: need a desktop session. Run with
 //! `cargo test -p yoink-game --test hardware -- --ignored --nocapture --test-threads=1`.

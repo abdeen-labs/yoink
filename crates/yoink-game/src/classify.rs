@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The game classifier: a pure function from one window snapshot and the user's lists to a
 //! verdict (architecture 11.5). No system calls and no allocation.

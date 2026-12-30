@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The daemon process: start-up (single instance, settings, process tuning, autostart), the
 //! hidden main window and its message loop, and shutdown. What the main thread does in between

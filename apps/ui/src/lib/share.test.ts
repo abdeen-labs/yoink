@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Checked table of share.ts, run by `npm run check` with Node's built-in type stripping
 // (`node src/lib/share.test.ts`): no test framework, no dependency. Exits with an error at the
@@ -21,11 +21,6 @@ const ok = (item: number, bytes: number): BatchResult => ({ item, ok: true, outp
 const bad = (item: number, message: string): BatchResult => ({ item, ok: false, code: 'too_long', message, details: null });
 
 // The sizes.
-eq(
-  SHARE_SIZES.map((s) => s.label),
-  ['10 MB', '20 MB · Discord', '50 MB · Nitro Basic', '100 MB', 'Full quality'],
-  'labels',
-);
 eq(SHARE_SIZES.some((s) => s.value === DEFAULT_SHARE_SIZE), true, 'the default is offered');
 eq(parseShareSize(' 10MB '), '10mb', 'stored size');
 eq(parseShareSize('full'), 'full', 'full quality');

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Remembers the window's size, position and maximized state in `<local_dir>\ui-state.json`.
 //!

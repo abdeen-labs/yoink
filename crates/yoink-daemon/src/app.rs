@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The main thread's state and its periodic work: supervision (250 ms), stats and status
 //! (1 Hz), meters (10 Hz while subscribed), the hotkey, IPC messages and save results. The

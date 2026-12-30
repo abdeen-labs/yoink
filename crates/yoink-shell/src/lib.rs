@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The daemon's visible surface: the tray icon (the mark) and its menu, the "Yoinked!" toast, the
 //! save sound, and the low-level keyboard hook used by `replay.hotkey_mode = "hook"`.

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A sparkle (ui-spec 2.5): the soft four-pointed star of docs/design/spark.svg, same path, in
   --accent unless `color` says otherwise. It stands for a moment worth keeping: the one the buddy

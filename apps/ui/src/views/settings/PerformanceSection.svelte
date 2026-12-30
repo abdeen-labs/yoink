@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- Settings, Performance (ui-spec 8, 8.1): the GPU priority and the recorder's numbers. -->
 <script lang="ts">
   import type { GpuPriority } from '../../lib/api/types';

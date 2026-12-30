@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Recorder status, statistics, meters and save notifications sent over IPC
 //! (`docs/architecture.md` section 12).

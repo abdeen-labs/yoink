@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Cache upkeep tests: the pure decision with made-up sizes and times, and the disk side in a
 //! temporary folder of the `t37` test profile (never the real cache).

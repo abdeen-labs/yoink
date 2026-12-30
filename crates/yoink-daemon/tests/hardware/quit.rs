@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Hardware test of `yoinkd quit` (architecture 11.1, D-46), the command the installer runs
 //! before it replaces or removes `yoinkd.exe`. The recorder runs under the test profile and its

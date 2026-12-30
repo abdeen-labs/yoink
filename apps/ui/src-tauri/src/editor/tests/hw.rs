@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The editor's hardware test: a real clip made with FFmpeg (needs ffmpeg.exe and ffprobe.exe
 //! on PATH).

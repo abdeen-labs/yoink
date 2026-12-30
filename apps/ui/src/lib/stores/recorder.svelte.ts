@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Daemon connection and recorder status as runes state. The window subscribes to the `status`
 // topic for its whole life and fetches `status.get` once per connection; everything else

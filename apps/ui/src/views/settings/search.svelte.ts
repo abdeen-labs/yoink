@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The settings page's search, as reactive state shared through the component context
 // (ui-spec 8.1). The page owns one SettingsSearch. Each section, and each group of rows inside

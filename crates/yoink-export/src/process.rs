@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Running one FFmpeg child: no console window, below-normal priority, inside a kill-on-close
 //! job object, with both pipes drained on their own threads, progress parsing, cancellation, a

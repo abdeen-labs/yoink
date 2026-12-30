@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The settings page's search (ui-spec 8.1): the query is split on white space, and a row is
 // found when every term appears, ignoring case, somewhere in its searchable text (its section

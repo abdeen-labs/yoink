@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Checks of the pointer arithmetic in timeline.ts (scrubbing, ui-spec 6.2), run with Node's type
 // stripping: `node src/views/editor/timeline.test.ts`.

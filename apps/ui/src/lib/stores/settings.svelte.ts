@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The one settings store of the window (architecture 14.3): the recorder's copy, the edited
 // copy and the send queue of ui-spec 8.1 (settings-apply.ts), as runes state. The Settings

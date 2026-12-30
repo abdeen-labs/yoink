@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The copies made for sharing (D-61): `cache\shared\<clip name>.mp4`, put on the clipboard so
 //! they can be pasted into a chat. The clipboard holds only the path, and a chat program reads

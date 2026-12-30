@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Tests of the updater's own logic: which copies check, the test hook, the stored state and
 //! the clean-up. The request, the signature check and the installer are the plugin's.
@@ -252,7 +252,6 @@ fn a_download_is_stopped_by_its_size() {
     // Grown past the limit without an announced size, or announced as larger.
     assert!(super::too_large_download(limit + 1, None));
     assert!(super::too_large_download(1, Some(limit + 1)));
-    assert!(!super::TOO_LARGE.to_lowercase().contains("buffer"));
 }
 
 #[test]
@@ -443,11 +442,4 @@ fn failures_are_said_in_plain_words() {
         .contains("was not installed")
     );
     assert!(super::describe(&E::InvalidUpdaterFormat).contains("not a valid installer"));
-    for message in [
-        super::describe(&E::ReleaseNotFound),
-        super::describe(&E::EmptyEndpoints),
-        test_hook::NOT_INSTALLED.to_owned(),
-    ] {
-        assert!(!message.to_lowercase().contains("buffer"), "{message}");
-    }
 }

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- The lanes block of the timeline card (ui-spec 6.1, 6.2): the lane header column (216 px, on
      the card's color) and, to its right, the well: one rounded --bg-0 rectangle holding the
      ruler, the filmstrip and the waveforms with hairlines between them, the trim and the

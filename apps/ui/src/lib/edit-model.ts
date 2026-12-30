@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // A clip's edits as the editor holds them (ui-spec 6): the trim and one gain, mute and solo per
 // lane, read from the stored edit state. Shared by the editor and by exporting several clips

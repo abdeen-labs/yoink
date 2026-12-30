@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The small topmost window of the helper processes (`selftest sync` flash, `bench --animate`
 //! moving bars), the helpers' stdin watcher, and the animation helper itself.

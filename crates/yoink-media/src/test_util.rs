@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Test helpers: real parameter sets and a synthetic Annex B builder. Shared by the unit tests
 //! and (through `#[path]`) the throughput integration test.

@@ -473,7 +473,7 @@ serde, tokio, log, thiserror, and anyhow. The UI runs on
 
 ## License
 
-Licensed under the [Mozilla Public License 2.0](LICENSE). Copyright 2026 Abdeen Industries. See
+Licensed under the [Mozilla Public License 2.0](LICENSE). Copyright Abdeen Industries. See
 `LICENSE` and `NOTICE`.
 
 Third-party components are listed in `THIRD_PARTY_NOTICES`. FFmpeg is distributed separately under

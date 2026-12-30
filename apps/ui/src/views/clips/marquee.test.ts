@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Checked table of marquee-box.ts, run by `npm run check` with Node's built-in type stripping
 // (`node src/views/clips/marquee.test.ts`). Exits with an error at the first mismatch.

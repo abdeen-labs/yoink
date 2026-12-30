@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The export panel's presets and texts (ui-spec 7 and 7.1), as pure functions: the rows, the
 // stored preset strings, the backend's Preset, the second line of a row, file names, stage

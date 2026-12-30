@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! FFmpeg sidecar for Yoink (architecture section 15): finding FFmpeg, planning an export,
 //! building FFmpeg command lines, running them with progress, retries and cancellation, and the

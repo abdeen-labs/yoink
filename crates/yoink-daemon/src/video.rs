@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The video thread: frame clock, capture, encoder submit/pump, ring push (architecture 7.2,
 //! 7.5). It creates and owns everything COM/MF-related it uses.

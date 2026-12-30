@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Scanning the clips directory: which files are clips, what each one is, and an in-memory cache
 //! keyed by (path, size, modified time) so a rescan only reads new or changed files.

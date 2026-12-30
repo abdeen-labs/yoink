@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Test support (compiled for tests only): judging a test tone read back from an output that may
 //! carry other sound.

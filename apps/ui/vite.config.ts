@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The UI's TypeScript setup has no Node types (see scripts/*.mjs), so this import is untyped.
 // @ts-ignore

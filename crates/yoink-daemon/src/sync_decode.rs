@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Decoding the `selftest sync` clip with FFmpeg, privately: both outputs come through a pipe into
 //! memory and are reduced at once. Video: only the helper window's rectangle, scaled to 8 x 8

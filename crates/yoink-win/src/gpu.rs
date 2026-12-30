@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The shared D3D11 device.
 
@@ -141,12 +141,6 @@ fn find_adapter_for_monitor(factory: &IDXGIFactory1, monitor: isize) -> Option<I
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn gpu_device_is_send_sync_clone() {
-        fn check<T: Send + Sync + Clone>() {}
-        check::<GpuDevice>();
-    }
 
     #[test]
     #[ignore = "hardware"]

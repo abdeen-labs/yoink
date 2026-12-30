@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Exporting several clips from the library (ui-spec 5.5, architecture 14.2): the choices of
 // the export popover, what each size means for the chosen clips, and the one batch job with its

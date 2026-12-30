@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A card of settings rows that belong together (ui-spec 8), split by hairlines. A title and a note
   are optional; a track of Audio puts its own line there (`head`). For the search (8.1) it is a

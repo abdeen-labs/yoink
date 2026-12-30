@@ -4,7 +4,7 @@
     "active": true,
     "targets": ["nsis"],
     "publisher": "Abdeen Industries",
-    "copyright": "Copyright 2026 Abdeen Industries",
+    "copyright": "Copyright Abdeen Industries",
     "externalBin": ["installer/stage/yoinkd"],
     "resources": {
       "installer/stage/LICENSE": "LICENSE",

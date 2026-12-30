@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The icon set (docs/ui-spec.md section 2.4): 16 x 16 viewBox, 2 px stroke, round caps and
 // joins, currentColor, no fills except `play` and `sparkle`. Drawn for this project so that the

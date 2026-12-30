@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Tests of the settings commands. They use temporary folders and fakes in place of the dialog
 //! and of the programs that would open a file: nothing here shows a window or starts a program.

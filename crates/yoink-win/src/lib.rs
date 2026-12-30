@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Windows glue shared by several Yoink crates: the QPC clock, the precise timer, COM and Media
 //! Foundation guards, the D3D11 device, the process table, and small Win32 utilities.

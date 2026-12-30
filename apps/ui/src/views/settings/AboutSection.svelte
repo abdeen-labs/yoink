@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- Settings, About (ui-spec 8, 8.1, 4.3). Works without the recorder: the version with the update
      state, Check now and Update…, and the button that opens the What's new card. -->
 <script lang="ts">

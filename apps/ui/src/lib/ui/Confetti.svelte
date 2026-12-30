@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   Confetti (ui-spec 2.5): fourteen pieces, seven dots and seven sparkles in the six candy
   colors and the accent, fly outwards from this element's position over the upper half-circle,

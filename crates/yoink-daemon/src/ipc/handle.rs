@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The IPC server's public side: [IpcServer] (start, inbox, stop) and [IpcHandle] (queue a
 //! line or a close from any thread), and what they share with the server thread.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Sharing clips without an export (ui-spec 5.6, D-61), as pure functions: the sizes a copy can
 // have, and what the bar says while and after the copies are made. No runtime imports besides

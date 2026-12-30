@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The Media Foundation hardware H.264 encoder (async MFT, D3D11 input).
 //!

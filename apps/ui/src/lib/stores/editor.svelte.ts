@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The clip editor (ui-spec 6): the open clip, its edits with undo and redo, the timeline view
 // (zoom and scroll), the focused lane, loop, and what has loaded. Edits are saved 400 ms after

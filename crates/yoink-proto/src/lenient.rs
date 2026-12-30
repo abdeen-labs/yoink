@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Lenient deserialization helpers for files written by older or newer versions of Yoink (or by
 //! hand): unknown fields are ignored, missing fields keep their defaults, and a field whose value

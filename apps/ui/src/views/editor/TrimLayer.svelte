@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- Trim (ui-spec 6.2), drawn like a strip of film held between two grips: in the video lane a
      grip at each end (the in grip wholly before the in point, the out grip wholly after the out
      point) and a 3 px line along the lane's top and bottom between them; a 2 px line at each time

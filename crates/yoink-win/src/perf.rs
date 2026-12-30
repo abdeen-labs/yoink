@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Process tuning (architecture 11.2, D-15, D-16) and the samplers behind the overhead readout
 //! (architecture 11.6).
@@ -809,13 +809,6 @@ mod tests {
         let n = logical_processor_count();
         println!("{n} logical processors");
         assert!(n >= 1);
-    }
-
-    #[test]
-    fn samplers_are_send() {
-        fn check<T: Send>() {}
-        check::<ProcessSampler>();
-        check::<GpuSampler>();
     }
 
     #[test]

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The Quality choice of Settings, Video (ui-spec 8.1): one radio group drawn as tiles beside each
   other, each with a plain name and what it stands for. No tile is on while the picture settings

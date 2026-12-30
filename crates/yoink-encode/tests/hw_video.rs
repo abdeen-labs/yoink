@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Hardware tests of the Media Foundation H.264 encoder. Run on the dev machine with
 //! `cargo test -p yoink-encode --release -- --ignored --nocapture --test-threads=1`.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The CHANGELOG.md this page was built with (vite.config.ts puts it in at build time), for What's
 // new in Settings, About and for the mock backend's update notes.

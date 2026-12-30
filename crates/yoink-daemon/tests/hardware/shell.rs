@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Hardware tests of the daemon's visible surface: the tray icon's lifetime, the save toast
 //! (the one test of the suite that shows it) and the keyboard-hook hotkey mode. No menu is ever

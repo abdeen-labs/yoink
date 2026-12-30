@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The replay ring buffer: the last N seconds of encoded video and audio, in RAM
 //! (architecture section 9, decision D-14).

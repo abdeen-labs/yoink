@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The recorder's default settings (architecture 13), for the settings page before the
 // recorder has ever answered and for the mock backend.

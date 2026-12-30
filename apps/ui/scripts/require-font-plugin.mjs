@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 // @ts-nocheck: Node code for Vite; the UI's TypeScript setup has no Node types.
 
 // Build-time guard for the window's only typeface, Allo (npm package `allo-font`). Without it Vite

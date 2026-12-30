@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The page is a desktop window, not a web page. This turns off what the browser engine adds on its
 // own: a focus ring on whatever was clicked last as soon as any key is pressed, Space scrolling the

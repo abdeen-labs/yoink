@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# Copyright 2026 Abdeen Industries
+# Copyright Abdeen Industries
 
 # Link the C runtime statically into every binary of the workspace (yoinkd.exe, yoink.exe, tests,
 # benchmarks), so they start on a Windows 11 without the Visual C++ redistributable

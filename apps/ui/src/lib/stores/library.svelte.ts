@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The clip library (ui-spec 5): the last listing, filter, search, selection and the images made
 // so far. Module state, so it survives a trip to the editor and back.

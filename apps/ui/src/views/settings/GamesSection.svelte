@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- Settings, Games (ui-spec 8, 8.1): when to record, and what counts as a game. -->
 <script lang="ts">
   import type { CaptureWhen } from '../../lib/api/types';

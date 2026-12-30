@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // How the settings page applies changes (ui-spec 8.1), as plain code without Svelte or the
 // backend so `node src/lib/settings-apply.test.ts` can check it: field paths, which changes

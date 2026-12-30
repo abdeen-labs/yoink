@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- The export sizes (ui-spec 7, 7.1), in the editor's export panel and the library's export
      popover (5.5): one radio group drawn as tiles in three columns (Full quality across all
      three, then 10 MB, 20 MB, 50 MB, 100 MB, 1 GB and Custom), with the stickers on 20 MB and

@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: MPL-2.0
-; Copyright 2026 Abdeen Industries
+; Copyright Abdeen Industries
 
 ; Installer hooks of the Yoink installer (D-46, architecture 16). The Tauri bundler's NSIS
 ; template includes this file (bundle > windows > nsis > installerHooks in

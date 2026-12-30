@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! `yoinkd`, the Yoink recorder daemon: pipeline wiring, hotkey, saver, stats, the IPC server,
 //! the tray icon and save toast, and self-tests (game detection comes in a later task).

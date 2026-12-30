@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Text of the update card and of Settings, About (ui-spec 4.3), and the "Yoink was updated"
 // decision. Pure, so the unit tests can hold every line. Megabytes are decimal (D-29).

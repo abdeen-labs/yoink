@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The one tooltip of the window. Mount once; elements opt in with `{@attach tooltip(...)}` (tooltip-action.svelte.ts),
   which Button does for icon-only buttons.

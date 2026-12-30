@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Export job tests: the finished event, one job at a time, cancel, shutdown, the request a
 //! job runs with. Stand-ins for FFmpeg and the clipboard (see the parent module).

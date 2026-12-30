@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 // @ts-nocheck: Node code for the dev server; the UI's TypeScript setup has no Node types.
 
 // Development only: serves apps/ui/.dev-media/ (made by `npm run dev:media`) at /dev-media/ with

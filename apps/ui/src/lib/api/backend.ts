@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The Backend interface: everything the frontend asks of the outside world. tauri.ts
 // implements it over Tauri commands and events, mock.ts with fixtures for a plain browser.

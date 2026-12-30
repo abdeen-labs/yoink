@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The named-pipe server (architecture 12): one thread, `yoink-ipc`, owns up to [`SLOTS`] pipe
 //! instances and does all pipe I/O with overlapped calls. It waits on events only: stop,

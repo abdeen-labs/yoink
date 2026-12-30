@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The hook hotkey (`replay.hotkey_mode = "hook"`): a `WH_KEYBOARD_LL` hook that posts a message
 //! when the configured combination goes down. It looks only at whether the configured key is the

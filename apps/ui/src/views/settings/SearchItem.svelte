@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   Content of a settings section that is not a row but is searched like one (8.1), and that is
   not always rendered: the Storage clip count. It counts as a result only while it is rendered; the

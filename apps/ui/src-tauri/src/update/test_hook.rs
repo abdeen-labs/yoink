@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! A test hook: `YOINK_TEST_UPDATE_URL=http://127.0.0.1:<port>/latest.json` points the update
 //! check at a local server, so the smoke test (`scripts/smoke-window.mjs`) can drive a check, a

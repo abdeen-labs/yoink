@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Screen capture for Yoink: the Windows Graphics Capture source, HDR tonemap and the
 //! BGRA to NV12 converter (architecture 7.1 to 7.3, interfaces in 7.5).

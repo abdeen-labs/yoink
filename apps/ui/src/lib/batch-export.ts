@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Exporting several clips from the library (ui-spec 5.5), as pure functions: what one size
 // means for all the clips, the lines of the export popover, and the texts of the selection

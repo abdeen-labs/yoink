@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The 1 Hz stats publisher (architecture 11.6), the shared status snapshot other threads read,
 //! and the console overhead readout.

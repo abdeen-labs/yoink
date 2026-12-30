@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The recorder status popover (ui-spec 4.1). Subscribes to `stats` and `meters` only while open;
   meter values go straight to the DOM through Meter.set().

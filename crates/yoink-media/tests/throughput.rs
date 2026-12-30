@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Throughput and allocation check of the ring's hot path. Prints numbers; the only assertion
 //! is on steady-state allocations per `push_video`, which is deterministic.

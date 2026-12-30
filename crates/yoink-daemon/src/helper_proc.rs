@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The parent side of a helper process (`yoinkd` started again with a hidden command): its
 //! stdout arrives line by line on a channel, a line can be sent to its stdin, and dropping it

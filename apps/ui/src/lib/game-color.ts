@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The game color of ui-spec 2.1: every game gets one candy color, used for the 8 px game dot
 // only. Add up the UTF-16 code units of the game's name in lower case, take the remainder of

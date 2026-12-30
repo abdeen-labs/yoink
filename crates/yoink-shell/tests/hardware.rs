@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Hardware tests: a real tray icon, a real toast and a real keyboard hook, each briefly, on a
 //! thread of its own with its own hidden window and message loop. No input is synthesized and

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The clip library (ui-spec 5): toolbar, the grid grouped by day, selection, keyboard, rename,
   delete, the context menu and the empty, no-results, folder and FFmpeg states, and with clips

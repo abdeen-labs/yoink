@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The hotkeys. The save hotkey (architecture 11.3, D-36): `RegisterHotKey` on the main window
 //! (`replay.hotkey_mode = "register"`) or a low-level keyboard hook on a thread of its own

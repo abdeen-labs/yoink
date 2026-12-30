@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Thumbnails and filmstrips made with FFmpeg, cached under `cache\thumbs` and `cache\strips`.
 //!

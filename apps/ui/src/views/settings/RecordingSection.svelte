@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- Settings, Recording (ui-spec 8, 8.1). The save sound is played by the recorder, also when it is
      only being tried out here. -->
 <script lang="ts">

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Minisign signatures in the form the Tauri CLI writes them and Yoink's updater checks them
 // (D-57): Ed25519 over the BLAKE2b-512 hash of the file, plus a second signature over the first

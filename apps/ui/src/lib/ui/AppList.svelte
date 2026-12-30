@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A list of programs as Chips that wrap, each with a close button, and `Add app…` (ui-spec 8.1):
   a 320 px popover with the programs playing sound now (read when it opens; the ones already

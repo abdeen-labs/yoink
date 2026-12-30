@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 /** Windows' default double-click time (ms). */
 const DOUBLE_CLICK_MS = 500;

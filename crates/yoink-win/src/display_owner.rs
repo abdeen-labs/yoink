@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Whether a program owns one display exclusively, as Windows' graphics kernel reports it
 //! (`D3DKMTCheckVidPnExclusiveOwnership`). A game in true exclusive fullscreen owns its display

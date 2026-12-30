@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! `yoinkd quit [--wait N]` (architecture 11.1, D-46): asks the running recorder of this profile
 //! to shut down and waits until it has gone. For the installer and for scripts.

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   Release notes (ui-spec 4.3): a changelog section's body as subheadings, lists and paragraphs
   with bold and code runs (lib/changelog.ts). Plain Svelte text only, never {@html}: the notes of

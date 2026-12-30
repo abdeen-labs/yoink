@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The IPC server (architecture 12): [`handle`] is its public side, [`server`] owns the pipe
 //! and its thread, [`queue`] bounds

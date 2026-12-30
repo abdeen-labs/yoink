@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! `RecorderStatus` (architecture 12): one builder used by `status.get`, the `status` event and
 //! the results of `buffer.set_paused` and `recorder.restart`, and the comparison that decides

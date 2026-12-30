@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The settings half of the mock backend: `settings.set` with the recorder's restart rules, the
 // listings (two displays, encoders, three audio sessions, microphones, outputs), the hotkey check, the

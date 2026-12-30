@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! WASAPI capture clients: process loopback, endpoint loopback on an output device and capture
 //! endpoints, polled without events (D-11).

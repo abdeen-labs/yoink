@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- The editor footer (ui-spec 6.2): selection length, shortcut hints, estimated size. The hints
      are secondary: when the footer is narrow (the export panel open at the minimum window size)
      they drop out, last first, so the centered hints always keep at least 16 px from the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! `yoinkd bench`: runs the normal pipeline for N seconds after a 3 s warm-up, samples the same
 //! 1 Hz `Stats` the daemon publishes, and prints averages, 95th percentiles and maxima, then one

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! A small MP4 reader: the track summary from `moov` and the Yoink metadata `uuid` box. It
 //! seeks over everything else and never reads `mdat`.

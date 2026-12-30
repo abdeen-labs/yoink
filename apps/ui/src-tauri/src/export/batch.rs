@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! A batch export on its own thread: the clips one after another, with the same preset and into
 //! the same folder, each checked when its turn comes and with throttled progress of its own. A

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Pure naming rules of the library: the daemon's generated file names, clip titles, clip ids of
 //! files without Yoink metadata, metadata times and the names of per-clip cache files.

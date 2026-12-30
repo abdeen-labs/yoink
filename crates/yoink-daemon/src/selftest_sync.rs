@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! `yoinkd selftest sync`: records a helper process that flashes a small window and plays a click
 //! at known times (architecture 11.6), saves the clip through the normal save path, decodes the

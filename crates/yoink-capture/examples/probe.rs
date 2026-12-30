@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Capture probe: drives `FrameSource` like the daemon's video thread, without an encoder, and
 //! measures what Windows Graphics Capture really delivers.

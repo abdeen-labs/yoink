@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The export panel (ui-spec 7, architecture 14.2): the chosen preset, the plans of every preset
 // for the current trim and mix, the destination, and the one export job with its progress.

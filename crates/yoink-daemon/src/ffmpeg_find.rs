@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Locating `ffmpeg.exe` for `selftest sync` without `yoink-export` (architecture 13.2, with the
 //! self-test's environment override in place of the settings path): `YOINK_FFMPEG` if set and

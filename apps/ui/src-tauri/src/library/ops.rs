@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! File operations: rename, delete to the Recycle Bin, reveal in Explorer (one file, or several
 //! grouped by folder), copy to the clipboard, open the clips folder.

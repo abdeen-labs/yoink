@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Saving a trim into the clip file itself (D-65): in place of the clip, where the parts
 //! outside the trim are gone for good, or as a new clip beside it. The picture and the sound

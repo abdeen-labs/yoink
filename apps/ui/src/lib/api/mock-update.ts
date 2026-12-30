@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The update half of the mock backend (D-57, ui-spec 4.3). Part of the mock chunk. An installed
 // copy on 0.1.0 is offered 0.2.0, whose notes are what waits under Unreleased in the bundled

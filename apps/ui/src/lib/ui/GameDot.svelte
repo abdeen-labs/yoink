@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The game dot (ui-spec 2.1, 5.2): an 8 px circle in the game's candy color (lib/game-color.ts);
   `Desktop` and unknown are --fg-2. Decoration: the game's name is in the text beside it.

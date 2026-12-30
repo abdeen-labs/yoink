@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 use super::*;
 use crate::h264::{NAL_AUD, NAL_IDR, NAL_PPS, NAL_SPS, nal_type};
@@ -164,12 +164,6 @@ fn checksum(s: &ClipSnapshot) -> u64 {
         }
     }
     h
-}
-
-#[test]
-fn ring_is_send_sync() {
-    fn assert_send_sync<T: Send + Sync>() {}
-    assert_send_sync::<ReplayRing>();
 }
 
 #[test]

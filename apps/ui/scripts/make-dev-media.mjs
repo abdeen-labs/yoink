@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Development only: writes synthetic media for the mock editor into apps/ui/.dev-media/
 // (git-ignored), using the FFmpeg on PATH. Run with `npm run dev:media`. Served by the dev

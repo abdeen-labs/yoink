@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! One export job on its own thread: the run with throttled progress, moving the result to a
 //! free name, the clipboard, and exactly one finished event (also if the job panics).

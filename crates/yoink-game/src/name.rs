@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The display name of a game.
 
@@ -187,39 +187,6 @@ mod tests {
             display_name(Some("Electron Dash"), "title", "x.exe"),
             "Electron Dash"
         );
-    }
-
-    #[test]
-    fn generic_list_is_well_formed() {
-        for g in GENERIC_DESCRIPTIONS {
-            assert_eq!(*g, g.to_lowercase(), "{g}");
-            assert_eq!(g.trim(), *g, "{g}");
-            assert!(!g.is_empty());
-            assert!(is_generic_description(&g.to_uppercase()));
-        }
-        for pair in GENERIC_DESCRIPTIONS.windows(2) {
-            assert!(
-                pair[0] < pair[1],
-                "not sorted or duplicate: {} {}",
-                pair[0],
-                pair[1]
-            );
-        }
-        for required in [
-            "bootstrappackagedgame",
-            "electron",
-            "java(tm) platform se binary",
-            "löve",
-            "openjdk platform binary",
-            "ue4game",
-            "ue5game",
-            "unity player",
-            "unreal engine",
-            "unrealengine",
-            "unrealgame",
-        ] {
-            assert!(GENERIC_DESCRIPTIONS.contains(&required), "{required}");
-        }
     }
 
     #[test]

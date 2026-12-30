@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The daemon's logger: a size-capped file (`logs\yoinkd.log`, one `.old` generation) and
 //! optionally stderr, behind one mutex. Also the panic hook.

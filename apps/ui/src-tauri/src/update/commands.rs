@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Tauri commands of the updater (architecture 17): all the page can do about updates. Errors
 //! reach the page as `{ code, message }`.

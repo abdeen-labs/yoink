@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Changing a few settings from outside the Settings view (the export panel's preferences).
 // Goes through the shared settings store, so these changes and the Settings view's share one

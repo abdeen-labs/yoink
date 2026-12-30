@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The wiring of [`crate::away`] on the main thread (architecture 11.4): session notifications
 //! (`WTSRegisterSessionNotification`, `WM_WTSSESSION_CHANGE`), power broadcasts

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The content of the card "Save this trim" (ui-spec 6.3, D-65): how long the clip is now and will
   be, and the two ways to save it, each with what it does beside its button. The safe one

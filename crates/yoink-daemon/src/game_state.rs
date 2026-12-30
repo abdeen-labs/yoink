@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The daemon's view of the current game (architecture 11.5, D-42): pure decisions, no system
 //! calls. [`GameState`] holds the current game and the game in its grace period and answers,

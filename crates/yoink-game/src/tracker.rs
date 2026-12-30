@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The current-game tracker: a state machine fed with foreground-window snapshots and a
 //! monotonic clock (architecture 11.5). All system access goes through [`ProcessProbe`].

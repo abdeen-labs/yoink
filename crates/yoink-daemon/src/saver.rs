@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Saving a clip (architecture 11.3): wait for the tracks to reach the hotkey time, snapshot the
 //! ring, write `<name>.mp4.part`, sync, rename. One save at a time, on a `yoink-saver` thread.

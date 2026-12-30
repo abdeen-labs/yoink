@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Test and probe helpers (hidden from the docs): test windows the probe and the hardware tests
 //! create, a frame-clock driver, and color verification that reads back only pixels inside the

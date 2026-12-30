@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   Exporting several clips (ui-spec 5.5): the content of the popover that the selection bar's
   Export… opens, laid out like the editor's export panel (7) at its width. The sizes as tiles,

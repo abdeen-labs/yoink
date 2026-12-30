@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Formatting helpers. Units are decimal (D-29): 1 MB = 1,000,000 bytes. Negative numbers use
 // the ASCII hyphen, as the spec writes them ("-12.0 dB").

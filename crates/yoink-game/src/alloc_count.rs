@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Test-only global allocator that counts allocations per thread, so tests can assert that a
 //! code path does not allocate.

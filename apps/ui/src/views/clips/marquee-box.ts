@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Geometry of the selection box in the library (ui-spec 5.5), as pure functions, checked by
 // `node src/views/clips/marquee.test.ts`.

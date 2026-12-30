@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The bounded outgoing queue of one client. A client that lets more than
 //! [`MAX_PENDING_MESSAGES`] messages or [`MAX_PENDING_BYTES`] bytes pile up is dropped, so a slow

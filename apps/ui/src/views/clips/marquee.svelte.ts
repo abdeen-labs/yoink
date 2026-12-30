@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Drawing a selection box over the library grid (ui-spec 5.5): a press anywhere in the grid that
 // moves a few pixels becomes a box, the grid scrolls while the pointer is near its top or

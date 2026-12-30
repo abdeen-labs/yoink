@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The export half of the mock backend: a small model of yoink-export's planner (enough for an
 // encoded row, a "fits already" row and a too-long row) and a simulated job with progress

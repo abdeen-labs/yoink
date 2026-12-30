@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Tauri commands of the settings page (architecture 14.3). Errors reach the page as
 //! `{ code, message }`. None of them talks to the recorder.

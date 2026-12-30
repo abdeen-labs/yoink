@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Which audio track is which: roles and names from the clip's Yoink metadata when it has them,
 //! else by position (Game, Comms, Mic; further tracks are `other`).

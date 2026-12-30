@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Checks of settings-apply.ts (the settings page's send queue), run by `npm run check` with
 // Node's type stripping. Timers are a hand-run fake clock; the recorder is a fake `send`.

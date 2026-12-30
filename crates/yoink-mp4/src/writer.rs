@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The clip writer: `ftyp`, `moov`, metadata `uuid`, `mdat`, written front to back in one pass.
 //! The sample bytes come from a [`SampleData`]: the snapshot's own arenas, or the file a clip is

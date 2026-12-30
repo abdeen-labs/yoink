@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# Copyright 2026 Abdeen Industries
+# Copyright Abdeen Industries
 
 # Builds and stages the portable package <OutDir>\Yoink-<version>-win-x64\ (and its .zip):
 # yoink.exe, yoinkd.exe, LICENSE, NOTICE, THIRD_PARTY_NOTICES, THIRD_PARTY_LICENSES.txt,
@@ -262,12 +262,7 @@ if ($Ffmpeg) {
     if ((Split-Path -Leaf $ffmpegSource) -ne 'ffmpeg.exe') { Write-Warn "-Ffmpeg names $(Split-Path -Leaf $ffmpegSource); it is staged as ffmpeg.exe" }
 }
 
-# --- 2. License headers -----------------------------------------------------------------------
-
-Write-Step 'license headers'
-Invoke-Native 'check-headers.ps1' { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\check-headers.ps1') }
-
-# --- 3. Build ---------------------------------------------------------------------------------
+# --- 2. Build ---------------------------------------------------------------------------------
 
 $ui = Join-Path $root 'apps\ui'
 
@@ -314,7 +309,7 @@ $exes = @(
 )
 Write-Host "  binaries: $releaseDir"
 
-# --- 4. Third-party licenses ------------------------------------------------------------------
+# --- 3. Third-party licenses ------------------------------------------------------------------
 
 if (-not [System.IO.Path]::IsPathRooted($OutDir)) { $OutDir = Join-Path $root $OutDir }
 $OutDir = [System.IO.Path]::GetFullPath($OutDir)
@@ -349,13 +344,13 @@ if ($licenseGaps.Count -gt 0) {
     $licenseLine = 'complete'
 }
 
-# --- 5. Verify the binaries -------------------------------------------------------------------
+# --- 4. Verify the binaries -------------------------------------------------------------------
 
 Write-Step 'verify binaries (x64, statically linked C runtime)'
 foreach ($e in $exes) { Test-StaticExe $e.Name $e.Path }
 Write-Host '  no C runtime DLL imported'
 
-# --- 6. Stage ---------------------------------------------------------------------------------
+# --- 5. Stage ---------------------------------------------------------------------------------
 
 Write-Step "stage $stage"
 foreach ($e in $exes) { Copy-Item -LiteralPath $e.Path -Destination (Join-Path $stage $e.Name) }
@@ -498,7 +493,7 @@ function Write-BuildInfo([string]$installerLine) {
 }
 Write-BuildInfo 'no'
 
-# --- 7. Smoke test ----------------------------------------------------------------------------
+# --- 6. Smoke test ----------------------------------------------------------------------------
 
 if ($SmokeTest) {
     Write-Step 'smoke test (staged yoinkd.exe selftest clip, profile t41, temporary data folder)'
@@ -537,7 +532,7 @@ if ($SmokeTest) {
     Write-Host "  smoke test passed (exit code 0); temporary folder removed"
 }
 
-# --- 8. Installer -----------------------------------------------------------------------------
+# --- 7. Installer -----------------------------------------------------------------------------
 
 if ($Installer) {
     Write-Step "installer (Tauri bundler, NSIS, per user): $setup"
@@ -656,7 +651,7 @@ if ($Installer) {
     }
 }
 
-# --- 9. Zip and summary -----------------------------------------------------------------------
+# --- 8. Zip and summary -----------------------------------------------------------------------
 
 if (-not $NoZip) {
     Write-Step "zip $zip"

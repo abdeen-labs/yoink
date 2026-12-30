@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <script lang="ts">
   import Keycap from './Keycap.svelte';
   import { splitCombo } from './keys';

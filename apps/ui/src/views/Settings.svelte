@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The settings page (ui-spec 8, 8.1): an index of sections that stays put, and one section at a
   time beside it, as cards under a heading that says what the section is about. No Save button: the

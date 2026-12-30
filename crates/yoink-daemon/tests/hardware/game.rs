@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Hardware tests of game detection in the daemon (architecture 11.5). The stand-in game is
 //! `yoinkd bench-animate-helper`: a small topmost window that never takes focus

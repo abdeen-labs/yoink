@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Checks of update-format.ts, run by `npm run check` with Node's type stripping. Times are built
 // in local time, so the checks hold in any time zone.

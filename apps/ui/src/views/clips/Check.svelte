@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The round check of the library (ui-spec 5.2, 5.5): on a thumbnail it adds the clip to the
   selection or takes it out, on a day header it does that for the whole day. A 24 px circle;

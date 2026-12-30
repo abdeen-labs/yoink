@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! A dedicated thread for the low-level keyboard hook. Windows calls a `WH_KEYBOARD_LL` hook
 //! synchronously, for every key press on the machine, on the thread that installed it; if that

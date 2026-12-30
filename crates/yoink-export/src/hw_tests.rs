@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! FFmpeg tests (`#[ignore = "hardware"]`). Run with
 //! `cargo test -p yoink-export -- --ignored --nocapture`. They skip with a message when FFmpeg

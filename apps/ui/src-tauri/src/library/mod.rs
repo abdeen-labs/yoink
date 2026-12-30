@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The clip library (ui-spec 5, architecture 14): scanning the clips directory, cached
 //! thumbnails and filmstrips made with FFmpeg, and the file operations (rename, Recycle Bin,

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A track's emblem (ui-spec 3, "Badge"): a rounded square with a tint of the track color and
   the track's icon in that color. Game `gamepad`, Comms `headset`, Mic `mic`; any further track

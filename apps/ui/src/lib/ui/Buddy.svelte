@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The buddy (ui-spec 2.5): a little flying saucer with a face on its dome, its beam on and a
   sparkle caught in it. The drawings of docs/design/buddy-*.svg, same path data; their colors

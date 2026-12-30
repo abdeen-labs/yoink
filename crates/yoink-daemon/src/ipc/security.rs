@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The pipe's security descriptor: a protected DACL with one entry, full access for the current
 //! user's SID. Nobody else (not even administrators or SYSTEM) may open the pipe.

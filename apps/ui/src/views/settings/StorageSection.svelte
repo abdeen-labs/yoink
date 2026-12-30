@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- Settings, Clips and sharing (ui-spec 8, 8.1): the size of shared copies, and the folders. -->
 <script lang="ts">
   import { onMount } from 'svelte';

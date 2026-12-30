@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Cross-checks against FFmpeg: a real H.264 + AAC clip is assembled into a `ClipSnapshot`,
 //! written with `write_clip` and verified with `ffprobe` and a full `ffmpeg` decode; the reader

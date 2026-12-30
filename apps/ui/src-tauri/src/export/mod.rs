@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Export from the editor (architecture 14.2, ui-spec 7): the defaults from the settings, plans
 //! for the export panel's presets, the folder dialog, and one export job at a time on its own

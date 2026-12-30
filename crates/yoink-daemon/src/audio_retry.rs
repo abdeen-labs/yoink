@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Starting the audio engine, and retrying it (architecture 11.4). When `AudioEngine::start`
 //! fails, the pipeline records video with three empty tracks; the supervisor then tries again

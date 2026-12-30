@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A two-column readout (the settings page's Performance table): `small` labels in --fg-1, `num`
   values right-aligned in a fixed-width column so a changing value never moves anything. Not a

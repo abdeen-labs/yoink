@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! What `selftest sync` and its helper process share: the event schedule, the click waveform and
 //! the line protocol on the helper's stdout. Pure.

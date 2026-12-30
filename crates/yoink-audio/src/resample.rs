@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Streaming stereo resampler with 4-point, third-order Hermite interpolation (D-12).
 //!

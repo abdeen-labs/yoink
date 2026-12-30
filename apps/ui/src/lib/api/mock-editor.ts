@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The editor half of the mock backend. `?mock=editor|editor-noffmpeg|editor-silent|editor-long|
 // editor-edited|editor-missing|editor-export` opens the editor on a clip whose media are real files

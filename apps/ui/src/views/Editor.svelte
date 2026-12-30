@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- The clip editor (ui-spec 6): notices, the preview card and the timeline card (transport,
      lanes, footer), the export panel's card at the right when it is open, and the bar of a share
      over the preview (5.6); its header lives in the top bar (EditorHeader). Owns the preview engine, whose frame callback writes the

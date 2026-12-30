@@ -37,7 +37,7 @@ one type: checking GitHub releases for updates and downloading the installer on 
 | `crates/yoink-daemon` | `yoinkd.exe`: recording pipeline, IPC server, self-tests, benchmark |
 | `apps/ui` | `yoink.exe`: Svelte 5 + TypeScript (`src/`, design tokens in `src/styles/`) and Tauri Rust backend (`src-tauri/`, updater in `src-tauri/src/update/`) |
 | `apps/ui/src-tauri/installer`, `tauri.installer.conf.json` | NSIS installer hooks and installer-only Tauri bundle config |
-| `scripts` | Gate (`check.ps1`), header check, packaging, license bundle generator, FFmpeg fetcher, changelog/release CLI, real-window smoke test, save-sound synthesizer |
+| `scripts` | Gate (`check.ps1`), packaging, license bundle generator, FFmpeg fetcher, changelog/release CLI, real-window smoke test, save-sound synthesizer |
 | `CHANGELOG.md` | User-facing changelog; source for GitHub release notes, in-app update notes, and **What's new** |
 
 ### Design documents
@@ -104,16 +104,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
 
 Steps executed in order (fail-fast):
 
-1. License header check (`scripts\check-headers.ps1`)
-2. Changelog validation (`node scripts/changelog.mjs check`): validates `CHANGELOG.md` format,
+1. Changelog validation (`node scripts/changelog.mjs check`): validates `CHANGELOG.md` format,
    confirms its newest release matches `Cargo.toml` and `apps/ui/package.json`, and runs script
    unit tests
-3. `cargo fmt --all --check`
-4. `npm ci` in `apps\ui` (when `node_modules` is missing or older than `package-lock.json`)
-5. `npm run check` (`svelte-check`, TypeScript check, and UI unit tests)
-6. `npm run build`
-7. `cargo clippy --workspace --all-targets -- -D warnings`
-8. `cargo test --workspace`
+2. `cargo fmt --all --check`
+3. `npm ci` in `apps\ui` (when `node_modules` is missing or older than `package-lock.json`)
+4. `npm run check` (`svelte-check`, TypeScript check, and UI unit tests)
+5. `npm run build`
+6. `cargo clippy --workspace --all-targets -- -D warnings`
+7. `cargo test --workspace`
 
 ## Hardware tests
 
@@ -203,7 +202,7 @@ Installed copies can never be redirected or debugged via environment variables.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-Checks license headers, builds both release binaries (`cargo build --release --locked -p yoink-daemon`
+Builds both release binaries (`cargo build --release --locked -p yoink-daemon`
 and `npm run tauri -- build --no-bundle --ci -- --locked`, running `npm ci` first if needed),
 generates `THIRD_PARTY_LICENSES.txt` via `scripts\licenses.mjs`, verifies both binaries are x64 with
 no dynamic CRT imports, stages `dist\Yoink-<version>-win-x64\`, and zips it. Makes no network
@@ -377,8 +376,7 @@ node scripts/save-sounds.mjs --check
 ```
 
 Verifies generated audio matches the committed WAVs (omit `--check` to regenerate). Excluded from
-the gate because different Node versions can differ by 1 LSB. Unit tests in
-`crates\yoink-shell\src\sound.rs` verify format, length, loudness, silent endpoints, and pitch.
+the gate because different Node versions can differ by 1 LSB.
 
 Do not adjust sounds by numbers alone—audition candidates by ear before replacing WAV files.
 
@@ -596,14 +594,15 @@ Deadlock and Ready or Not) and fresh installation on a second PC.
 ## Rules for changes
 
 - `scripts\check.ps1` must pass before merging.
-- Every source file must begin with the SPDX header in its language's comment syntax:
+- Tests check real behavior: what the code does when it runs.
+- Source files start with this header, in their language's comment syntax and without a year:
 
   ```rust
   // SPDX-License-Identifier: MPL-2.0
-  // Copyright 2026 Abdeen Industries
+  // Copyright Abdeen Industries
   ```
 
-  Every `Cargo.toml` and `package.json` must declare `MPL-2.0`. Enforced by the gate.
+  `Cargo.toml` and `package.json` files declare `MPL-2.0`.
 - New third-party dependencies require justification and an entry in
   [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). Only permissive licenses are allowed.
 - Do not copy code from GPL projects or any studied reference clippers.

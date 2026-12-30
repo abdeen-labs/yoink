@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A sticker (ui-spec 3, "Sticker"): a tiny loud pill, --bg-0 text on a candy color, turned a few
   degrees. Only on export tiles (ui-spec 7), which place it. Its words are part of the tile's

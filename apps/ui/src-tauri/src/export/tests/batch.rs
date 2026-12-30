@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Batch export tests: the order and names of the files, items that fail, cancel, the shared job
 //! slot, the clipboard, exactly one finished event, the checks at start and the wire shapes.

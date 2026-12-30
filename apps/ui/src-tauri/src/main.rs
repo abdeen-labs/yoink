@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! `yoink.exe`: the Yoink window (clip library, editor, settings). Started on demand; talks to
 //! the daemon over its named pipe and exits when the window closes.

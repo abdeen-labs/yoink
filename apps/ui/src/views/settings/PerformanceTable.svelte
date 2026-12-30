@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The recorder's numbers in Settings, Performance (ui-spec 8), once a second while `live` and only
   while the search shows the table. It is searched like a row (8.1), by its labels, and a component

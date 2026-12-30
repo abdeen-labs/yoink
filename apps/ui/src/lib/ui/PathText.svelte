@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A folder or file path on one line with a middle ellipsis: the root (`D:\`, `\\server\share\`)
   always shows, then as much of the middle as fits, then `\` and the last name from its first

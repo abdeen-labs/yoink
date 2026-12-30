@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The system folder and file dialogs: the shell's `IFileOpenDialog`, owned by the app window
 //! (no dialog plugin). Used by the settings page (`pick_folder`, `pick_file`) and the export

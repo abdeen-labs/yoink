@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Helpers shared by the hardware tests: a counting allocator, a stdout logger, temp dirs,
 //! FFmpeg discovery, NV12 test textures and ADTS wrapping.

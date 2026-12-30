@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Updates as runes state (D-57, ui-spec 4.3): the Rust side's update status, read once and then
 // followed through `update.status` events, the actions the page can ask for, and the one-time

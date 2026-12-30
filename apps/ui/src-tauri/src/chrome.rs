@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The window's chrome (ui-spec 4, D-49). The window has no native title bar: it is built with
 //! `decorations(false)` and `shadow(true)`, so Windows still draws its shadow, rounds its corners

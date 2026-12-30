@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // At most one request in flight, the latest input sent next: used for the Settings page's buffer
 // estimate, which follows every step of a slider without piling requests up behind each other.

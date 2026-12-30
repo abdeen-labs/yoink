@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The update card (ui-spec 4.3), inside the popover of the top bar's Update pill and of Settings,
   About's `Update…`: the new version, its release notes, and what can be done about it. An

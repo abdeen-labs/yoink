@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The library half of the mock backend: clip fixtures for every library state, and thumbnails
 // and filmstrips drawn at run time on a canvas as flat rectangles in the colors of the design

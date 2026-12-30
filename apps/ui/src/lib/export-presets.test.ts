@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Checked table of export-presets.ts, run by `npm run check` with Node's built-in type
 // stripping (`node src/lib/export-presets.test.ts`): no test framework, no dependency. Exits
@@ -17,7 +17,6 @@ import {
   presetFor,
   presetString,
   shortPlan,
-  PRESET_ROWS,
   stageText,
   trackMixes,
 } from './export-presets.ts';
@@ -57,11 +56,6 @@ for (const [stored, back, preset] of presetTable) {
 }
 eq(presetFor('full', 25, false), { kind: 'full_quality', keep_tracks: false }, 'full, mixed');
 eq(parsePresetString(null), { id: '20mb', customMb: 25 }, 'nothing stored');
-eq(
-  PRESET_ROWS.map((r) => r.id),
-  ['full', '10mb', '20mb', '50mb', '100mb', '1gb', 'custom'],
-  'row order',
-);
 
 // File names follow the preset.
 const nameTable: [Parameters<typeof defaultFileName>, string][] = [

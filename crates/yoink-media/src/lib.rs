@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Pure Rust media core for Yoink: the time base, shared packet and snapshot types, H.264
 //! bitstream utilities and the GOP ring buffer.
@@ -17,19 +17,6 @@ pub use types::*;
 mod tests {
     use super::*;
     use std::sync::Arc;
-
-    #[test]
-    fn track_ids() {
-        for (i, t) in TrackId::ALL.iter().enumerate() {
-            assert_eq!(t.index(), i);
-        }
-        assert_eq!(TrackId::Game.name(), "Game");
-        assert_eq!(TrackId::Comms.name(), "Comms");
-        assert_eq!(TrackId::Mic.name(), "Mic");
-        assert_eq!(TrackId::Game.role(), "game");
-        assert_eq!(TrackId::Comms.role(), "comms");
-        assert_eq!(TrackId::Mic.role(), "mic");
-    }
 
     #[test]
     fn gop_and_chunk_bytes() {

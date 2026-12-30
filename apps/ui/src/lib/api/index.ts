@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Picks the Backend: Tauri commands inside the app, fixtures in a plain browser. Both are
 // loaded with a dynamic import, so the mock is a separate chunk that the app never loads.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Pipeline supervision on the main thread every 250 ms (architecture 11.4): restart with
 //! back-off after a video failure (capture failed, device lost, capture item closed) or a failed

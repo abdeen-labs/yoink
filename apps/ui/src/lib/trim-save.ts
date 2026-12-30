@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Saving a trim into the clip file (ui-spec 6.3, D-65), as pure functions: whether it can be
 // done now, and what the card says about it. No runtime imports besides other pure modules, so

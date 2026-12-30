@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! `selftest-sync-helper`: the process that `selftest sync` records as the game. It shows a black
 //! 160 x 160 window 64 px from the top-left corner of the primary display, keeps a shared-mode

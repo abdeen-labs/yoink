@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! `WM_DISPLAYCHANGE` (architecture 11.4). The message arrives several times for one change, so
 //! it is debounced on the 250 ms tick ([`Debounce`]): the first tick at least 1 s after the last

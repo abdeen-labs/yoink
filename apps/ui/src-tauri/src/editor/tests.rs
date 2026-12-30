@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Editor tests. The plain ones write small clips with `yoink-mp4` (synthetic H.264 and AAC
 //! bytes that are never decoded) into temporary folders. The `hardware` one generates a real clip

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- The Update pill in the top bar (ui-spec 4.3), left of the recorder status, while a newer
      version is available to a copy that checks. Opens the update card. -->
 <script lang="ts">

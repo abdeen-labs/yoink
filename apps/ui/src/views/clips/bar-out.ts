@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // How a floating bar leaves (ui-spec 5.5): the way it came, backward. It lifts a little, then
 // sinks and fades. Put it on the element the view places the bar with, as `out:barOut`: Svelte

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // End-to-end smoke test of the real window (yoink.exe) with the real recorder (yoinkd.exe).
 //

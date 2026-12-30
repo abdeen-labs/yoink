@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Client tests against an in-test named-pipe server that speaks the protocol with
 //! `yoink_proto` types. No real daemon is involved.

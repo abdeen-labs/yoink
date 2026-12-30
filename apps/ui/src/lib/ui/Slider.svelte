@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <script lang="ts" module>
   /** Maps values to the fraction of travel (0..1) and back, for non-linear sliders. */
   export interface SliderScale {

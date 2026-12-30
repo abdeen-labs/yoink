@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Media tools for the library and editor: thumbnail, per-track audio, waveform peaks and the
 //! filmstrip sprite. Each runs FFmpeg under the common rules with a 60 s limit and writes through

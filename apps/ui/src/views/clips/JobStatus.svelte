@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   What a floating bar shows while clips are exported or shared, and afterwards (ui-spec 5.5,
   5.6), as the parts of a FloatingBar. Exporting: which clip, the progress bar and Stop, which

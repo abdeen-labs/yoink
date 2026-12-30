@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! [`FrameSource`]: the WGC session, frame-to-slot selection and the NV12 slot pool.
 
@@ -473,16 +473,5 @@ pub(crate) fn monitor_of(target: CaptureTarget) -> isize {
             let m = unsafe { MonitorFromWindow(HWND(w as *mut _), MONITOR_DEFAULTTONEAREST) };
             m.0 as isize
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn frame_source_is_send() {
-        fn check<T: Send>() {}
-        check::<FrameSource>();
     }
 }

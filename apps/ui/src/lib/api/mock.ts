@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // A Backend with fixtures, used when the page runs in a plain browser (`npm run dev`).
 // `?mock=buffering|game|sound-only|paused|waiting|starting|error|nodaemon` selects the recorder

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The hotkeys' rows in Settings, Recording (ui-spec 8, 8.1): the one that saves a clip, its mode, and the optional one
   that opens the clips folder. Capture in either field suspends both hotkeys, so pressing one only sets it; leaving

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The editor footer's hints (ui-spec 6.2) are secondary: they drop out, last first, before they
 // would touch the selection text on the left or the size on the right.

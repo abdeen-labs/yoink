@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The `PATH` Windows holds now (D-45): the machine's and the user's `Path` values from the
 //! registry, environment references expanded. A running process keeps the `PATH` it started

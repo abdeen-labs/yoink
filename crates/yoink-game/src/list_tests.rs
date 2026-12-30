@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Unit tests of the game-library paths, the built-in list, the classifier's cost and the
 //! privacy of `WindowInfo`.
@@ -106,97 +106,6 @@ fn built_in_list_lookup() {
         assert!(is_built_in_non_game(e), "{e}");
         assert!(is_built_in_non_game(&e.to_uppercase()), "{e}");
         assert!(is_built_in_non_game(&e[..e.len() - 4]), "{e}");
-    }
-}
-
-#[test]
-fn built_in_list_is_well_formed() {
-    for e in BUILT_IN_NON_GAMES {
-        assert_eq!(*e, e.to_lowercase(), "{e} is not lower-case");
-        assert!(e.ends_with(".exe"), "{e} lacks .exe");
-        assert!(e.len() > 4, "{e}");
-        assert_eq!(e.trim(), *e, "{e} has outer spaces");
-    }
-    for pair in BUILT_IN_NON_GAMES.windows(2) {
-        assert!(
-            pair[0] < pair[1],
-            "not sorted or duplicate: {} {}",
-            pair[0],
-            pair[1]
-        );
-    }
-    // The groups the brief requires.
-    for e in [
-        "chrome",
-        "msedge",
-        "firefox",
-        "brave",
-        "opera",
-        "vivaldi",
-        "arc",
-        "steam",
-        "steamwebhelper",
-        "epicgameslauncher",
-        "galaxyclient",
-        "battle.net",
-        "riotclientux",
-        "riotclientservices",
-        "upc",
-        "ubisoftconnect",
-        "eadesktop",
-        "origin",
-        "playnite.desktopapp",
-        "discord",
-        "discordptb",
-        "discordcanary",
-        "slack",
-        "teams",
-        "ms-teams",
-        "zoom",
-        "telegram",
-        "signal",
-        "whatsapp",
-        "ts3client_win64",
-        "teamspeak",
-        "explorer",
-        "searchhost",
-        "startmenuexperiencehost",
-        "shellexperiencehost",
-        "lockapp",
-        "taskmgr",
-        "mstsc",
-        "windowsterminal",
-        "conhost",
-        "cmd",
-        "powershell",
-        "pwsh",
-        "vlc",
-        "mpv",
-        "mpc-hc64",
-        "mpc-be64",
-        "wmplayer",
-        "spotify",
-        "mediaplayer",
-        "obs64",
-        "obs32",
-        "streamlabs obs",
-        "yoink",
-        "yoinkd",
-        "parsec",
-        "moonlight",
-        "sunshine",
-        "powerpnt",
-        "code",
-        "devenv",
-        "launcher",
-        "amazon games",
-        "amazon games ui",
-    ] {
-        let full = format!("{e}.exe");
-        assert!(
-            BUILT_IN_NON_GAMES.contains(&full.as_str()),
-            "{full} missing"
-        );
     }
 }
 

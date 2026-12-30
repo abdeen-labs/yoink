@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Routing: which process goes to which track, and which process-loopback feeds to open
 //! (architecture 8.3). [`plan`] is a pure function of the process table, the session-holding pids

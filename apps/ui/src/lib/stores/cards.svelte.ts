@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The cards that open over the window (ui-spec 3, Card): reading matter that a button anywhere
 // in the window asks for. At most one is open; `shell/Cards.svelte` draws it.

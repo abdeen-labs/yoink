@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The tooltip attachment. One shared tooltip (Tooltip.svelte, mounted once by the app) shows the
 // text of whichever element asked last: after --t-tooltip-delay of hover, or at once on

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- The export progress bar (ui-spec 7.1), in the editor's export panel and the library's
      selection bar (5.5): a 10 px pill on --bg-4 filled in --accent, the width following with a
      200 ms linear transition, and a sparkle riding on the leading end of the fill, outlined in

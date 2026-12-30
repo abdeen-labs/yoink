@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! `paint_toast` into an off-screen 32-bit DIB; pixels are read back and checked.
 

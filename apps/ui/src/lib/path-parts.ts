@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Splitting a Windows path for a one-line middle ellipsis (PathText): the root always shows,
 // then as much of the middle as fits, then `\` and the last name. Pure, so Node tests it.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! What the updater keeps between runs: `update.json` in the local data folder holds when the
 //! last check succeeded and the newer version it found, so a window opened again within the

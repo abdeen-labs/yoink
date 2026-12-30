@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The capture pipeline: clock, GPU device, ring, video thread and audio engine (architecture
 //! 11.2). One `Pipeline` is one run; a restart builds a new one (new clock, new empty ring).

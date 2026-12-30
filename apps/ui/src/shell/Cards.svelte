@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The cards that open over the window (ui-spec 3, Card), drawn once for the whole window so the
   button that asks for one can be anywhere, also in a popover that closes meanwhile: the fix

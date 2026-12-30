@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The tray icon and its menu (ui-spec 9) on the main thread, and the save feedback entry points
 //! of [`App`].

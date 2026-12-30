@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   Development-only component gallery (open the dev build at #gallery). Every component in every
   variant and state on the real backgrounds, the type roles, the icons and the color tokens,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Tauri commands of the library. Each one moves its work off the UI thread; errors reach the
 //! page as `{ code, message }`.

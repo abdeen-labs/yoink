@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Cache upkeep (architecture 14.1, D-44). Everything under `cache\` can be made again from the
 //! clips, so it is pruned, never backed up:

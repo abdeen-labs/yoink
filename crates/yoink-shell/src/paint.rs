@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Painting the toast with GDI (ui-spec 10). Layout at 96 DPI (300 x 64), scaled to the
 //! monitor's DPI: the mark, 28 px, at x 16..44 and centered vertically (y 18..46), in the accent

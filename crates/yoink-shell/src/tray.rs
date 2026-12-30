@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The notification-area icon (ui-spec 9): add, update, re-add after an Explorer restart, decode
 //! its callback messages, remove on drop.

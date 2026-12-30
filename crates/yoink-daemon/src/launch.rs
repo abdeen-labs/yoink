@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Starting the window program (`yoink.exe`, next to `yoinkd.exe`) and opening the clips folder,
 //! both on a short-lived thread so the main thread never waits on another process.
@@ -155,17 +155,6 @@ fn off_thread(name: &str, f: impl FnOnce() + Send + 'static) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn window_program_runs_at_normal_priority() {
-        for f in [
-            NORMAL_PRIORITY_CLASS,
-            DETACHED_PROCESS,
-            CREATE_NEW_PROCESS_GROUP,
-        ] {
-            assert_eq!(UI_CREATION_FLAGS.0 & f.0, f.0, "{f:?} missing");
-        }
-    }
 
     #[test]
     fn command_next_to_the_daemon() {

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A settings row bound to the store: its inline status is the store's status for `paths`
   ("Recording restarted", "Not applied: …") unless the section gives its own, and while focus is in

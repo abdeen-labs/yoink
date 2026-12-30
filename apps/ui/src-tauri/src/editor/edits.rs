@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The per-clip edit state, `edits\<clip_id>.json` (architecture 14): loaded leniently, saved
 //! atomically, and removed when it equals the untouched state.

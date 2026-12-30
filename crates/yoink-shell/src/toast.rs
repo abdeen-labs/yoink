@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The "Yoinked!" toast (ui-spec 10, architecture 11.3, D-17): a small opaque popup that
 //! never takes focus, lets clicks through to whatever is under it (layered + transparent, alpha

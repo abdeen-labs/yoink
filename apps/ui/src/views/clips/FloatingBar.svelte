@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A pill floating over a view (ui-spec 5.5, 5.6): the library's selection bar, and the bar of a
   share in the editor. The view places it; the pill rises into place once as it appears, and leaves

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Checks of game-color.ts, run by `npm run check` with Node's type stripping. The expected
 // values are worked out by hand from the rule in ui-spec 2.1.

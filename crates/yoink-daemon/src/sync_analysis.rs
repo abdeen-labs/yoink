@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The pure part of `selftest sync`: where the helper window lands in the encoded picture, onset
 //! detection on the decoded brightness series and the Game track envelope, the per-event errors,

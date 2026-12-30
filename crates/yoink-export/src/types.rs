@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Types that cross to the UI. All are serde with snake_case fields; enums are internally tagged
 //! with `"kind"`.

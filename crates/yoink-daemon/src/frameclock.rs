@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Constant-frame-rate clock arithmetic of the video thread (architecture 7.2, D-08). Pure.
 

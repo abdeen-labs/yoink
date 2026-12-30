@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The path guard of the file operations: rename, delete and copy accept only clip files inside
 //! the clips directory, exactly where the scan finds them. Nothing else can be reached.

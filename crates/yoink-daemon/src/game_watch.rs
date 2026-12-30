@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Game detection in the daemon (architecture 11.5): the `yoink-game` tracker, how it is fed on
 //! the main thread, and what its events do. The decisions themselves are pure and live in

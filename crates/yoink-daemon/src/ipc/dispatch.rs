@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Request routing on the main thread, without side effects: the `hello` rule, method names,
 //! params. [`route`] turns a request into a typed [`Call`] (or the error to answer with); the

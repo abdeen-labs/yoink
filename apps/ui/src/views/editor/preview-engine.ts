@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // The editor's preview (architecture 14.1). Plain TypeScript with no framework state: the muted
 // <video> is the master clock, each audio track plays in its own <audio> element routed through

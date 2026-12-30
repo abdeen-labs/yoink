@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Hardware tests of the Media Foundation AAC encoder, including the measurement of
 //! `AAC_ENCODER_DELAY`. Run on the dev machine with

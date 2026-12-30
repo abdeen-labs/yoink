@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- The editor header in the top bar (ui-spec 6.1): back to Clips; 16 px on, the game dot and the
      clip's name (click to rename, library clips only) with its metadata under it, both lines
      centered in the bar; at the right a status slot, Show in folder, Save…, Share and Export….

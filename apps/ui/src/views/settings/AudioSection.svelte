@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   Settings, Audio (ui-spec 8, 8.1): one card per track, then the audio bitrate. The meters run
   only while `live` (the section is on screen): the page subscribes to `meters` then and

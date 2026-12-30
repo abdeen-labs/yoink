@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   One settings row (ui-spec 8): what it is at the left (the label in `label` --fg-0, optional help in
   `small` --fg-1) and the control at the right, or under it when the control needs the whole width

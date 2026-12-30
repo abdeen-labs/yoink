@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   One clip in the library grid (ui-spec 5.2): thumbnail with the duration pill, title, and the
   game dot with the time and size line. Hovering a clip with a cached filmstrip scrubs through

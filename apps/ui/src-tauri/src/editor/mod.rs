@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The clip editor's backend (ui-spec 6, architecture 14 and 14.1): opening a clip (its library
 //! entry, tracks and saved edit state), the per-track preview audio and the waveform peaks

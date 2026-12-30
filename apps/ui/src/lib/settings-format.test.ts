@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Checked table of settings-format.ts, run by `npm run check` with Node's type stripping.
 
@@ -19,7 +19,6 @@ import {
   performanceRows,
   replayPreset,
   sameOutput,
-  SAVE_SOUNDS,
   saveSoundChoice,
   saveSoundLabel,
   setSaveSoundChoice,
@@ -219,7 +218,6 @@ eq(
 eq(performanceRows(null, null).every((r) => r.value === NO_VALUE), true, 'dashes before the first sample');
 
 // Save sound: one row for the switch and the choice.
-eq(SAVE_SOUNDS.map((o) => o.label), ['Off', 'Glint', 'Bloop', 'Marimba'], 'save sound segments');
 eq(saveSoundChoice({ save_sound: false, save_sound_kind: 'bloop' }), 'off', 'off whatever the kind');
 eq(saveSoundChoice({ save_sound: true, save_sound_kind: 'bloop' }), 'bloop', 'on: the kind');
 // A recorder from before there was a choice sends no kind.

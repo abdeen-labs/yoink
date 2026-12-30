@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! Export tests. The plain ones use small synthetic clips (written with `yoink-mp4`, never
 //! decoded), a stand-in for FFmpeg's run and a stand-in for the clipboard: no process is

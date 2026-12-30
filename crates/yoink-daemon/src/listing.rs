@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The listing methods: `audio.capture_devices`, `audio.render_devices`, `audio.sessions`,
 //! `displays.list` and `encoders.list`. They may take tens of milliseconds, so the daemon runs

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A card that opens over the window (ui-spec 3, Card): a title, a Close button and a body that
   scrolls when it is taller than the window allows. It is a native modal dialog, so the window

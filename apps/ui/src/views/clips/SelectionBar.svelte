@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   The selection bar of the library (ui-spec 5.5): a pill floating at the bottom of the grid.
   With clips selected it says how many and how large they are, and holds what can be done to all

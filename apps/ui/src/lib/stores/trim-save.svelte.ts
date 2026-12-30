@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 // Saving the open clip's trim into its file for good, or as a new clip (ui-spec 6.3, D-65): what
 // the card needs to know, and the save itself. While it runs the edits are locked like during

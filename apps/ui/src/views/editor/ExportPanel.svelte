@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!-- The export panel (ui-spec 7, 7.1): a 380 px card at the right of the editor that slides in
      once. The head; the sizes, audio and destination sections (they scroll when the window is too
      short); the action area pinned to the bottom. Plans are asked for 150 ms after the trim, the

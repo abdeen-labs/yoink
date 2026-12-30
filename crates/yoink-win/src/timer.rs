@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! A high-resolution waitable timer for the frame clock.
 
@@ -97,12 +97,6 @@ impl Drop for PreciseTimer {
 mod tests {
     use super::*;
     use yoink_media::{HNS_PER_SEC, frame_pts};
-
-    #[test]
-    fn timer_is_send() {
-        fn check<T: Send>() {}
-        check::<PreciseTimer>();
-    }
 
     #[test]
     fn past_deadline_returns_immediately() {

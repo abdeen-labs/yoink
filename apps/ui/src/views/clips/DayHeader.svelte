@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright 2026 Abdeen Industries -->
+     Copyright Abdeen Industries -->
 <!--
   A day header of the library grid (ui-spec 5.1): the day in title-s and, 8 px after it, the
   number of clips of that day in a pill. The day's text alone names the group (`id`); the count

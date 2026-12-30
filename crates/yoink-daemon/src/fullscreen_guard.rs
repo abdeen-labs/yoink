@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! The fullscreen guard (D-59): a game in true exclusive fullscreen owns its display and sends
 //! its picture straight to it, around the desktop compositor. Windows Graphics Capture then

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright 2026 Abdeen Industries
+// Copyright Abdeen Industries
 
 //! What the tray shows (ui-spec 9), derived from the recorder status by pure functions: the icon
 //! state and tooltip, the menu model, and the one-sentence reason a save cannot start.
