@@ -7,6 +7,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { formatBytes, formatDurationPrecise } from '../../lib/format';
+  import { cropWeight } from '../../lib/crop';
   import { editor } from '../../lib/stores/editor.svelte';
   import Keys from '../../lib/ui/Keys.svelte';
   import { hintsThatFit } from '../../lib/footer-fit';
@@ -14,9 +15,11 @@
   const range = $derived(editor.range);
   const selection = $derived(Math.max(0, range.out_s - range.in_s));
   const duration = $derived(editor.duration);
-  /** Full quality is a stream copy: the clip's bytes in proportion to the selection. */
+  /** Full quality: the clip's bytes in proportion to the selection, less what a crop leaves out. */
   const estimate = $derived(
-    editor.open && duration > 0 ? formatBytes((editor.open.clip.bytes * selection) / duration) : null,
+    editor.open && duration > 0
+      ? formatBytes(((editor.open.clip.bytes * selection) / duration) * cropWeight(editor.model.crop, editor.size))
+      : null,
   );
 
   let footerEl: HTMLElement | undefined = $state();

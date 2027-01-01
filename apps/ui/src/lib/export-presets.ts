@@ -112,10 +112,12 @@ export function planLine(row: ExportPlanRow | null, id: PresetId, keepTracks: bo
   if (!row.ok) return { text: row.message, warn: true };
   const p = row.plan;
   if (id === 'full') {
-    if (!keepTracks) return { text: 'Original video · mixed audio', warn: false };
+    // Only a crop encodes the video at full quality.
+    const video = p.video.copy ? 'Original video' : 'Cropped video';
+    if (!keepTracks) return { text: `${video} · mixed audio`, warn: false };
     const n = p.audio.tracks;
     const tracks = n === 0 ? 'no audio' : n === 1 ? '1 track' : `${n} separate tracks`;
-    return { text: `Original video · ${tracks}`, warn: false };
+    return { text: `${video} · ${tracks}`, warn: false };
   }
   if (p.video.copy) return { text: 'Already fits · video copied', warn: false };
   return {

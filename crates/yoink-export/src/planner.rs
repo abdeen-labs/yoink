@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use yoink_mp4::{ClipInfo, TrackInfo, TrackKind};
 
-use crate::{AudioPlan, ExportError, ExportPlan, ExportRequest, FfmpegCaps, Preset, VideoPlan};
+use crate::{
+    AudioPlan, CropRect, ExportError, ExportPlan, ExportRequest, FfmpegCaps, Preset, VideoPlan,
+};
 
 /// Shortest exportable range.
 pub(crate) const MIN_RANGE_S: f64 = 0.1;
@@ -40,6 +42,10 @@ const FPS_BPP: f64 = 0.06;
 const HEIGHT_BPP: f64 = 0.04;
 /// Heights tried after the source height.
 const HEIGHTS: [u32; 6] = [1440, 1080, 720, 540, 480, 360];
+/// Smallest width and height of a crop (smaller only when the picture itself is).
+const MIN_CROP: u32 = 160;
+/// Highest bitrate planned for a cropped video that is encoded at full quality.
+const MAX_CROP_BPS: f64 = 200_000_000.0;
 /// Limiter at the end of every multi-input mix (-1 dBFS, no auto-level, look-ahead delay
 /// compensated).
 pub(crate) const LIMITER: &str = "alimiter=limit=0.891:level=false:latency=true";
@@ -97,7 +103,7 @@ impl Encoder {
     }
 
     /// Codec arguments (without bitrate).
-    fn args(self) -> &'static [&'static str] {
+    pub(crate) fn args(self) -> &'static [&'static str] {
         match self {
             Encoder::X264 => &[
                 "-c:v",
@@ -218,6 +224,9 @@ struct Audible {
 struct Ctx<'a> {
     info: &'a ClipInfo,
     video: &'a TrackInfo,
+    crop: Option<CropRect>,
+    /// What an encode starts from: the video track, or the cropped part of it.
+    picture: TrackInfo,
     /// Non-empty audio tracks of the file, by audio index.
     present_audio: Vec<u32>,
     audible: Vec<Audible>,
@@ -318,6 +327,51 @@ fn invalid(msg: impl Into<String>) -> ExportError {
     ExportError::InvalidRequest(msg.into())
 }
 
+/// `crop` with even edges, or `None` when it keeps the whole picture of `v`.
+pub(crate) fn fit_crop(v: &TrackInfo, crop: CropRect) -> Result<Option<CropRect>, ExportError> {
+    // 4:2:0 video has one color sample for two pixels each way.
+    let (w, h) = (v.width & !1, v.height & !1);
+    let c = CropRect {
+        x: crop.x & !1,
+        y: crop.y & !1,
+        width: crop.width & !1,
+        height: crop.height & !1,
+    };
+    let inside = |at: u32, size: u32, of: u32| {
+        size >= MIN_CROP.min(of) && size > 0 && at.checked_add(size).is_some_and(|end| end <= of)
+    };
+    if !inside(c.x, c.width, w) || !inside(c.y, c.height, h) {
+        return Err(invalid(format!(
+            "the crop {}x{} at {},{} does not fit the {}x{} picture",
+            crop.width, crop.height, crop.x, crop.y, v.width, v.height
+        )));
+    }
+    Ok((c.width < w || c.height < h).then_some(c))
+}
+
+/// The cropped part of `v` as a track of its own. Its bitrate falls with the square root of the
+/// area: the middle of a game's picture holds more detail than the rest, and the video is
+/// encoded a second time.
+pub(crate) fn cropped_track(v: &TrackInfo, c: CropRect) -> TrackInfo {
+    let area = |w: u32, h: u32| f64::from(w) * f64::from(h);
+    let share = (area(c.width, c.height) / area(v.width, v.height).max(1.0)).min(1.0);
+    TrackInfo {
+        width: c.width,
+        height: c.height,
+        bytes: (v.bytes as f64 * share.sqrt()) as u64,
+        ..v.clone()
+    }
+}
+
+/// The bitrate a cropped video is encoded at when there is no size to meet.
+pub(crate) fn crop_bitrate(picture: &TrackInfo) -> u64 {
+    (video_bitrate(picture).min(MAX_CROP_BPS) as u64).max(1)
+}
+
+pub(crate) fn crop_filter(c: CropRect) -> String {
+    format!("crop={}:{}:{}:{}", c.width, c.height, c.x, c.y)
+}
+
 fn validate<'a>(info: &'a ClipInfo, req: &ExportRequest) -> Result<Ctx<'a>, ExportError> {
     let video = info
         .tracks
@@ -408,9 +462,15 @@ fn validate<'a>(info: &'a ClipInfo, req: &ExportRequest) -> Result<Ctx<'a>, Expo
         return Err(invalid("the output has no file name"));
     }
     let part = part_path(&req.output);
+    let crop = match req.crop {
+        Some(c) => fit_crop(video, c)?,
+        None => None,
+    };
     Ok(Ctx {
         info,
         video,
+        crop,
+        picture: crop.map_or_else(|| video.clone(), |c| cropped_track(video, c)),
         present_audio,
         audible,
         gains_unchanged,
@@ -494,7 +554,7 @@ fn name_args(k: usize, name: &str) -> Vec<String> {
     ]
 }
 
-fn color_args() -> Vec<String> {
+pub(crate) fn color_args() -> Vec<String> {
     strs(&[
         "-colorspace",
         "bt709",
@@ -520,7 +580,7 @@ pub(crate) fn build(
 ) -> Result<Built, ExportError> {
     let cx = validate(info, req)?;
     let plan = match req.preset {
-        Preset::FullQuality { keep_tracks } => (full_quality(&cx, keep_tracks), None),
+        Preset::FullQuality { keep_tracks } => full_quality(&cx, keep_tracks, caps, opts)?,
         Preset::TargetSize { bytes } => target_size(&cx, bytes, caps, opts)?,
     };
     Ok(Built {
@@ -555,7 +615,96 @@ fn copy_in(cx: &Ctx) -> (f64, Option<f64>) {
     (s, (s > 0.0).then_some(s))
 }
 
-fn full_quality(cx: &Ctx, keep_tracks: bool) -> ExportPlan {
+/// The encoder to use: the one `opts` asks for, else the preferred one.
+fn pick_encoder(caps: &FfmpegCaps, opts: &PlanOptions) -> Result<Encoder, ExportError> {
+    opts.encoder
+        .or_else(|| Encoder::preferred(caps))
+        .ok_or_else(|| ExportError::FfmpegUnusable("this FFmpeg has no H.264 encoder".into()))
+}
+
+/// Encoder arguments for an average of `bps`.
+pub(crate) fn encoder_args(enc: Encoder, bps: u64) -> Vec<String> {
+    let mut a = strs(enc.args());
+    a.extend([
+        "-b:v".to_owned(),
+        bps.to_string(),
+        "-maxrate".to_owned(),
+        (bps.saturating_mul(3) / 2).to_string(),
+        "-bufsize".to_owned(),
+        bps.saturating_mul(2).to_string(),
+    ]);
+    a
+}
+
+/// The parts of an encode, which `passes` puts together.
+struct Encode<'a> {
+    enc: Encoder,
+    bps: u64,
+    /// Filters of the picture, in order.
+    filters: Vec<String>,
+    /// The `-filter_complex` graph of the sound.
+    audio_filter: Option<String>,
+    /// Maps and codecs of the sound.
+    audio_out: Vec<String>,
+    passlog: &'a Path,
+}
+
+impl Encode<'_> {
+    /// Two passes with libx264, one with a hardware encoder.
+    fn two_pass(&self) -> bool {
+        self.enc == Encoder::X264
+    }
+
+    /// The argument lists for the part from the in point to the out point.
+    fn passes(self, cx: &Ctx) -> Vec<Vec<String>> {
+        let mut head = base_args(true);
+        head.extend(input_args(
+            (cx.trimmed && cx.in_s > 0.0).then_some(cx.in_s),
+            &cx.input,
+        ));
+        if cx.trimmed {
+            head.extend(strs(&["-t", &fmt_secs(cx.out_s - cx.in_s)]));
+        }
+        let mut video = strs(&["-map", "0:v:0"]);
+        if !self.filters.is_empty() {
+            video.extend(["-vf".to_owned(), self.filters.join(",")]);
+        }
+        video.extend(encoder_args(self.enc, self.bps));
+        let passlog = self.passlog.to_string_lossy().into_owned();
+
+        let mut passes = Vec::new();
+        if self.two_pass() {
+            let mut p1 = head.clone();
+            p1.extend(video.clone());
+            p1.extend(strs(&["-pass", "1", "-passlogfile", &passlog]));
+            p1.extend(color_args());
+            p1.extend(strs(&["-an", "-f", "null", "-"]));
+            passes.push(p1);
+        }
+        let two_pass = self.two_pass();
+        let mut p = head;
+        if let Some(g) = self.audio_filter {
+            p.extend(["-filter_complex".to_owned(), g]);
+        }
+        p.extend(video);
+        if two_pass {
+            p.extend(strs(&["-pass", "2", "-passlogfile", &passlog]));
+        }
+        p.extend(color_args());
+        p.extend(self.audio_out);
+        p.extend(mp4_out(&cx.output));
+        passes.push(p);
+        passes
+    }
+}
+
+/// The original video, copied; encoded at about its own quality when it is cropped.
+fn full_quality(
+    cx: &Ctx,
+    keep_tracks: bool,
+    caps: &FfmpegCaps,
+    opts: &PlanOptions,
+) -> Result<(ExportPlan, Option<Encoder>), ExportError> {
     let v = cx.video;
     let src_video = VideoPlan {
         copy: true,
@@ -566,9 +715,9 @@ fn full_quality(cx: &Ctx, keep_tracks: bool) -> ExportPlan {
         encoder: "copy".into(),
         two_pass: false,
     };
-    if keep_tracks && !cx.trimmed && cx.gains_unchanged {
+    if keep_tracks && !cx.trimmed && cx.crop.is_none() && cx.gains_unchanged {
         let bytes: u64 = cx.info.tracks.iter().map(|t| t.bytes).sum();
-        return ExportPlan {
+        let plan = ExportPlan {
             file_copy: true,
             video: src_video,
             audio: AudioPlan {
@@ -583,20 +732,21 @@ fn full_quality(cx: &Ctx, keep_tracks: bool) -> ExportPlan {
             estimated_bytes: bytes + FIT_OVERHEAD,
             passes: Vec::new(),
         };
+        return Ok((plan, None));
     }
 
-    let (in_s, ss) = copy_in(cx);
+    // A copied picture starts at a keyframe, an encoded one where it is asked to.
+    let (in_s, ss) = if cx.crop.is_some() {
+        (cx.in_s, None)
+    } else {
+        copy_in(cx)
+    };
     let out_s = cx.out_s;
     let range = out_s - in_s;
-    let mut args = base_args(true);
-    args.extend(input_args(ss, &cx.input));
-    if cx.trimmed {
-        args.extend(strs(&["-t", &fmt_secs(range)]));
-    }
-    let mut est = proportional(v.bytes, range, v.duration_s) + FIT_OVERHEAD as f64;
+    let mut est = FIT_OVERHEAD as f64;
     let mut filters = Vec::new();
-    let mut maps = strs(&["-map", "0:v:0"]);
-    let mut codecs = strs(&["-c:v", "copy"]);
+    let mut maps = Vec::new();
+    let mut codecs = Vec::new();
     let audio;
     if keep_tracks {
         let mut any_encoded = false;
@@ -674,22 +824,62 @@ fn full_quality(cx: &Ctx, keep_tracks: bool) -> ExportPlan {
             }
         }
     }
-    if !filters.is_empty() {
-        args.extend(["-filter_complex".to_owned(), filters.join(";")]);
-    }
-    args.extend(maps);
-    args.extend(codecs);
-    args.extend(mp4_out(&cx.output));
-    ExportPlan {
+    let audio_filter = (!filters.is_empty()).then(|| filters.join(";"));
+
+    let (video, encoder, passes) = if let Some(crop) = cx.crop {
+        let enc = pick_encoder(caps, opts)?;
+        let bps = opts
+            .video_bps
+            .unwrap_or_else(|| crop_bitrate(&cx.picture))
+            .max(1);
+        est += bps as f64 * range / 8.0;
+        maps.extend(codecs);
+        let encode = Encode {
+            enc,
+            bps,
+            filters: vec![crop_filter(crop)],
+            audio_filter,
+            audio_out: maps,
+            passlog: &opts.passlog,
+        };
+        let video = VideoPlan {
+            copy: false,
+            width: crop.width,
+            height: crop.height,
+            fps: cx.info.fps,
+            bitrate_bps: bps,
+            encoder: enc.name().into(),
+            two_pass: encode.two_pass(),
+        };
+        (video, Some(enc), encode.passes(cx))
+    } else {
+        est += proportional(v.bytes, range, v.duration_s);
+        let mut args = base_args(true);
+        args.extend(input_args(ss, &cx.input));
+        if cx.trimmed {
+            args.extend(strs(&["-t", &fmt_secs(range)]));
+        }
+        if let Some(g) = audio_filter {
+            args.extend(["-filter_complex".to_owned(), g]);
+        }
+        args.extend(strs(&["-map", "0:v:0"]));
+        args.extend(maps);
+        args.extend(strs(&["-c:v", "copy"]));
+        args.extend(codecs);
+        args.extend(mp4_out(&cx.output));
+        (src_video, None, vec![args])
+    };
+    let plan = ExportPlan {
         file_copy: false,
-        video: src_video,
+        video,
         audio,
         in_s,
         out_s,
         duration_s: range,
         estimated_bytes: est as u64,
-        passes: vec![args],
-    }
+        passes,
+    };
+    Ok((plan, encoder))
 }
 
 /// Bitrates and ladder of a size target.
@@ -775,7 +965,7 @@ fn target_size(
 ) -> Result<(ExportPlan, Option<Encoder>), ExportError> {
     let v = cx.video;
     let range = cx.out_s - cx.in_s;
-    let b = budget(cx.info, v, range, bytes, !cx.audible.is_empty())?;
+    let b = budget(cx.info, &cx.picture, range, bytes, !cx.audible.is_empty())?;
     let pairs: Vec<(u32, f64)> = cx.audible.iter().map(|a| (a.index, a.gain)).collect();
     let mix = mix_chain(&pairs);
     let audio_tracks = u32::from(mix != Mix::None);
@@ -798,7 +988,7 @@ fn target_size(
             (Some(g.clone()), a)
         }
     };
-    let changes = b.fps != b.src_fps || b.height != v.height;
+    let changes = cx.crop.is_some() || b.fps != b.src_fps || b.height != v.height;
 
     // Video copy when nothing needs to change and the copy fits.
     if !changes && !opts.force_encode {
@@ -845,70 +1035,30 @@ fn target_size(
         }
     }
 
-    let enc = match opts.encoder {
-        Some(e) => e,
-        None => Encoder::preferred(caps).ok_or_else(|| {
-            ExportError::FfmpegUnusable("this FFmpeg has no H.264 encoder".into())
-        })?,
-    };
+    let enc = pick_encoder(caps, opts)?;
     let first_bps = if enc == Encoder::X264 {
         b.video_bps
     } else {
         b.video_bps * HW_FIRST_ATTEMPT
     };
     let video_bps = opts.video_bps.unwrap_or(first_bps.round() as u64).max(1);
-    let mut vf = Vec::new();
+    let mut vf: Vec<String> = cx.crop.map(crop_filter).into_iter().collect();
     if b.fps != b.src_fps {
         vf.push(format!("fps={}", b.fps));
     }
-    if b.height != v.height {
+    if b.height != cx.picture.height {
         vf.push(format!("scale=-2:{}:flags=lanczos", b.height));
     }
-    let mut head = base_args(true);
-    head.extend(input_args(
-        (cx.trimmed && cx.in_s > 0.0).then_some(cx.in_s),
-        &cx.input,
-    ));
-    if cx.trimmed {
-        head.extend(strs(&["-t", &fmt_secs(range)]));
-    }
-    let mut video = strs(&["-map", "0:v:0"]);
-    if !vf.is_empty() {
-        video.extend(["-vf".to_owned(), vf.join(",")]);
-    }
-    video.extend(strs(enc.args()));
-    video.extend([
-        "-b:v".to_owned(),
-        video_bps.to_string(),
-        "-maxrate".to_owned(),
-        (video_bps.saturating_mul(3) / 2).to_string(),
-        "-bufsize".to_owned(),
-        video_bps.saturating_mul(2).to_string(),
-    ]);
-    let passlog = opts.passlog.to_string_lossy().into_owned();
-
-    let mut passes = Vec::new();
-    let two_pass = enc == Encoder::X264;
-    if two_pass {
-        let mut p1 = head.clone();
-        p1.extend(video.clone());
-        p1.extend(strs(&["-pass", "1", "-passlogfile", &passlog]));
-        p1.extend(color_args());
-        p1.extend(strs(&["-an", "-f", "null", "-"]));
-        passes.push(p1);
-    }
-    let mut p = head;
-    if let Some(g) = &audio_filter {
-        p.extend(["-filter_complex".to_owned(), g.clone()]);
-    }
-    p.extend(video);
-    if two_pass {
-        p.extend(strs(&["-pass", "2", "-passlogfile", &passlog]));
-    }
-    p.extend(color_args());
-    p.extend(audio_out);
-    p.extend(mp4_out(&cx.output));
-    passes.push(p);
+    let encode = Encode {
+        enc,
+        bps: video_bps,
+        filters: vf,
+        audio_filter,
+        audio_out,
+        passlog: &opts.passlog,
+    };
+    let two_pass = encode.two_pass();
+    let passes = encode.passes(cx);
 
     let plan = ExportPlan {
         file_copy: false,

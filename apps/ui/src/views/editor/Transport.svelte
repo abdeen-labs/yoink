@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright Abdeen Industries -->
 <!-- The transport (ui-spec 6.1), 48 px, padding 0 16: the time at the left; in the center a
-     capsule with to-in, frame-back, play/pause, frame-forward, to-out and, 8 px on, loop; at the
-     right "Mix", the stereo master meter and the limiter dot. The time and meters are written to
+     capsule with to-in, frame-back, play/pause, frame-forward, to-out and, 8 px on, loop and crop;
+     at the right "Mix", the stereo master meter and the limiter dot. The time and meters are written to
      the DOM by the frame callback. -->
 <script lang="ts">
   import { formatDurationPrecise, formatTimecode } from '../../lib/format';
@@ -71,6 +71,14 @@
     <TransportButton icon="to-out" label="Go to out point" shortcut="End" {disabled} onclick={toOut} />
     <span class="gap"></span>
     <TransportButton icon="loop" label="Loop selection" pressed={editor.loop} onclick={() => (editor.loop = !editor.loop)} />
+    <TransportButton
+      icon="crop"
+      label="Crop"
+      shortcut="C"
+      pressed={editor.cropping}
+      disabled={disabled || editor.exportLocked}
+      onclick={() => editor.toggleCropping()}
+    />
   </div>
 
   <div class="mix">
@@ -87,7 +95,9 @@
   .transport {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
+    column-gap: var(--s-8);
     align-items: center;
+    container: transport / inline-size;
     height: var(--ed-transport-h);
     padding: 0 var(--s-16);
     flex: none;
@@ -129,6 +139,13 @@
 
   .mix-label {
     color: var(--fg-1);
+  }
+
+  /* The narrowest window with the export panel open has no room for it. */
+  @container transport (max-width: 560px) {
+    .mix-label {
+      display: none;
+    }
   }
 
   /* Two 96 x 4 pills, 3 px apart, in --fg-1 (the Meter's neutral tone) over --bg-4. */

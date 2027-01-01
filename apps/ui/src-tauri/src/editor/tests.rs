@@ -14,10 +14,12 @@ use yoink_media::{
     SampleRef, VideoParams, frame_pts, sample_pts,
 };
 use yoink_mp4::{ClipInfo, TrackInfo, TrackKind};
-use yoink_proto::{EditState, Paths, TrackRole, Trim};
+use yoink_proto::{Crop, EditState, Paths, TrackRole, Trim};
 
-use super::{Editor, edits, tracks};
+use super::{Editor, Edits, SaveProgress, edits, tracks};
+use crate::daemon::IpcErrorDto;
 use crate::export::Exporter;
+use crate::library::scan::ClipEntry;
 use crate::library::{Library, code};
 
 /// A temporary folder under `%TEMP%`, removed on drop.
@@ -547,7 +549,7 @@ fn refuses_paths_that_are_not_absolute_mp4_files() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Saving a trim into the file (D-65)
+// Saving a trim and a crop into the file (D-65)
 
 /// A clip of the library with a trim and a volume set in its saved edit.
 fn trimmed_clip(t: &TempDir, id: &str) -> (Arc<Library>, Arc<Editor>, PathBuf) {
@@ -582,6 +584,30 @@ const LAST: Trim = Trim {
     out_s: 1.8,
 };
 
+fn only_trim(trim: Trim) -> Edits {
+    Edits {
+        trim: Some(trim),
+        crop: None,
+    }
+}
+
+fn save_trim(
+    editor: &Editor,
+    exporter: &Exporter,
+    path: &Path,
+    trim: Trim,
+    as_new: bool,
+) -> Result<ClipEntry, IpcErrorDto> {
+    editor.save_clip(
+        exporter,
+        None,
+        path,
+        only_trim(trim),
+        as_new,
+        &mut |p: SaveProgress| panic!("progress {p:?} of a save that only copies"),
+    )
+}
+
 #[test]
 fn trim_saved_in_place() {
     let t = TempDir::new("trim-in-place");
@@ -589,17 +615,18 @@ fn trim_saved_in_place() {
     let (lib, editor, file) = trimmed_clip(&t, id);
     let exporter = Exporter::new(Arc::clone(&lib));
     let before = editor.open_blocking(&file).unwrap();
-    assert!(before.can_trim);
+    assert!(before.can_save);
     // A cache file of the clip as it was.
     let old_peaks = editor.peaks_file(&lib.source(&file, false).unwrap().stem, 0);
     std::fs::create_dir_all(old_peaks.parent().unwrap()).unwrap();
     std::fs::write(&old_peaks, b"old").unwrap();
 
-    let plan = editor.trim_plan(&file, LAST).unwrap();
+    let plan = editor.save_plan(&file, only_trim(LAST)).unwrap();
     assert!((plan.in_s - 1.0).abs() < 1e-6 && plan.out_s == 1.8 && plan.changes);
+    assert!(!plan.encodes);
     assert!((plan.duration_s - 2.0).abs() < 1e-6);
 
-    let clip = editor.trim_save(&exporter, &file, LAST, false).unwrap();
+    let clip = save_trim(&editor, &exporter, &file, LAST, false).unwrap();
     assert_eq!(Path::new(&clip.path), file);
     assert!((clip.duration_s - 0.8).abs() < 1e-6, "{}", clip.duration_s);
     assert!(clip.bytes < before.clip.bytes);
@@ -626,7 +653,7 @@ fn trim_saved_as_a_new_clip() {
     let exporter = Exporter::new(Arc::clone(&lib));
     let bytes = std::fs::read(&file).unwrap();
 
-    let a = editor.trim_save(&exporter, &file, LAST, true).unwrap();
+    let a = save_trim(&editor, &exporter, &file, LAST, true).unwrap();
     assert!(std::fs::read(&file).unwrap() == bytes, "the clip changed");
     assert_eq!(a.file_name, "Counter-Strike 2 2026-12-17 21-04-33 (2).mp4");
     assert_eq!(a.title, "Counter-Strike 2");
@@ -635,7 +662,7 @@ fn trim_saved_as_a_new_clip() {
     let open = editor.open_blocking(Path::new(&a.path)).unwrap();
     assert_eq!(open.edit.trim, None);
     assert_eq!(open.edit.tracks[1].gain_db, -6.0);
-    assert!(open.can_trim);
+    assert!(open.can_save);
     // The clip keeps its own trim.
     assert_eq!(editor.open_blocking(&file).unwrap().edit.trim, Some(LAST));
 
@@ -644,9 +671,7 @@ fn trim_saved_as_a_new_clip() {
         in_s: 0.0,
         out_s: 0.5,
     };
-    let b = editor
-        .trim_save(&exporter, Path::new(&a.path), half, true)
-        .unwrap();
+    let b = save_trim(&editor, &exporter, Path::new(&a.path), half, true).unwrap();
     assert_eq!(b.file_name, "Counter-Strike 2 2026-12-17 21-04-33 (3).mp4");
     assert_ne!(b.clip_id, a.clip_id);
     assert_eq!(lib.list().clips.len(), 3);
@@ -661,8 +686,7 @@ fn trims_that_are_not_saved() {
     let exporter = Exporter::new(Arc::clone(&lib));
     let bytes = std::fs::read(&file).unwrap();
     let refused = |path: &Path, in_s: f64, out_s: f64| {
-        editor
-            .trim_save(&exporter, path, Trim { in_s, out_s }, false)
+        save_trim(&editor, &exporter, path, Trim { in_s, out_s }, false)
             .unwrap_err()
             .code
     };
@@ -672,7 +696,7 @@ fn trims_that_are_not_saved() {
         in_s: 0.5,
         out_s: 2.0,
     };
-    assert!(!editor.trim_plan(&file, whole).unwrap().changes);
+    assert!(!editor.save_plan(&file, only_trim(whole)).unwrap().changes);
     for (a, b) in [
         (1.0, 1.0),
         (1.5, 0.5),
@@ -686,11 +710,11 @@ fn trims_that_are_not_saved() {
     let outside = t.path().join("elsewhere.mp4");
     std::fs::copy(&file, &outside).unwrap();
     assert_eq!(refused(&outside, 1.0, 1.5), code::OUTSIDE_LIBRARY);
-    assert!(!editor.open_blocking(&outside).unwrap().can_trim);
+    assert!(!editor.open_blocking(&outside).unwrap().can_save);
     let other = t.path().join("clips").join("other.mp4");
     write_clip(&other, "{}", [false; 3]);
     assert_eq!(refused(&other, 1.0, 1.5), "unsupported");
-    assert!(!editor.open_blocking(&other).unwrap().can_trim);
+    assert!(!editor.open_blocking(&other).unwrap().can_save);
     // While an export runs.
     let job = exporter.reserve().unwrap();
     assert_eq!(refused(&file, 1.0, 1.5), code::BUSY);
@@ -708,6 +732,93 @@ fn trims_that_are_not_saved() {
     }
     assert!(std::fs::read(&file).unwrap() == bytes, "the clip changed");
     assert_eq!(parts_in(file.parent().unwrap()), 0);
+    assert_eq!(editor.open_blocking(&file).unwrap().edit.trim, Some(LAST));
+    assert_eq!(exporter.running(), None);
+}
+
+const MIDDLE: Crop = Crop {
+    x: 656,
+    y: 0,
+    width: 608,
+    height: 1080,
+};
+
+#[test]
+fn a_crop_is_kept_with_the_edits() {
+    let t = TempDir::new("crop-edit");
+    let editor = Editor::new(Library::new(t.paths()));
+    let mut s = EditState::default_for("clip-1");
+    s.crop = Some(MIDDLE);
+    editor.save_edit("clip-1", s).unwrap();
+    assert_eq!(edits::load(&t.paths(), "clip-1").crop, Some(MIDDLE));
+}
+
+#[test]
+fn what_saving_a_crop_keeps() {
+    let t = TempDir::new("crop-plan");
+    let (_lib, editor, file) = trimmed_clip(&t, "5b0c7f2e-1d3a-4c5b-9e8f-0a1b2c3d4e63");
+    let plan = |trim, crop| editor.save_plan(&file, Edits { trim, crop });
+    // Exactly the trim: the picture is encoded, so it can start anywhere.
+    let p = plan(Some(LAST), Some(MIDDLE)).unwrap();
+    assert!(p.changes && p.encodes);
+    assert_eq!((p.width, p.height), (608, 1080));
+    assert!((p.in_s - 1.2).abs() < 1e-6 && p.out_s == 1.8, "{p:?}");
+    // No trim.
+    let p = plan(None, Some(MIDDLE)).unwrap();
+    assert!(p.in_s == 0.0 && (p.out_s - 2.0).abs() < 1e-6, "{p:?}");
+    // The whole picture is no crop.
+    let whole = Crop {
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1080,
+    };
+    let p = plan(Some(LAST), Some(whole)).unwrap();
+    assert!(!p.encodes && (p.in_s - 1.0).abs() < 1e-6, "{p:?}");
+    assert!(!plan(None, Some(whole)).unwrap().changes);
+    // Outside the picture.
+    let outside = Crop { x: 1400, ..MIDDLE };
+    assert_eq!(
+        plan(None, Some(outside)).unwrap_err().code,
+        "invalid_request"
+    );
+}
+
+#[test]
+fn a_crop_that_fails_leaves_the_clip() {
+    let t = TempDir::new("crop-fails");
+    let (lib, editor, file) = trimmed_clip(&t, "5b0c7f2e-1d3a-4c5b-9e8f-0a1b2c3d4e64");
+    let exporter = Exporter::new(Arc::clone(&lib));
+    let bytes = std::fs::read(&file).unwrap();
+    let no_ffmpeg = yoink_export::FfmpegCaps {
+        path: t.path().join("ffmpeg.exe"),
+        source: yoink_export::FfmpegSource::Setting,
+        version: "0".into(),
+        has_libx264: true,
+        has_nvenc: false,
+        has_amf: false,
+        has_qsv: false,
+        has_mf: false,
+    };
+    for as_new in [false, true] {
+        let edits = Edits {
+            trim: None,
+            crop: Some(MIDDLE),
+        };
+        editor
+            .save_clip(
+                &exporter,
+                Some(&no_ffmpeg),
+                &file,
+                edits,
+                as_new,
+                &mut |_| {},
+            )
+            .unwrap_err();
+    }
+    assert!(std::fs::read(&file).unwrap() == bytes, "the clip changed");
+    assert_eq!(parts_in(file.parent().unwrap()), 0);
+    assert_eq!(lib.list().clips.len(), 1);
     assert_eq!(editor.open_blocking(&file).unwrap().edit.trim, Some(LAST));
     assert_eq!(exporter.running(), None);
 }

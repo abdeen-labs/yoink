@@ -17,8 +17,8 @@ pub mod settings;
 pub mod status;
 
 pub use clip::{
-    ClipGame, ClipMetadata, ClipTrack, ClipVideo, DateTime, EditState, TrackEdit, TrackRole, Trim,
-    clip_relative_path, format_utc_iso, sanitize_file_component, uuid_v4_from_bytes,
+    ClipGame, ClipMetadata, ClipTrack, ClipVideo, Crop, DateTime, EditState, TrackEdit, TrackRole,
+    Trim, clip_relative_path, format_utc_iso, sanitize_file_component, uuid_v4_from_bytes,
 };
 pub use hotkey::{Hotkey, HotkeyError, Modifiers};
 pub use ipc::{

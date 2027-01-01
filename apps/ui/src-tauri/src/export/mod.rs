@@ -34,8 +34,8 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use yoink_export::{
-    AudioPlan, ExportError, ExportPlan, ExportRequest, ExportResult, FfmpegCaps, Preset, Progress,
-    Stage, TrackMix, TrimRange, VideoPlan,
+    AudioPlan, CropRect, ExportError, ExportPlan, ExportRequest, ExportResult, FfmpegCaps, Preset,
+    Progress, Stage, TrackMix, TrimRange, VideoPlan,
 };
 use yoink_mp4::ClipInfo;
 
@@ -112,6 +112,8 @@ pub struct ExportDefaults {
 pub struct PlansArgs {
     pub input: String,
     pub trim: Option<TrimRange>,
+    #[serde(default)]
+    pub crop: Option<CropRect>,
     pub tracks: Vec<TrackMix>,
     pub presets: Vec<Preset>,
 }
@@ -164,6 +166,8 @@ pub struct PlanRow {
 pub struct StartArgs {
     pub input: String,
     pub trim: Option<TrimRange>,
+    #[serde(default)]
+    pub crop: Option<CropRect>,
     pub tracks: Vec<TrackMix>,
     pub preset: Preset,
     pub file_stem: String,
@@ -260,6 +264,8 @@ pub struct BatchArgs {
 pub struct BatchItem {
     pub input: String,
     pub trim: Option<TrimRange>,
+    #[serde(default)]
+    pub crop: Option<CropRect>,
     pub tracks: Vec<TrackMix>,
     pub file_stem: String,
 }
@@ -428,6 +434,10 @@ pub(crate) struct Reserved<'a> {
 }
 
 impl Reserved<'_> {
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
     /// Set when the job should stop.
     pub(crate) fn cancel_flag(&self) -> &AtomicBool {
         &self.cancel
@@ -562,6 +572,7 @@ impl Exporter {
                     input: input.clone(),
                     output: output.clone(),
                     trim: args.trim,
+                    crop: args.crop,
                     tracks: args.tracks.clone(),
                     preset: *preset,
                 };
@@ -631,6 +642,7 @@ impl Exporter {
             input,
             output: work_output,
             trim: args.trim,
+            crop: args.crop,
             tracks: args.tracks,
             preset: args.preset,
         };

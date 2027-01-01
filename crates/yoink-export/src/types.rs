@@ -33,6 +33,19 @@ pub struct TrimRange {
     pub out_s: f64,
 }
 
+/// The part of the picture that is kept, in pixels of the clip's video.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CropRect {
+    /// Left edge.
+    pub x: u32,
+    /// Top edge.
+    pub y: u32,
+    /// Width.
+    pub width: u32,
+    /// Height.
+    pub height: u32,
+}
+
 /// Volume and mute of one audio track.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TrackMix {
@@ -53,6 +66,9 @@ pub struct ExportRequest {
     pub output: PathBuf,
     /// Trim, or the whole clip.
     pub trim: Option<TrimRange>,
+    /// Crop, or the whole picture. A cropped video is always encoded.
+    #[serde(default)]
+    pub crop: Option<CropRect>,
     /// Audio tracks to include; tracks not listed are left out.
     pub tracks: Vec<TrackMix>,
     /// What to make.

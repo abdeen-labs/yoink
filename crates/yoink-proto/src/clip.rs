@@ -289,6 +289,19 @@ pub struct Trim {
     pub out_s: f64,
 }
 
+/// The part of the picture that is kept, in pixels of the clip's video.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Crop {
+    /// Left edge.
+    pub x: u32,
+    /// Top edge.
+    pub y: u32,
+    /// Width.
+    pub width: u32,
+    /// Height.
+    pub height: u32,
+}
+
 /// Editor settings for one audio track.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct TrackEdit {
@@ -328,6 +341,8 @@ pub struct EditState {
     pub clip_id: String,
     /// Trim, or `None` when untrimmed.
     pub trim: Option<Trim>,
+    /// Crop, or `None` for the whole picture.
+    pub crop: Option<Crop>,
     /// Per-track settings, Game, Comms, Mic.
     pub tracks: Vec<TrackEdit>,
 }
@@ -339,6 +354,12 @@ impl Default for EditState {
 }
 
 lenient_struct!(Trim { in_s, out_s });
+lenient_struct!(Crop {
+    x,
+    y,
+    width,
+    height
+});
 
 impl<'de> Deserialize<'de> for TrackEdit {
     /// Lenient except for `role`, which must be present and known.
@@ -356,15 +377,16 @@ impl<'de> Deserialize<'de> for TrackEdit {
     }
 }
 
-lenient_struct!(EditState { version, clip_id, trim } lists { tracks });
+lenient_struct!(EditState { version, clip_id, trim, crop } lists { tracks });
 
 impl EditState {
-    /// The untouched state of a clip: no trim, three tracks at 0 dB.
+    /// The untouched state of a clip: no trim, no crop, three tracks at 0 dB.
     pub fn default_for(clip_id: &str) -> EditState {
         EditState {
             version: 1,
             clip_id: clip_id.to_owned(),
             trim: None,
+            crop: None,
             tracks: TrackRole::ALL.into_iter().map(TrackEdit::neutral).collect(),
         }
     }
@@ -372,12 +394,13 @@ impl EditState {
     /// Returns a copy with `version` 1, exactly the tracks Game, Comms, Mic in that order (the
     /// first entry for each role is kept, missing ones are added at 0 dB), gains clamped to
     /// -60..=12 (NaN becomes 0), and a trim with negative or non-finite times or
-    /// `out_s <= in_s` dropped.
+    /// `out_s <= in_s` and a crop without an area dropped.
     pub fn sanitized(mut self) -> EditState {
         self.version = 1;
         self.trim = self.trim.filter(|t| {
             t.in_s.is_finite() && t.out_s.is_finite() && t.in_s >= 0.0 && t.out_s > t.in_s
         });
+        self.crop = self.crop.filter(|c| c.width > 0 && c.height > 0);
         let old = std::mem::take(&mut self.tracks);
         self.tracks = TrackRole::ALL
             .into_iter()
@@ -587,6 +610,7 @@ mod tests {
     #[test]
     fn edit_state_round_trip() {
         let v = json!({ "version": 1, "clip_id": "abc", "trim": { "in_s": 2.5, "out_s": 21.0 },
+            "crop": { "x": 656, "y": 0, "width": 608, "height": 1080 },
             "tracks": [ { "role": "game", "gain_db": 0.0, "muted": false, "solo": false },
                         { "role": "comms", "gain_db": -6.0, "muted": false, "solo": false },
                         { "role": "mic", "gain_db": 3.0, "muted": true, "solo": false } ] });
@@ -598,7 +622,7 @@ mod tests {
         let d = EditState::default_for("abc");
         assert_eq!(
             serde_json::to_value(&d).unwrap(),
-            json!({ "version": 1, "clip_id": "abc", "trim": null,
+            json!({ "version": 1, "clip_id": "abc", "trim": null, "crop": null,
                 "tracks": [ { "role": "game", "gain_db": 0.0, "muted": false, "solo": false },
                             { "role": "comms", "gain_db": 0.0, "muted": false, "solo": false },
                             { "role": "mic", "gain_db": 0.0, "muted": false, "solo": false } ] })
@@ -611,6 +635,7 @@ mod tests {
     fn edit_state_sanitized() {
         let e: EditState = serde_json::from_value(json!({
             "version": 3, "clip_id": "c", "trim": { "in_s": 5.0, "out_s": 5.0 },
+            "crop": { "x": 10, "y": 10, "width": 0, "height": 400 },
             "tracks": [
                 { "role": "mic", "gain_db": 40.0, "muted": true },
                 { "role": "weird", "gain_db": 1.0 },
@@ -625,6 +650,7 @@ mod tests {
         let s = e.sanitized();
         assert_eq!(s.version, 1);
         assert_eq!(s.trim, None);
+        assert_eq!(s.crop, None);
         let roles: Vec<_> = s.tracks.iter().map(|t| t.role).collect();
         assert_eq!(roles, TrackRole::ALL);
         assert_eq!(s.tracks[0].gain_db, -60.0);

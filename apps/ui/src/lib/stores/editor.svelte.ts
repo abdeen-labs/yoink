@@ -11,11 +11,13 @@ import {
   backend,
   BackendError,
   type ClipOpen,
+  type Crop,
   type EditState,
   type FilmstripInfo,
   type PeaksDto,
   type TrackRole,
 } from '../api';
+import { aspectOf, largestCrop, moveCrop, normalizeCrop, ratioOf, resizeCrop, wholePicture, type Aspect, type Size } from '../crop';
 import {
   audibleLanes,
   GAIN_MAX_DB,
@@ -51,7 +53,7 @@ function sameModel(a: EditModel, b: EditModel): boolean {
 }
 
 function clone(m: EditModel): EditModel {
-  return { trim: m.trim ? { ...m.trim } : null, lanes: m.lanes.map((l) => ({ ...l })) };
+  return { trim: m.trim ? { ...m.trim } : null, crop: m.crop ? { ...m.crop } : null, lanes: m.lanes.map((l) => ({ ...l })) };
 }
 
 class Editor {
@@ -60,7 +62,7 @@ class Editor {
   open: ClipOpen | null = $state.raw(null);
   /** Opening failed: the message, and whether it was a missing development media folder. */
   error: { message: string; code: string } | null = $state(null);
-  model: EditModel = $state.raw({ trim: null, lanes: [] });
+  model: EditModel = $state.raw({ trim: null, crop: null, lanes: [] });
   canUndo = $state(false);
   canRedo = $state(false);
   /** Lane (track position) the keyboard acts on. */
@@ -69,10 +71,14 @@ class Editor {
   playing = $state(false);
   /** Ctrl+E: the export panel is open. */
   exportOpen = $state(false);
-  /** An export runs: trim, gains, mute, solo, undo and redo are locked (ui-spec 7). */
+  /** Crop mode: the preview shows the whole picture with the crop's frame on it. */
+  cropping = $state(false);
+  /** The shape the crop's frame is held to. */
+  aspect: Aspect = $state('free');
+  /** An export runs: trim, crop, gains, mute, solo, undo and redo are locked (ui-spec 7). */
   exportLocked = $state(false);
-  /** A trim is being saved into the file (trim-save): nothing can be exported meanwhile. */
-  savingTrim = $state(false);
+  /** Edits are being saved into the file (clip-save): nothing can be exported meanwhile. */
+  savingClip = $state(false);
   /** Timeline: first visible second and pixels per second (null: the whole clip fits). */
   viewStart = $state(0);
   pps: number | null = $state(null);
@@ -124,6 +130,11 @@ class Editor {
     return this.model.trim ?? { in_s: 0, out_s: this.duration };
   }
 
+  /** Size of the clip's picture. */
+  get size(): Size {
+    return { width: this.open?.width ?? 0, height: this.open?.height ?? 0 };
+  }
+
   get audible(): boolean[] {
     return audibleLanes(this.model.lanes);
   }
@@ -152,6 +163,7 @@ class Editor {
     this.mediaError = null;
     this.fallback = false;
     this.exportOpen = false;
+    this.cropping = false;
     this.playing = false;
     this.viewStart = 0;
     this.pps = null;
@@ -173,7 +185,7 @@ class Editor {
     if (gen !== this.generation) return;
     this.open = open;
     this.ffmpegMissing = !open.ffmpeg;
-    this.model = modelFrom(open.tracks, open.edit, open.duration_s);
+    this.model = modelFrom(open.tracks, open.edit, open.duration_s, open);
     this.audio = open.tracks.map((t) => (t.empty ? { state: 'ready', value: null } : { state: 'loading' }));
     this.peaks = open.tracks.map((t) =>
       t.empty ? { state: 'ready', value: { per_second: 100, values: [] } } : { state: 'loading' },
@@ -183,7 +195,8 @@ class Editor {
       'info',
       `clip_open ${open.clip.file_name}: ${open.duration_s.toFixed(3)} s, ${open.width}x${open.height} @ ${open.fps}, ` +
         `${open.video_codec}, tracks [${open.tracks.map((t) => `${t.index}:${t.role}${t.empty ? '(empty)' : ''}`).join(', ')}], ` +
-        `ffmpeg ${open.ffmpeg}, trim ${open.edit.trim ? `${open.edit.trim.in_s}-${open.edit.trim.out_s}` : 'none'}`,
+        `ffmpeg ${open.ffmpeg}, trim ${open.edit.trim ? `${open.edit.trim.in_s}-${open.edit.trim.out_s}` : 'none'}, ` +
+        `crop ${this.model.crop ? `${this.model.crop.width}x${this.model.crop.height}` : 'none'}`,
     );
     this.fetchProducts(open, gen);
   }
@@ -247,6 +260,7 @@ class Editor {
     this.open = null;
     this.error = null;
     this.exportOpen = false;
+    this.cropping = false;
     this.playing = false;
   }
 
@@ -294,6 +308,7 @@ class Editor {
     const next = clone(this.model);
     fn(next);
     next.trim = normalizeTrim(next.trim, this.duration);
+    next.crop = normalizeCrop(next.crop, this.size);
     if (!sameModel(next, this.model)) {
       this.model = next;
       this.scheduleSave();
@@ -308,6 +323,7 @@ class Editor {
     if (!prev) return;
     this.redoStack.push(clone(this.model));
     this.model = prev;
+    this.aspect = aspectOf(prev.crop);
     this.syncHistory();
     this.scheduleSave();
   }
@@ -319,6 +335,7 @@ class Editor {
     if (!next) return;
     this.undoStack.push(clone(this.model));
     this.model = next;
+    this.aspect = aspectOf(next.crop);
     this.syncHistory();
     this.scheduleSave();
   }
@@ -385,6 +402,48 @@ class Editor {
   }
 
   // -------------------------------------------------------------------------------------------
+  // Crop
+
+  /** The crop button and C. */
+  toggleCropping(): void {
+    if (!this.open || (this.exportLocked && !this.cropping)) return;
+    this.end();
+    this.cropping = !this.cropping;
+    if (this.cropping) this.aspect = aspectOf(this.model.crop);
+  }
+
+  /** The frame: the crop, or the whole picture without one. */
+  get frame(): Crop {
+    return this.model.crop ?? wholePicture(this.size);
+  }
+
+  setCrop(crop: Crop | null): void {
+    this.change((m) => {
+      m.crop = crop;
+    });
+  }
+
+  clearCrop(): void {
+    this.setCrop(null);
+    this.aspect = 'free';
+  }
+
+  /** Holds the frame to a shape, as large as the picture allows; `free` leaves it as it is. */
+  setAspect(aspect: Aspect): void {
+    if (this.exportLocked) return;
+    this.aspect = aspect;
+    const ratio = ratioOf(aspect);
+    if (ratio !== null) this.setCrop(largestCrop(ratio, this.size, this.model.crop));
+  }
+
+  /** The arrow keys: moves the frame, or with `resize` its right and bottom edges. */
+  nudgeCrop(dx: number, dy: number, resize: boolean): void {
+    const c = this.frame;
+    if (!resize) this.setCrop(moveCrop(c, dx, dy, this.size));
+    else this.setCrop(resizeCrop(c, dx !== 0 ? 'e' : 's', dx, dy, this.size, ratioOf(this.aspect)));
+  }
+
+  // -------------------------------------------------------------------------------------------
   // Saving
 
   private scheduleSave(): void {
@@ -426,7 +485,7 @@ class Editor {
       const l = (i >= 0 ? m.lanes[i] : undefined) ?? neutralLane();
       return { role, gain_db: l.gain_db, muted: l.muted, solo: l.solo };
     });
-    return { version: open.edit.version || 1, clip_id: open.clip.clip_id, trim: m.trim ? { ...m.trim } : null, tracks };
+    return { version: open.edit.version || 1, clip_id: open.clip.clip_id, trim: m.trim ? { ...m.trim } : null, crop: m.crop ? { ...m.crop } : null, tracks };
   }
 
   // -------------------------------------------------------------------------------------------

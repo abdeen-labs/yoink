@@ -10,6 +10,15 @@ instructions.
 
 ## [Unreleased]
 
+### Added
+
+- **Cropping:** Press `C` in the editor or click the crop button beside Loop, then drag the frame or
+  pick 16:9, 9:16, 1:1, or 4:5. The crop is saved with your other edits and applied when you share
+  or export.
+- **Save…** writes a crop into the clip too, on its own or together with a trim: as a new clip or
+  over the original. Overwriting permanently deletes everything outside the crop. A crop encodes the
+  video again and needs FFmpeg; saving just a trim is still instant and lossless.
+
 ### Fixed
 
 - Sharing just the Yoink window in a Discord call now includes the sound of the clip you play.

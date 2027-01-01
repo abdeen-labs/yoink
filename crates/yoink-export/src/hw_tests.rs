@@ -21,8 +21,8 @@ use yoink_mp4::{ClipInfo, TrackKind, read_clip_info};
 use crate::process::SPAWNED_PIDS;
 use crate::runner::test_hooks::FIRST_ATTEMPT_SCALE;
 use crate::{
-    ExportError, ExportRequest, ExportResult, FfmpegCaps, Preset, Progress, Stage, TrackMix,
-    TrimRange,
+    CropRect, ExportError, ExportRequest, ExportResult, FfmpegCaps, Preset, Progress, Stage,
+    TrackMix, TrimRange,
 };
 
 const FLASH_S: f64 = 4.5;
@@ -222,6 +222,7 @@ impl Env {
             input: self.clip.clone(),
             output: self.dir.join(out),
             trim: trim.map(|(in_s, out_s)| TrimRange { in_s, out_s }),
+            crop: None,
             tracks,
             preset,
         }
@@ -1090,4 +1091,63 @@ fn hw_kept_track_boost_limited() {
     assert!((c_out - c_src).abs() <= 0.001);
     let info = read_clip_info(&r.output).unwrap();
     assert_eq!(audio_tracks(&info).len(), 3);
+}
+
+/// A cropped export at full quality: the part asked for, from exactly the in point, in sync with
+/// the copied sound.
+#[test]
+#[ignore = "hardware"]
+fn hw_crop() {
+    let Some(e) = env("crop") else { return };
+    let mut hw = e.caps.clone();
+    hw.has_libx264 = false;
+    for (name, caps) in [("crop.mp4", &e.caps), ("crop-hw.mp4", &hw)] {
+        let mut r = e.req(
+            name,
+            Preset::FullQuality { keep_tracks: true },
+            Some((3.3, 8.0)),
+            all_tracks(),
+        );
+        r.crop = Some(CropRect {
+            x: 400,
+            y: 40,
+            width: 360,
+            height: 640,
+        });
+        let (res, seen) = e.run_with(caps, &r, None);
+        let res = res.unwrap_or_else(|e| panic!("export failed: {e} {:?}", e.details()));
+        check_progress(&seen);
+        let info = read_clip_info(&r.output).unwrap();
+        let v = &info.tracks[0];
+        assert_eq!((v.width, v.height), (360, 640));
+        assert_eq!(audio_tracks(&info).len(), 3);
+        let (flash, click) = (e.flash_time(&r.output), e.click_time(&r.output, 0));
+        println!(
+            "{}: flash at {flash:.4} s, click at {click:.4} s",
+            res.plan.video.encoder
+        );
+        let frame = 1.0 / 60.0;
+        assert!((flash - 1.2).abs() <= frame + 1e-6, "{flash}");
+        assert!((flash - click).abs() <= frame + 1e-6, "{click}");
+        assert!((info.duration_s - 4.7).abs() < 0.05, "{}", info.duration_s);
+
+        // The picture is that part of the clip's.
+        let gray = |file: &Path, at: &str, crop: &str| {
+            let vf = format!("{crop}scale=36:64,format=gray");
+            let args = ["-v", "error", "-ss", at, "-i", &file.to_string_lossy()];
+            let out = ["-frames:v", "1", "-vf", &vf, "-f", "rawvideo", "pipe:1"];
+            e.ff(&[&args[..], &out[..]].concat()).stdout
+        };
+        let got = gray(&r.output, "2", "");
+        let want = gray(&e.clip, "5.3", "crop=360:640:400:40,");
+        assert_eq!((got.len(), want.len()), (36 * 64, 36 * 64));
+        let off = got
+            .iter()
+            .zip(&want)
+            .map(|(a, b)| f64::from(a.abs_diff(*b)))
+            .sum::<f64>()
+            / got.len() as f64;
+        println!("mean difference {off:.2}");
+        assert!(off < 5.0, "{off}");
+    }
 }

@@ -175,6 +175,7 @@ impl Batch {
             input,
             output: self.dir.join(format!("{stem}.yoink-{id}-{n}.mp4")),
             trim: item.trim,
+            crop: item.crop,
             tracks: item.tracks,
             preset: self.preset,
         };

@@ -19,6 +19,7 @@ import {
   type BatchResult,
   type BatchStartArgs,
   type ClipEntry,
+  type Crop,
   type ExportPlanRow,
   type TrackMix,
   type Trim,
@@ -50,8 +51,9 @@ const PREPARE_AT_ONCE = 4;
 export interface BatchClip {
   clip: ClipEntry;
   trim: Trim | null;
+  crop: Crop | null;
   tracks: TrackMix[];
-  /** It was trimmed or its sound changed in the editor. */
+  /** It was trimmed or cropped or its sound changed in the editor. */
   edited: boolean;
   /** Its saved edits have been read. */
   opened: boolean;
@@ -66,6 +68,7 @@ export type BatchKind = 'export' | 'share';
 /** The part of a clip that is exported or shared, and how its tracks are mixed. */
 export interface ClipEdit {
   trim: Trim | null;
+  crop: Crop | null;
   tracks: TrackMix[];
 }
 
@@ -101,12 +104,12 @@ function stemOf(c: ClipEntry): string {
 /** What the editor saved for a clip (the whole clip as recorded when it saved nothing). */
 async function savedEdit(path: string): Promise<ClipEdit & { edited: boolean }> {
   const o = await backend.clipOpen(path);
-  const model = modelFrom(o.tracks, o.edit, o.duration_s);
+  const model = modelFrom(o.tracks, o.edit, o.duration_s, o);
   const tracks = trackMixes(
     model.lanes,
     o.tracks.map((t) => t.index),
   );
-  return { trim: model.trim, tracks, edited: !isUntouched(model) };
+  return { trim: model.trim, crop: model.crop, tracks, edited: !isUntouched(model) };
 }
 
 export function shareSource(c: ClipEntry): ShareSource {
@@ -216,6 +219,7 @@ class BatchExport {
     this.clips = readable.map((clip) => ({
       clip,
       trim: null,
+      crop: null,
       tracks: [],
       edited: false,
       opened: false,
@@ -258,10 +262,10 @@ class BatchExport {
         if (path === undefined) return;
         const current = this.clips.find((c) => c.clip.path === path);
         if (!current) continue;
-        let { trim, tracks, edited } = current;
+        let { trim, crop, tracks, edited } = current;
         if (!current.opened) {
           try {
-            ({ trim, tracks, edited } = await savedEdit(path));
+            ({ trim, crop, tracks, edited } = await savedEdit(path));
           } catch (e) {
             if (gen !== this.gen) return;
             // Gone or damaged since the listing: left out like a file that cannot be read.
@@ -274,7 +278,7 @@ class BatchExport {
         }
         let rows: ExportPlanRow[];
         try {
-          rows = await backend.exportPlans({ input: path, trim, tracks, presets });
+          rows = await backend.exportPlans({ input: path, trim, crop, tracks, presets });
         } catch (e) {
           if (gen !== this.gen) return;
           const err = BackendError.from(e);
@@ -284,7 +288,7 @@ class BatchExport {
         }
         if (gen !== this.gen) return;
         this.clips = this.clips.map((c) =>
-          c.clip.path === path ? { ...c, trim, tracks, edited, opened: true, rows: PRESET_ROWS.map((_, i) => rows[i] ?? null) } : c,
+          c.clip.path === path ? { ...c, trim, crop, tracks, edited, opened: true, rows: PRESET_ROWS.map((_, i) => rows[i] ?? null) } : c,
         );
       }
     };
@@ -367,6 +371,7 @@ class BatchExport {
       items: fitting.map((c) => ({
         input: c.clip.path,
         trim: c.trim ? { ...c.trim } : null,
+        crop: c.crop ? { ...c.crop } : null,
         tracks: c.tracks.map((t) => ({ ...t })),
         file_stem: defaultFileName(stemOf(c.clip), this.presetId, this.customMb),
       })),
@@ -405,8 +410,14 @@ class BatchExport {
     for (const s of sources) {
       if (this.stopping) break;
       try {
-        const { trim, tracks } = s.live?.() ?? (await savedEdit(s.path));
-        items.push({ input: s.path, trim: trim ? { ...trim } : null, tracks: tracks.map((t) => ({ ...t })), file_stem: s.stem });
+        const { trim, crop, tracks } = s.live?.() ?? (await savedEdit(s.path));
+        items.push({
+          input: s.path,
+          trim: trim ? { ...trim } : null,
+          crop: crop ? { ...crop } : null,
+          tracks: tracks.map((t) => ({ ...t })),
+          file_stem: s.stem,
+        });
         titles.push(s.title);
       } catch (e) {
         const err = BackendError.from(e);

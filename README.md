@@ -39,8 +39,8 @@ free software under the Mozilla Public License 2.0.
 - **One-click Share:** Compresses a clip (with your edits) to fit Discord and copies it straight to
   your clipboard. Shared copies stay out of your exports folder and expire after 24 hours.
 - **Non-destructive editor:** Per-track waveforms, gain sliders, mute, and solo, plus frame-by-frame
-  scrubbing, trimming, and undo/redo. Edits save alongside the clip without modifying the original
-  file unless you choose to save a trim directly.
+  scrubbing, trimming, cropping, and undo/redo. Edits save alongside the clip without modifying the
+  original file unless you choose to save a trim or crop directly.
 - **Export to file size:** Export at Full quality, or target 10 MB, 20 MB, 50 MB, 100 MB, 1 GB, or a
   custom size. Yoink calculates the resolution, frame rate, and bitrate to hit the target and
   verifies the output size.
@@ -57,8 +57,8 @@ free software under the Mozilla Public License 2.0.
 - **Windows 11 N editions** require the Media Feature Pack (**Windows Settings → System → Optional
   features**).
 - **Microsoft Edge WebView2 Runtime** (preinstalled on Windows 11, used by the UI window only).
-- **FFmpeg** for thumbnails, editor audio previews, waveforms, and exports. Release downloads bundle
-  it; recording and saving clips work without it. See [FFmpeg](#ffmpeg).
+- **FFmpeg** for thumbnails, editor audio previews, waveforms, exports, and saving crops. Release
+  downloads bundle it; recording and saving clips work without it. See [FFmpeg](#ffmpeg).
 
 ## Installation
 
@@ -160,6 +160,10 @@ Click any clip in the library to open the editor. Each audio track has its own w
 gain slider, mute (`M`), and solo (`S`). Click the timeline to scrub and drag the handles on the
 video strip to trim.
 
+To crop the picture, press `C` or click the crop button beside Loop. Drag inside the frame to move it
+and drag its edges or corners to resize it, or pick a shape: **16:9**, **9:16**, **1:1**, or **4:5**.
+**Done** shows the clip as it will look; **Reset** brings the whole picture back.
+
 ![Yoink clip editor showing video preview, trimmed timeline, and waveforms for Game, Comms, and Mic tracks](.github/screenshots/editor.png)
 
 | Shortcut | Action |
@@ -169,30 +173,36 @@ video strip to trim.
 | `J` / `L` | Seek 5 s backward / forward |
 | `I` / `O` | Set trim in / out point at playhead |
 | `X` | Clear trim |
+| `C` | Crop; press again, or `Enter` or `Escape`, when done |
+| Arrow keys while cropping | Move the frame (`Ctrl`: resize, `Shift`: larger steps) |
 | `1` / `2` / `3`, then `M` / `S` | Focus Game / Comms / Mic lane, then mute / solo |
-| `Ctrl+S` | Save trim (new clip or overwrite original) |
+| `Ctrl+S` | Save trim and crop (new clip or overwrite original) |
 | `Ctrl+E` | Toggle export panel |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
 | `Escape` | Close export panel, or return to Clips |
 
-### Saving a trim
+### Saving a trim or crop
 
-Trimming in the editor is non-destructive—your trim points are saved separately and applied when you
-share or export. To cut the clip file itself without re-encoding, click **Save…** (or press
-`Ctrl+S`):
+Trimming and cropping in the editor are non-destructive—they are saved separately and applied when
+you share or export. To change the clip file itself, click **Save…** (or press `Ctrl+S`):
 
-- **Save as new clip:** Writes the trimmed section as a new clip alongside the original.
-- **Overwrite original clip:** Permanently replaces the original clip file with the trimmed section.
-  Deleted footage does not go to the Recycle Bin and cannot be recovered.
+- **Save as new clip:** Writes the trimmed and cropped part as a new clip alongside the original.
+- **Overwrite original clip:** Permanently replaces the original clip file with that part. Deleted
+  footage does not go to the Recycle Bin and cannot be recovered.
 
-Both options perform a lossless stream copy (no FFmpeg required) and keep your audio volume edits.
-Because H.264 stream cuts must start on a keyframe (roughly once per second), the saved clip may
-start up to a second before your trim point; Yoink shows the exact duration before you confirm.
+Both options keep your audio volume edits and all three audio tracks.
+
+A trim on its own is a lossless stream copy (no FFmpeg required). Because H.264 stream cuts must
+start on a keyframe (roughly once per second), the saved clip may start up to a second before your
+trim point; Yoink shows the exact duration before you confirm.
+
+A crop encodes the video again at high quality, so it needs FFmpeg and takes a moment; the sound is
+copied as it is. With a crop, the clip starts exactly at your trim point.
 
 ### Sharing clips
 
 Click the Share button on a clip in the library (or in the editor) to create a compressed copy
-(20 MB by default) with your trim and audio mix applied and copy it to the clipboard. Once it says
+(20 MB by default) with your trim, crop, and audio mix applied and copy it to the clipboard. Once it says
 **Ready to paste**, press `Ctrl+V` in Discord or another chat app.
 
 You can pick a different target size from the Share bar afterward to re-encode that clip, or change
@@ -212,8 +222,9 @@ As of August 2026, **20 MB** fits Discord's free upload limit and **50 MB** fits
 ![Yoink export panel open beside the editor with the 10 MB preset selected and output resolution, frame rate, and bitrate previewed](.github/screenshots/export.png)
 
 All size-targeted presets mix audio down to a single stereo track for compatibility with Discord and
-web players. **Full quality** copies the original video stream and preserves all three separate
-audio tracks by default. Exports never overwrite existing files.
+web players. **Full quality** copies the original video stream (a cropped clip is encoded at high
+quality instead) and preserves all three separate audio tracks by default. Exports never overwrite
+existing files.
 
 ### Multi-select and batch actions
 
@@ -222,8 +233,8 @@ Drag a selection box over clips, click the circle checkbox on a clip or day head
 clips. Press `Escape` to clear the selection.
 
 The bottom action bar lets you **Export…**, **Share**, **Copy**, **Show in folder**, or **Delete**
-all selected clips at once. Batch exports apply each clip's saved trim and audio mix, skip clips
-that are too long for the chosen target size, and continue if an individual clip fails.
+all selected clips at once. Batch exports apply each clip's saved trim, crop, and audio mix, skip
+clips that are too long for the chosen target size, and continue if an individual clip fails.
 
 ### Customizing hotkeys
 
@@ -273,8 +284,8 @@ the same output.
 
 ## FFmpeg
 
-Yoink uses FFmpeg as an external process for thumbnails, editor audio previews, waveforms, and
-exports. Yoink does not link FFmpeg or contain FFmpeg code.
+Yoink uses FFmpeg as an external process for thumbnails, editor audio previews, waveforms, exports,
+and saving crops. Yoink does not link FFmpeg or contain FFmpeg code.
 
 Official release downloads bundle `ffmpeg.exe` alongside `yoink.exe` (with its license in
 `FFMPEG-LICENSE.txt`). If you build from source without bundling FFmpeg, you can provide it in any
@@ -404,7 +415,7 @@ first):
   video until they exit fullscreen (see [Troubleshooting](#troubleshooting)).
 - Saved clips may be up to 1 second longer than the configured replay length (and with **Only what's
   new**, may include up to 1 second of overlap from the previous clip).
-- Lossless trim saving works only on clips recorded by Yoink inside the clips folder.
+- Saving a trim or crop into a clip works only on clips recorded by Yoink inside the clips folder.
 - Recording pauses while the PC is locked and resets after sleep.
 - Size-targeted exports mix audio into a single track.
 - Changing settings requires the recorder to be running.

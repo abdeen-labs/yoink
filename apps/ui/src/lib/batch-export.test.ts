@@ -86,8 +86,8 @@ eq(exportLabel(3), 'Export 3 clips', 'action');
 eq(exportLabel(1), 'Export 1 clip', 'action, one');
 eq(exportLabel(0), 'Export', 'action, none');
 eq(editedNote(0), '', 'no edited clips');
-eq(editedNote(1), '1 clip uses your saved trim and audio edits.', 'one edited clip');
-eq(editedNote(2), '2 clips use your saved trim and audio edits.', 'edited clips');
+eq(editedNote(1), '1 clip uses your saved trim, crop, and audio edits.', 'one edited clip');
+eq(editedNote(2), '2 clips use your saved trim, crop, and audio edits.', 'edited clips');
 eq(unreadableNote(0), '', 'nothing unreadable');
 eq(unreadableNote(1), '1 unreadable file will be skipped.', 'one unreadable');
 eq(unreadableNote(3), '3 unreadable files will be skipped.', 'unreadable files');
@@ -142,14 +142,17 @@ const stored = {
   version: 1,
   clip_id: 'x',
   trim: { in_s: 2, out_s: 12 },
+  crop: { x: 656, y: 0, width: 608, height: 1080 },
   tracks: [
     { role: 'comms' as const, gain_db: -6, muted: false, solo: false },
     { role: 'mic' as const, gain_db: 0, muted: true, solo: false },
   ],
 };
-const model = modelFrom(tracks, stored, 30);
+const hd = { width: 1920, height: 1080 };
+const model = modelFrom(tracks, stored, 30, hd);
 eq(model, {
   trim: { in_s: 2, out_s: 12 },
+  crop: { x: 656, y: 0, width: 608, height: 1080 },
   lanes: [
     { gain_db: 0, muted: false, solo: false },
     { gain_db: -6, muted: false, solo: false },
@@ -157,7 +160,8 @@ eq(model, {
   ],
 }, 'stored edits are read onto the lanes by role');
 eq(isUntouched(model), false, 'an edited clip');
-eq(isUntouched(modelFrom(tracks, { version: 1, clip_id: 'x', trim: { in_s: 0, out_s: 30 }, tracks: [] }, 30)), true, 'a trim of the whole clip is no trim');
-eq(modelFrom(tracks, { version: 1, clip_id: 'x', trim: { in_s: 5, out_s: 5.2 }, tracks: [] }, 30).trim, null, 'a trim too short is dropped');
+eq(isUntouched(modelFrom(tracks, { version: 1, clip_id: 'x', trim: { in_s: 0, out_s: 30 }, crop: null, tracks: [] }, 30, hd)), true, 'a trim of the whole clip is no trim');
+eq(modelFrom(tracks, { version: 1, clip_id: 'x', trim: { in_s: 5, out_s: 5.2 }, crop: null, tracks: [] }, 30, hd).trim, null, 'a trim too short is dropped');
+eq(isUntouched({ ...modelFrom(tracks, { ...stored, trim: null, tracks: [] }, 30, hd) }), false, 'a crop alone is an edit');
 
 console.log(`batch-export: ${checks} checks passed`);

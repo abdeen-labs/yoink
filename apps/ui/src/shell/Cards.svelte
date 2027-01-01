@@ -5,7 +5,7 @@
   button that asks for one can be anywhere, also in a popover that closes meanwhile: the fix
   steps for a game in exclusive fullscreen (D-59), What's new, the running version's section
   of the changelog built into the page (4.3), and the clips that could not be exported or shared,
-  each with the reason (5.5, 5.6), and the two ways to save a trim (6.3).
+  each with the reason (5.5, 5.6), and the two ways to save a trim and a crop (6.3).
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -18,7 +18,9 @@
   import Card from '../lib/ui/Card.svelte';
   import FullscreenFix from '../lib/ui/FullscreenFix.svelte';
   import Notes from '../lib/ui/Notes.svelte';
-  import SaveTrim from '../views/editor/SaveTrim.svelte';
+  import { clipSave } from '../lib/stores/clip-save.svelte';
+  import { saveTitle } from '../lib/clip-save';
+  import SaveClip from '../views/editor/SaveClip.svelte';
 
   let version: string | null = $state(null);
   const notes = $derived(version ? notesFor(BUNDLED_CHANGELOG, version) : '');
@@ -56,8 +58,8 @@
   </ul>
 </Card>
 
-<Card open={cards.current === 'save-trim'} title="Save trim" onclose={() => cards.closed('save-trim')}>
-  <SaveTrim />
+<Card open={cards.current === 'save-clip'} title={saveTitle(clipSave.edits)} onclose={() => cards.closed('save-clip')}>
+  <SaveClip />
 </Card>
 
 <style>

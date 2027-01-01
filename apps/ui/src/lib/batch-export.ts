@@ -84,7 +84,7 @@ export function exportLabel(count: number): string {
 export function editedNote(edited: number): string {
   if (edited <= 0) return '';
   const verb = edited === 1 ? 'uses' : 'use';
-  return `${clipsText(edited)} ${verb} your saved trim and audio edits.`;
+  return `${clipsText(edited)} ${verb} your saved trim, crop, and audio edits.`;
 }
 
 /** The note on selected files that cannot be read as clips; empty when there are none. */

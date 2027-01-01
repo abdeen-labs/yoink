@@ -13,6 +13,7 @@ mod detect;
 mod error;
 mod planner;
 mod process;
+mod recode;
 mod runner;
 mod tools;
 mod types;
@@ -25,11 +26,12 @@ use yoink_mp4::ClipInfo;
 
 pub use detect::detect_ffmpeg;
 pub use error::ExportError;
+pub use recode::{CropVideo, checked_crop, crop_video};
 pub use runner::run;
 pub use tools::{Filmstrip, Peaks, extract_audio_track, filmstrip, thumbnail, waveform_peaks};
 pub use types::{
-    AudioPlan, ExportPlan, ExportRequest, ExportResult, FfmpegCaps, FfmpegSource, Preset, Progress,
-    Stage, TrackMix, TrimRange, VideoPlan,
+    AudioPlan, CropRect, ExportPlan, ExportRequest, ExportResult, FfmpegCaps, FfmpegSource, Preset,
+    Progress, Stage, TrackMix, TrimRange, VideoPlan,
 };
 
 /// Plans an export: what resolution, frame rate, bitrates and FFmpeg passes a request would use.

@@ -112,6 +112,7 @@ fn args(clip: &Path, stem: &str) -> StartArgs {
     StartArgs {
         input: clip.to_string_lossy().into_owned(),
         trim: None,
+        crop: None,
         tracks: (0..3)
             .map(|index| TrackMix {
                 index,
@@ -344,6 +345,7 @@ fn plans_one_row_per_preset() {
             PlansArgs {
                 input: clip.to_string_lossy().into_owned(),
                 trim: None,
+                crop: None,
                 tracks: args(&clip, "x").tracks,
                 presets: vec![
                     Preset::FullQuality { keep_tracks: true },
@@ -394,6 +396,7 @@ fn plans_one_row_per_preset() {
                     in_s: 0.5,
                     out_s: 1.5,
                 }),
+                crop: None,
                 tracks: Vec::new(),
                 presets: vec![Preset::FullQuality { keep_tracks: true }],
             },

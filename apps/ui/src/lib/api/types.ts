@@ -540,6 +540,14 @@ export interface Trim {
   out_s: number;
 }
 
+/** What is kept of the picture, in pixels of the clip's video (yoink_proto::Crop). */
+export interface Crop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** yoink_proto::TrackEdit. A gain at or below -60 dB is silence. */
 export interface TrackEdit {
   role: TrackRole;
@@ -553,6 +561,8 @@ export interface EditState {
   version: number;
   clip_id: string;
   trim: Trim | null;
+  /** null: the whole picture. */
+  crop: Crop | null;
   /** Game, Comms, Mic in that order. */
   tracks: TrackEdit[];
 }
@@ -562,8 +572,8 @@ export interface ClipOpen {
   clip: ClipEntry;
   /** The file is a clip of the library (rename is offered only then). */
   in_library: boolean;
-  /** A trim can be saved into the file: a clip of the library that Yoink recorded. */
-  can_trim: boolean;
+  /** Edits can be saved into the file: a clip of the library that Yoink recorded. */
+  can_save: boolean;
   duration_s: number;
   fps: number;
   width: number;
@@ -576,15 +586,26 @@ export interface ClipOpen {
   ffmpeg: boolean;
 }
 
-/** `clip_trim_plan(path, in_s, out_s)`: what saving a trim into the file keeps. */
-export interface TrimPlan {
-  /** Start of the kept part: at or up to a second before the trim's. */
+/** `clip_save_plan(path, trim, crop)`: what saving a trim and a crop into the file keeps. */
+export interface SavePlan {
+  /** Start of the kept part: where the trim starts with a crop, else there or up to a second before. */
   in_s: number;
   out_s: number;
   /** Length of the clip now. */
   duration_s: number;
-  /** False when the kept part is the whole clip. */
+  /** Size of the picture after the save. */
+  width: number;
+  height: number;
+  /** The picture is encoded again, for a crop. */
+  encodes: boolean;
+  /** False when the whole clip is kept. */
   changes: boolean;
+}
+
+/** `clip://save-progress`: a save that encodes; `exportCancel(job)` stops it. */
+export interface SaveProgress {
+  job: number;
+  fraction: number;
 }
 
 /** `clip_peaks(path, track)`: 0..32767 per bucket, bucket 0 at time 0. */
@@ -644,6 +665,8 @@ export interface ExportPlansArgs {
   input: string;
   /** null: the whole clip. */
   trim: Trim | null;
+  /** null: the whole picture. */
+  crop: Crop | null;
   tracks: TrackMix[];
   presets: ExportPreset[];
 }
@@ -662,6 +685,7 @@ export interface ExportDefaults {
 export interface ExportStartArgs {
   input: string;
   trim: Trim | null;
+  crop: Crop | null;
   tracks: TrackMix[];
   preset: ExportPreset;
   /** Without `.mp4`; the backend sanitizes it and picks `name (2).mp4` if the name is taken. */
@@ -713,10 +737,11 @@ export type ExportFinished =
       details: string | null;
     };
 
-/** One clip of `export_start_batch`, with its own trim and mix. */
+/** One clip of `export_start_batch`, with its own trim, crop and mix. */
 export interface BatchItem {
   input: string;
   trim: Trim | null;
+  crop: Crop | null;
   tracks: TrackMix[];
   /** Without `.mp4`; sanitized, and numbered when the name is taken, like a single export. */
   file_stem: string;
@@ -820,6 +845,7 @@ export interface BackendEvents {
   'clip.saved': ClipSaved;
   launch: LaunchArgs;
   /** `export://progress` (UI backend). */
+  'clip.save-progress': SaveProgress;
   'export.progress': ExportProgress;
   /** `export://finished` (UI backend), once per job. */
   'export.finished': ExportFinished;

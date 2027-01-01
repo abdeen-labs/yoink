@@ -96,6 +96,19 @@
   --ed-hint-gap: 4px;
   --ed-hint-min-gap: 16px;
 
+  /* 6.1 Crop mode: room around the whole picture (the bar's 44 and 12 above and below it at the
+     bottom), the frame's line, its corner dots and edge pills with their hit area, the lines at
+     the thirds. Read by scripts. */
+  --ed-crop-pad: 20px;
+  --ed-crop-bar-gap: 12px;
+  --ed-crop-line: 2px;
+  --ed-crop-dot: 14px;
+  --ed-crop-pill: 28px;
+  --ed-crop-pill-w: 6px;
+  --ed-crop-hit: 28px;
+  --ed-crop-size-w: 96px;
+  --ed-crop-third: rgba(247, 243, 255, 0.35);
+
   /* 7 Export panel: 12 under the head (its width, padding, sections, tiles and progress bar
      are in tokens.css); the action area's parts 12 apart, 8 between the status and the bar. */
   --export-head-gap: 12px;

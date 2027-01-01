@@ -154,6 +154,7 @@ fn hw_exports() {
             PlansArgs {
                 input: a.input.clone(),
                 trim: None,
+                crop: None,
                 tracks: a.tracks.clone(),
                 presets: vec![a.preset],
             },

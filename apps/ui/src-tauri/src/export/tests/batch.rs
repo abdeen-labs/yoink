@@ -27,6 +27,7 @@ fn item(clip: &Path, stem: &str) -> BatchItem {
     BatchItem {
         input: a.input,
         trim: a.trim,
+        crop: a.crop,
         tracks: a.tracks,
         file_stem: a.file_stem,
     }

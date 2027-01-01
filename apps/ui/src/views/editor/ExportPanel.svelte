@@ -45,11 +45,12 @@
   });
   onDestroy(() => exportPanel.closed());
 
-  // What the plans depend on: the trim, the mix, Custom's size and the keep-tracks choice.
+  // What the plans depend on: the trim, the crop, the mix, Custom's size and the keep-tracks choice.
   $effect(() => {
     const key = JSON.stringify([
       editor.open?.clip.path ?? null,
       editor.model.trim,
+      editor.model.crop,
       editor.model.lanes.map((l) => [l.gain_db, l.muted, l.solo]),
       exportPanel.customMb,
       exportPanel.keepTracks,

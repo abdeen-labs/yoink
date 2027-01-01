@@ -8,6 +8,10 @@
 //! one about every second. The cut therefore starts at the last sync sample at or before the
 //! time asked for, up to a second early. It ends exactly where it was asked to.
 //!
+//! A clip whose picture changes (a crop) gets a picture encoded again from the frames
+//! [`frame_range`] names, which [`replace_video`] puts with the clip's own sound. Such a cut
+//! starts exactly at the frame asked for.
+//!
 //! The clip's index is turned back into a [`ClipSnapshot`] without bytes, and [`crate::writer`]
 //! writes that snapshot with the samples read straight from the source file, so memory use does
 //! not grow with the clip.
@@ -45,6 +49,103 @@ pub struct CutReport {
     pub start_s: f64,
     /// The new file.
     pub write: WriteReport,
+}
+
+/// The pictures of a part of a clip, for whoever encodes them again.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameRange {
+    /// Pictures in the part.
+    pub frames: usize,
+    /// Time of the first picture, in seconds.
+    pub start_s: f64,
+    /// End of the part, in seconds.
+    pub end_s: f64,
+    /// Pictures per second of the clip.
+    pub fps: u32,
+}
+
+/// The pictures in `in_s..out_s` of the Yoink clip at `input`, from the one on screen at `in_s`.
+pub fn frame_range(input: &Path, in_s: f64, out_s: f64) -> Result<FrameRange, Mp4Error> {
+    check_range(in_s, out_s)?;
+    let source = Source::open(&mut File::open(input)?)?;
+    let f = source.frames(in_s, out_s)?;
+    let s = |t: Hns| t as f64 / HNS_PER_SEC as f64;
+    Ok(FrameRange {
+        frames: f.times.len(),
+        start_s: s(f.times[0]),
+        end_s: if f.end == Hns::MAX {
+            source.duration_s
+        } else {
+            out_s
+        },
+        fps: source.video.fps,
+    })
+}
+
+/// Writes the part `in_s..out_s` of the Yoink clip at `input` to `out` with the pictures of the
+/// MP4 file `video` in place of its own, and the metadata `meta_json`. `video` holds one picture
+/// for each of [`frame_range`]'s, in the same order; each gets the time of the one it replaces.
+pub fn replace_video<W: Write>(
+    input: &Path,
+    video: &Path,
+    in_s: f64,
+    out_s: f64,
+    meta_json: &str,
+    out: W,
+) -> Result<CutReport, Mp4Error> {
+    replace_from(
+        &mut File::open(input)?,
+        &mut File::open(video)?,
+        in_s,
+        out_s,
+        meta_json,
+        out,
+    )
+}
+
+fn replace_from<R: Read + Seek, W: Write>(
+    r: &mut R,
+    video: &mut R,
+    in_s: f64,
+    out_s: f64,
+    meta_json: &str,
+    out: W,
+) -> Result<CutReport, Mp4Error> {
+    check_range(in_s, out_s)?;
+    let mut source = Source::open(r)?;
+    let Frames { times, end } = source.frames(in_s, out_s)?;
+    let (params, mut gops) = pictures(video)?;
+    let count: usize = gops.iter().map(|g| g.samples.len()).sum();
+    if count != times.len() {
+        return Err(Mp4Error::InvalidSnapshot(format!(
+            "{count} pictures to replace {}",
+            times.len()
+        )));
+    }
+    for (s, &t) in gops.iter_mut().flat_map(|g| &mut g.samples).zip(&times) {
+        s.pts = t;
+    }
+    source.video = VideoParams {
+        fps: source.video.fps,
+        ..params
+    };
+    source.gops = gops;
+    let (snapshot, mut data) = source.part(0, times[0], end, r);
+    data.files.get_mut().pictures = Some(video);
+    let write = write_clip_from(&snapshot, &data, meta_json, out, LARGE_FILE_THRESHOLD)?;
+    Ok(CutReport {
+        start_s: times[0] as f64 / HNS_PER_SEC as f64,
+        write,
+    })
+}
+
+fn check_range(in_s: f64, out_s: f64) -> Result<(), Mp4Error> {
+    if in_s.is_finite() && out_s.is_finite() && in_s >= 0.0 && out_s > in_s {
+        return Ok(());
+    }
+    Err(Mp4Error::InvalidSnapshot(format!(
+        "bad range {in_s}..{out_s}"
+    )))
 }
 
 fn to_hns(s: f64) -> Hns {
@@ -91,36 +192,22 @@ pub fn cut_clip<W: Write>(
     meta_json: &str,
     out: W,
 ) -> Result<CutReport, Mp4Error> {
-    let mut f = File::open(input)?;
-    let len = f.metadata()?.len();
-    cut_from(&mut f, len, in_s, out_s, meta_json, out)
+    cut_from(&mut File::open(input)?, in_s, out_s, meta_json, out)
 }
 
 fn cut_from<R: Read + Seek, W: Write>(
     r: &mut R,
-    len: u64,
     in_s: f64,
     out_s: f64,
     meta_json: &str,
     out: W,
 ) -> Result<CutReport, Mp4Error> {
-    if !(in_s.is_finite() && out_s.is_finite() && in_s >= 0.0 && out_s > in_s) {
-        return Err(Mp4Error::InvalidSnapshot(format!(
-            "bad range {in_s}..{out_s}"
-        )));
-    }
-    let (moov, _) = read_index(r, len)?;
-    let source = Source::parse(&moov, len)?;
-    drop(moov);
+    check_range(in_s, out_s)?;
+    let source = Source::open(r)?;
 
     let (first, start) = start_at(source.gops.iter().map(|g| g.samples[0].pts), to_hns(in_s))
         .ok_or(Mp4Error::EmptySnapshot)?;
-    let end = if out_s >= source.duration_s - END_TOLERANCE_S {
-        Hns::MAX
-    } else {
-        // A picture that starts right at the end is not part of the cut.
-        to_hns(out_s) - SAME_TIME
-    };
+    let end = source.end_at(out_s);
     let (snapshot, data) = source.part(first, start, end, r);
     let write = write_clip_from(&snapshot, &data, meta_json, out, LARGE_FILE_THRESHOLD)?;
     Ok(CutReport {
@@ -147,9 +234,25 @@ struct Source {
     audio: [(AudioParams, Vec<Span>); TRACK_COUNT],
 }
 
-/// The bytes of a cut, in the source file.
+/// The pictures of a part of a clip.
+struct Frames {
+    /// When each picture of the part is shown; never empty.
+    times: Vec<Hns>,
+    /// End of the part.
+    end: Hns,
+}
+
+/// The files a cut reads, and the buffer it copies through.
+struct Files<'a, R> {
+    source: &'a mut R,
+    /// The file that holds the pictures, when it is not `source`.
+    pictures: Option<&'a mut R>,
+    buf: Vec<u8>,
+}
+
+/// The bytes of a cut, in the files they are read from.
 struct FileData<'a, R> {
-    file: RefCell<(&'a mut R, Vec<u8>)>,
+    files: RefCell<Files<'a, R>>,
     gops: Vec<(u64, u64)>,
     audio: [Vec<(u64, u64)>; TRACK_COUNT],
 }
@@ -175,8 +278,16 @@ impl<R: Read + Seek> SampleData for FileData<'_, R> {
         end: usize,
         w: &mut W,
     ) -> Result<(), Mp4Error> {
-        let mut guard = self.file.borrow_mut();
-        let (file, buf) = &mut *guard;
+        let mut guard = self.files.borrow_mut();
+        let Files {
+            source,
+            pictures,
+            buf,
+        } = &mut *guard;
+        let file = match (arena, pictures) {
+            (Arena::Gop(_), Some(p)) => p,
+            _ => source,
+        };
         file.seek(SeekFrom::Start(self.span(arena).0 + start as u64))?;
         let mut left = end - start;
         while left > 0 {
@@ -197,7 +308,61 @@ fn malformed(msg: impl Into<String>) -> Mp4Error {
     Mp4Error::Malformed(msg.into())
 }
 
+/// The length of a file, leaving it at its start.
+fn len_of<R: Seek>(r: &mut R) -> Result<u64, Mp4Error> {
+    let len = r.seek(SeekFrom::End(0))?;
+    r.rewind()?;
+    Ok(len)
+}
+
+/// The parameters and the GOPs of the video track of an MP4 file, whatever else is in it.
+fn pictures<R: Read + Seek>(r: &mut R) -> Result<(VideoParams, Vec<Span>), Mp4Error> {
+    let len = len_of(r)?;
+    let (moov, _) = read_index(r, len)?;
+    for child in children(&moov) {
+        let (typ, trak) = child?;
+        if &typ != b"trak" {
+            continue;
+        }
+        let t = Track::parse(trak, len)?;
+        if t.kind == TrackKind::Video {
+            let (params, _, gops) = t.video()?;
+            return Ok((params, gops));
+        }
+    }
+    Err(unsupported("no video track"))
+}
+
 impl Source {
+    fn open<R: Read + Seek>(r: &mut R) -> Result<Source, Mp4Error> {
+        let len = len_of(r)?;
+        let (moov, _) = read_index(r, len)?;
+        Source::parse(&moov, len)
+    }
+
+    /// Where a part that ends at `out_s` ends; `Hns::MAX` for the end of the clip.
+    fn end_at(&self, out_s: f64) -> Hns {
+        if out_s >= self.duration_s - END_TOLERANCE_S {
+            Hns::MAX
+        } else {
+            // A picture that starts right at the end is not part of the cut.
+            to_hns(out_s) - SAME_TIME
+        }
+    }
+
+    /// The pictures in `in_s..out_s`, from the one on screen at `in_s`.
+    fn frames(&self, in_s: f64, out_s: f64) -> Result<Frames, Mp4Error> {
+        let at = to_hns(in_s);
+        let all = || self.gops.iter().flat_map(|g| &g.samples).map(|s| s.pts);
+        let (first, _) = start_at(all(), at).ok_or(Mp4Error::EmptySnapshot)?;
+        let end = self.end_at(out_s);
+        let times: Vec<Hns> = all().skip(first).take_while(|&t| t < end).collect();
+        if times.is_empty() {
+            return Err(Mp4Error::EmptySnapshot);
+        }
+        Ok(Frames { times, end })
+    }
+
     fn parse(moov: &[u8], file_len: u64) -> Result<Source, Mp4Error> {
         let mut video = None;
         let mut audio = Vec::new();
@@ -227,15 +392,19 @@ impl Source {
 
     /// The part from GOP `first`, which starts at `start`, to `end`: a snapshot whose arenas are
     /// empty, and where in `file` their bytes are.
-    fn part<R>(
+    fn part<'a, R>(
         self,
         first: usize,
         start: Hns,
         end: Hns,
-        file: &mut R,
-    ) -> (ClipSnapshot, FileData<'_, R>) {
+        file: &'a mut R,
+    ) -> (ClipSnapshot, FileData<'a, R>) {
         let mut data = FileData {
-            file: RefCell::new((file, vec![0; COPY_BUF])),
+            files: RefCell::new(Files {
+                source: file,
+                pictures: None,
+                buf: vec![0; COPY_BUF],
+            }),
             gops: Vec::new(),
             audio: Default::default(),
         };
@@ -601,7 +770,6 @@ mod tests {
         let mut out = Vec::new();
         let r = cut_from(
             &mut IoCursor::new(file),
-            file.len() as u64,
             in_s,
             out_s,
             r#"{"clip_id":"b"}"#,
@@ -648,10 +816,8 @@ mod tests {
             let mut whole = Vec::new();
             write_clip(&s.build(), "same", &mut whole).unwrap();
             let mut out = Vec::new();
-            let len = whole.len() as u64;
             let r = cut_from(
                 &mut IoCursor::new(&whole),
-                len,
                 0.0,
                 info(&whole).duration_s,
                 "same",
@@ -721,6 +887,71 @@ mod tests {
         assert!((r.start_s - 1.0).abs() < 1e-6);
         let (direct, _) = cut(&whole, 4.0, 5.0).unwrap();
         assert!(again == direct, "cutting twice is cutting once");
+    }
+
+    #[test]
+    fn new_pictures_take_the_times_of_the_old_ones() {
+        // A dropped frame at slot 130; 2.1..4.5 s is slots 126 to 269.
+        let whole = clip(&Synth {
+            gops: 6,
+            skip_slots: vec![130],
+            ..Default::default()
+        });
+        let source = Source::open(&mut IoCursor::new(&whole)).unwrap();
+        let f = source.frames(2.1, 4.5).unwrap();
+        assert!((f.times[0] - 21 * HNS_PER_SEC / 10).abs() <= 1);
+        assert_eq!(f.times.len(), 143);
+
+        // Pictures with other sync samples and no gap, from a file whose sound is not looked at.
+        let pictures = clip(&Synth {
+            gop_len: 143,
+            gops: 1,
+            ..Default::default()
+        });
+        let replace = |pictures: &[u8]| {
+            let mut out = Vec::new();
+            replace_from(
+                &mut IoCursor::new(&whole[..]),
+                &mut IoCursor::new(pictures),
+                2.1,
+                4.5,
+                r#"{"clip_id":"b"}"#,
+                &mut out,
+            )
+            .map(|r| (out, r))
+        };
+        let (new, r) = replace(&pictures).unwrap();
+        assert!((r.start_s - 2.1).abs() < 1e-6, "{}", r.start_s);
+        assert_eq!(r.write.bytes, new.len() as u64);
+        let i = info(&new);
+        assert!((i.duration_s - 2.4).abs() < 1e-3, "{}", i.duration_s);
+        assert_eq!(i.meta_json.as_deref(), Some(r#"{"clip_id":"b"}"#));
+
+        let (_, a) = inspect(&whole);
+        let (_, b) = inspect(&new);
+        let (_, v) = inspect(&pictures);
+        assert_eq!(samples(&new, &b[0]), samples(&pictures, &v[0]));
+        assert_eq!(b[0].stss, [1]);
+        // The fourth picture stays on screen for the dropped one too.
+        assert_eq!(b[0].stts, [(3, 1000), (1, 2000), (139, 1000)]);
+        for k in 1..4 {
+            let (from, to) = (samples(&whole, &a[k]), samples(&new, &b[k]));
+            let skipped = from.iter().position(|s| *s == to[0]).unwrap();
+            assert_eq!(to[..], from[skipped..skipped + to.len()], "track {k}");
+            assert_eq!(
+                first_audio(&b[k]),
+                first_audio(&a[k]) + skipped as i64 * 1024 - 21 * 4_800,
+                "track {k}"
+            );
+        }
+
+        // One picture too few.
+        let short = clip(&Synth {
+            gop_len: 142,
+            gops: 1,
+            ..Default::default()
+        });
+        assert!(matches!(replace(&short), Err(Mp4Error::InvalidSnapshot(_))));
     }
 
     #[test]

@@ -121,7 +121,7 @@ class ExportPanel {
     return (
       !this.busy &&
       !batchExport.busy &&
-      !editor.savingTrim &&
+      !editor.savingClip &&
       editor.open !== null &&
       !editor.ffmpegMissing &&
       this.fileName.trim() !== '' &&
@@ -256,7 +256,7 @@ class ExportPanel {
   // -------------------------------------------------------------------------------------------
   // Plans
 
-  /** The trim, the mix or a plan-changing choice changed (called by the panel's effect). */
+  /** The trim, the crop, the mix or a plan-changing choice changed (called by the panel's effect). */
   inputsChanged(key: string): void {
     if (key === this.inputsKey) return;
     const first = this.inputsKey === null;
@@ -279,13 +279,14 @@ class ExportPanel {
     );
   }
 
-  /** The clip on screen with its trim and mix, as an export or a share takes them. */
+  /** The clip on screen with its trim, crop and mix, as an export or a share takes them. */
   request() {
     const open = editor.open;
     if (!open) return null;
     return {
       input: open.clip.path,
       trim: editor.model.trim ? { ...editor.model.trim } : null,
+      crop: editor.model.crop ? { ...editor.model.crop } : null,
       tracks: trackMixes(
         editor.model.lanes,
         open.tracks.map((t) => t.index),
@@ -345,6 +346,7 @@ class ExportPanel {
     this.cancelWhenKnown = false;
     this.early = [];
     editor.exportLocked = true;
+    editor.cropping = false;
     nav.leaveGuard = () => {
       this.askStop();
       return false;
@@ -457,14 +459,14 @@ class ExportPanel {
 
 export const exportPanel = new ExportPanel();
 
-/** Shares the clip in the editor as it is trimmed and mixed on screen (ui-spec 5.6). */
+/** Shares the clip in the editor as it is trimmed, cropped and mixed on screen (ui-spec 5.6). */
 export function shareOpenClip(): void {
   const open = editor.open;
   if (!open || exportPanel.busy) return;
   const path = open.clip.path;
   const live = () => {
     const now = exportPanel.request();
-    return now?.input === path ? { trim: now.trim, tracks: now.tracks } : null;
+    return now?.input === path ? { trim: now.trim, crop: now.crop, tracks: now.tracks } : null;
   };
   void batchExport.share([{ ...shareSource(open.clip), live }]);
 }

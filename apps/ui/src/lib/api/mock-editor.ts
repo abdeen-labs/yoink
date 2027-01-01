@@ -9,7 +9,19 @@
 
 import { BackendError } from './backend';
 import type { MockLibrary } from './mock-library';
-import type { ClipEntry, ClipOpen, EditState, EditorTrack, FilmstripInfo, PeaksDto, TrackRole, Trim, TrimPlan } from './types';
+import type {
+  ClipEntry,
+  ClipOpen,
+  Crop,
+  EditState,
+  EditorTrack,
+  FilmstripInfo,
+  PeaksDto,
+  SavePlan,
+  SaveProgress,
+  TrackRole,
+  Trim,
+} from './types';
 
 export const editorScenarios = [
   'editor',
@@ -29,6 +41,9 @@ const AUDIO_MS = 60;
 const PEAKS_MS = 120;
 const STRIP_MS = 200;
 const TRIM_MS = 700;
+/** A crop is saved in this many steps of this length. */
+const CROP_STEPS = 30;
+const CROP_STEP_MS = 100;
 
 const MEDIA = '/dev-media/';
 const CLIPS_DIR = 'C:\\Users\\me\\Videos\\Yoink';
@@ -112,9 +127,9 @@ export interface MockEditor {
   clipPeaks(path: string, track: number): Promise<PeaksDto>;
   filmstrip(path: string): Promise<FilmstripInfo>;
   editSave(clipId: string, state: EditState): Promise<EditState>;
-  trimPlan(path: string, trim: Trim): Promise<TrimPlan>;
-  /** The trimmed clip plays the same media; only its length and size are the trimmed ones. */
-  trimSave(path: string, trim: Trim, asNew: boolean): Promise<ClipEntry>;
+  savePlan(path: string, trim: Trim | null, crop: Crop | null): Promise<SavePlan>;
+  /** The saved clip plays the same media; only its length, picture size and bytes are new. */
+  save(path: string, trim: Trim | null, crop: Crop | null, asNew: boolean, progress: (p: SaveProgress) => void): Promise<ClipEntry>;
 }
 
 /** `scenario` null: no clip of its own; library clips open on the 20 s test media. */
@@ -160,6 +175,7 @@ export function createMockEditor(scenario: EditorScenario | null, library: MockL
       version: 1,
       clip_id: clipId,
       trim: { in_s: 4, out_s: 14 },
+      crop: { x: 436, y: 0, width: 406, height: 720 },
       tracks: [
         { role: 'game', gain_db: 9, muted: false, solo: false },
         { role: 'comms', gain_db: 0, muted: true, solo: false },
@@ -211,6 +227,7 @@ export function createMockEditor(scenario: EditorScenario | null, library: MockL
       version: 1,
       clip_id: id,
       trim: null,
+      crop: null,
       tracks: ROLES.map((role) => ({ role, gain_db: 0, muted: false, solo: false })),
     };
     const raw = sessionStorage.getItem(storageKey(id));
@@ -241,13 +258,15 @@ export function createMockEditor(scenario: EditorScenario | null, library: MockL
   }
 
   /** The test media has a full picture every second, like a real clip. */
-  async function trimPlan(path: string, trim: Trim): Promise<TrimPlan> {
+  async function savePlan(path: string, trim: Trim | null, crop: Crop | null): Promise<SavePlan> {
     const c = await find(path);
     await delay(OPEN_MS);
     const d = c.media.duration_s;
-    const in_s = Math.floor(trim.in_s + 1e-6);
-    const out_s = trim.out_s >= d - 1e-3 ? d : trim.out_s;
-    return { in_s, out_s, duration_s: d, changes: in_s > 0 || out_s < d };
+    const start = trim?.in_s ?? 0;
+    const in_s = crop ? start : Math.floor(start + 1e-6);
+    const out_s = trim && trim.out_s < d - 1e-3 ? trim.out_s : d;
+    const { width, height } = crop ?? c.media;
+    return { in_s, out_s, duration_s: d, width, height, encodes: crop !== null, changes: crop !== null || in_s > 0 || out_s < d };
   }
 
   return {
@@ -283,7 +302,7 @@ export function createMockEditor(scenario: EditorScenario | null, library: MockL
       return {
         clip: entry,
         in_library: true,
-        can_trim: true,
+        can_save: true,
         duration_s: c.media.duration_s,
         fps: c.media.fps,
         width: c.media.width,
@@ -325,21 +344,26 @@ export function createMockEditor(scenario: EditorScenario | null, library: MockL
     async editSave(id, state) {
       await delay(OPEN_MS);
       const stored: EditState = { ...state, clip_id: id };
-      const untouched = stored.trim === null && stored.tracks.every((t) => t.gain_db === 0 && !t.muted && !t.solo);
+      const untouched = stored.trim === null && stored.crop === null && stored.tracks.every((t) => t.gain_db === 0 && !t.muted && !t.solo);
       if (untouched) sessionStorage.removeItem(storageKey(id));
       else sessionStorage.setItem(storageKey(id), JSON.stringify(stored));
       saves.push({ clipId: id, state: structuredClone(stored), at: performance.now() });
       return stored;
     },
 
-    trimPlan,
+    savePlan,
 
-    async trimSave(path, trim, asNew) {
+    async save(path, trim, crop, asNew, progress) {
       const c = await find(path);
-      const plan = await trimPlan(path, trim);
-      await delay(TRIM_MS);
+      const plan = await savePlan(path, trim, crop);
+      if (plan.encodes) {
+        for (let i = 0; i <= CROP_STEPS; i++) {
+          progress({ job: 0, fraction: i / CROP_STEPS });
+          await delay(CROP_STEP_MS);
+        }
+      } else await delay(TRIM_MS);
       const length = plan.out_s - plan.in_s;
-      const media = { ...c.media, duration_s: length, bytes: Math.round((c.media.bytes * length) / c.media.duration_s) };
+      const media = { ...c.media, duration_s: length, width: plan.width, height: plan.height, bytes: Math.round((c.media.bytes * length) / c.media.duration_s) };
       const old = library.entry(path) ?? entryFor(path, c.media, c.clipId);
       const id = asNew ? crypto.randomUUID() : c.clipId;
       const to = asNew ? path.replace(/( \(\d+\))?\.mp4$/i, ` (${clips.size + 1}).mp4`) : path;
@@ -350,8 +374,10 @@ export function createMockEditor(scenario: EditorScenario | null, library: MockL
         clip_id: id,
         duration_s: media.duration_s,
         bytes: media.bytes,
+        width: media.width,
+        height: media.height,
       };
-      const edit = { ...loadEdit(c.clipId), clip_id: id, trim: null };
+      const edit = { ...loadEdit(c.clipId), clip_id: id, trim: null, crop: null };
       sessionStorage.setItem(storageKey(id), JSON.stringify(edit));
       clips.set(to, { ...c, media, clipId: id });
       if (asNew) library.insert(entry);

@@ -30,10 +30,10 @@ import type {
   Method,
   ParamsOf,
   PeaksDto,
+  SavePlan,
   ResultOf,
   SettingsInfo,
   Topic,
-  TrimPlan,
   UpdateStatus,
 } from './types';
 
@@ -43,6 +43,7 @@ import type {
  */
 function tauriEventName(event: BackendEvent): string {
   if (event === 'launch') return 'app://launch';
+  if (event === 'clip.save-progress') return 'clip://save-progress';
   if (event === 'export.progress') return 'export://progress';
   if (event === 'export.finished') return 'export://finished';
   if (event === 'export.batch-progress') return 'export://batch-progress';
@@ -128,9 +129,8 @@ export function createTauriBackend(): Backend {
     clipAudio: (path, track) => command<string | null>('clip_audio', { path, track }),
     clipPeaks: (path, track) => command<PeaksDto>('clip_peaks', { path, track }),
     editSave: (clipId, state) => command<EditState>('edit_save', { clipId, state }),
-    clipTrimPlan: (path, trim) => command<TrimPlan>('clip_trim_plan', { path, inS: trim.in_s, outS: trim.out_s }),
-    clipTrimSave: (path, trim, asNew) =>
-      command<ClipEntry>('clip_trim_save', { path, inS: trim.in_s, outS: trim.out_s, asNew }),
+    clipSavePlan: (path, trim, crop) => command<SavePlan>('clip_save_plan', { path, trim, crop }),
+    clipSave: (path, trim, crop, asNew) => command<ClipEntry>('clip_save', { path, trim, crop, asNew }),
     uiLog: (level, message) => {
       invoke('ui_log', { level, message }).catch(() => {});
     },

@@ -169,7 +169,7 @@ pub fn run(
 }
 
 /// Runs the passes of one attempt. The error carries whether any progress was seen.
-fn execute(
+pub(crate) fn execute(
     built: &Built,
     caps: &FfmpegCaps,
     only_last_pass: bool,
@@ -235,13 +235,13 @@ fn execute(
 }
 
 /// Throttles progress callbacks.
-struct Reporter<'a> {
+pub(crate) struct Reporter<'a> {
     f: &'a mut dyn FnMut(Progress),
     last: Option<(Instant, Stage)>,
 }
 
 impl<'a> Reporter<'a> {
-    fn new(f: &'a mut dyn FnMut(Progress)) -> Self {
+    pub(crate) fn new(f: &'a mut dyn FnMut(Progress)) -> Self {
         Reporter { f, last: None }
     }
 

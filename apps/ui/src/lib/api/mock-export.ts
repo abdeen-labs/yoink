@@ -27,6 +27,7 @@ import type {
   BatchStartArgs,
   BatchStarted,
   ClipOpen,
+  Crop,
   ExportDefaults,
   ExportFinished,
   ExportPlan,
@@ -91,7 +92,10 @@ function audible(tracks: TrackMix[], present: number[]): TrackMix[] {
 }
 
 /** The planner, simplified: the same rules for fitting, the ladder and "too long". */
-export function mockPlan(src: Source, trim: Trim | null, tracks: TrackMix[], preset: ExportPreset): ExportPlanRow {
+export function mockPlan(whole: Source, trim: Trim | null, crop: Crop | null, tracks: TrackMix[], preset: ExportPreset): ExportPlanRow {
+  // A cropped picture is always encoded, and weighs less.
+  const weight = crop ? Math.sqrt((crop.width * crop.height) / (whole.width * whole.height)) : 1;
+  const src: Source = crop ? { ...whole, width: crop.width, height: crop.height, bytes: whole.bytes * weight } : whole;
   const inS = trim?.in_s ?? 0;
   const outS = trim?.out_s ?? src.duration;
   const range = Math.max(0.001, outS - inS);
@@ -109,13 +113,13 @@ export function mockPlan(src: Source, trim: Trim | null, tracks: TrackMix[], pre
   });
   if (preset.kind === 'full_quality') {
     const unchanged = tracks.length === src.present.length && tracks.every((t) => !t.muted && t.gain_db === 0);
-    const fileCopy = preset.keep_tracks && !trimmed && unchanged;
+    const fileCopy = preset.keep_tracks && !trimmed && !crop && unchanged;
     const n = preset.keep_tracks ? audio.length : Math.min(1, audio.length);
     return {
       ok: true,
       plan: {
         file_copy: fileCopy,
-        video: video(true, src.width, src.height, src.fps, srcVideoBps),
+        video: video(!crop, src.width, src.height, src.fps, srcVideoBps),
         audio: { copy: fileCopy, mix_to_one: !preset.keep_tracks, bitrate_bps: fileCopy ? 0 : 192_000, tracks: n },
         in_s: inS,
         out_s: outS,
@@ -142,7 +146,7 @@ export function mockPlan(src: Source, trim: Trim | null, tracks: TrackMix[], pre
     ok: true,
     plan: { file_copy: false, video: v, audio: audioOut, in_s: inS, out_s: outS, duration_s: range, estimated_bytes: Math.round(bytes) },
   });
-  if (fits || videoBps >= srcVideoBps) {
+  if (!crop && (fits || videoBps >= srcVideoBps)) {
     return row(video(true, src.width, src.height, src.fps, srcVideoBps), videoBytes + (audioBps * range) / 8);
   }
   let fps = src.fps;
@@ -249,7 +253,7 @@ export function createMockExport(opts: {
       }
       await delay(LATENCY_MS);
       const src = sourceOf(open);
-      return args.presets.map((p) => mockPlan(src, args.trim, args.tracks, p));
+      return args.presets.map((p) => mockPlan(src, args.trim, args.crop, args.tracks, p));
     },
 
     async pickFolder() {
@@ -264,7 +268,7 @@ export function createMockExport(opts: {
       if (running) throw new BackendError('busy', 'An export is already running.');
       const dir = checkDir(args.dir);
       const open = await opts.open(args.input);
-      const plan = mockPlan(sourceOf(open), args.trim, args.tracks, args.preset);
+      const plan = mockPlan(sourceOf(open), args.trim, args.crop, args.tracks, args.preset);
       if (!plan.ok) throw new BackendError(plan.code, plan.message);
       const stem = sanitize(args.file_stem);
       const how = outcome();
@@ -382,7 +386,7 @@ export function createMockExport(opts: {
           const err = BackendError.from(e);
           return { item: i, ok: false as const, code: err.code, message: err.message, details: null };
         }
-        const plan = mockPlan(sourceOf(open), it.trim, it.tracks, args.preset);
+        const plan = mockPlan(sourceOf(open), it.trim, it.crop, it.tracks, args.preset);
         if (!plan.ok) return { item: i, ok: false as const, code: plan.code, message: plan.message, details: null };
         if (how === 'fail' && i === 1) {
           return { item: i, ok: false as const, code: 'ffmpeg_failed' as ErrorCode, message: 'FFmpeg failed with exit code 1.', details: 'Conversion failed!' };

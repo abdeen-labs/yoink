@@ -22,6 +22,8 @@ export const icons = {
   loop: {
     paths: ['M2.5 8.5V7.5a3 3 0 0 1 3-3h7.5', 'M10.75 2.25L13 4.5l-2.25 2.25', 'M13.5 7.5v1a3 3 0 0 1-3 3H3', 'M5.25 9.25L3 11.5l2.25 2.25'],
   },
+  // Two corners that cross: the frame a picture is cut to (6.1).
+  crop: { paths: ['M4.5 1.75v8.75a1 1 0 0 0 1 1h8.75', 'M1.75 4.5h8.75a1 1 0 0 1 1 1v8.75'] },
   'chevron-left': { paths: ['M10 3.5L5.5 8l4.5 4.5'] },
   'chevron-down': { paths: ['M3.75 6l4.25 4.25L12.25 6'] },
   search: { paths: ['M11 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0z', 'M10.25 10.25l3.25 3.25'] },

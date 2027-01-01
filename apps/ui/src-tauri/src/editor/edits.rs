@@ -10,9 +10,10 @@ use super::write_atomic;
 use crate::daemon::IpcErrorDto;
 use crate::library::{code, err};
 
-/// True if `s` is the untouched state: no trim, every track at 0 dB, nothing muted or soloed.
+/// True if `s` is the untouched state: no trim, no crop, every track at 0 dB, nothing muted or soloed.
 pub fn is_default(s: &EditState) -> bool {
     s.trim.is_none()
+        && s.crop.is_none()
         && s.tracks
             .iter()
             .all(|t| t.gain_db == 0.0 && !t.muted && !t.solo)

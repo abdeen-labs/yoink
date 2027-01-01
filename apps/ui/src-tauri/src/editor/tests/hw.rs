@@ -155,3 +155,162 @@ fn hw_audio_and_peaks() {
     });
     assert_eq!(editor2.runs(), 0);
 }
+
+/// Runs FFmpeg and returns what it wrote to its output.
+fn ffmpeg(args: &[&str]) -> Vec<u8> {
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(args)
+        .output()
+        .expect("ffmpeg on PATH");
+    // The sound of the synthetic clips is not AAC, which FFmpeg says and passes over.
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out.stdout
+}
+
+/// Every frame of `file` after `filter`, 32x32 gray.
+fn frames(file: &Path, filter: &str) -> Vec<Vec<u8>> {
+    let vf = format!("{filter}scale=32:32,format=gray");
+    let raw = ffmpeg(&[
+        "-i",
+        file.to_str().unwrap(),
+        "-map",
+        "0:v:0",
+        "-vf",
+        &vf,
+        "-fps_mode",
+        "passthrough",
+        "-f",
+        "rawvideo",
+        "pipe:1",
+    ]);
+    raw.chunks(32 * 32).map(<[u8]>::to_vec).collect()
+}
+
+fn difference(a: &[u8], b: &[u8]) -> f64 {
+    let sum: u32 = a
+        .iter()
+        .zip(b)
+        .map(|(a, b)| u32::from(a.abs_diff(*b)))
+        .sum();
+    f64::from(sum) / a.len() as f64
+}
+
+/// A crop with a trim saved into a clip with a picture that can be decoded: the same pictures as
+/// in the clip before, cropped, each at its time, over an older crop-free copy and as a new clip.
+#[test]
+#[ignore = "hardware"]
+fn hw_crop_saved() {
+    let t = TempDir::new("hw-crop");
+    let id = "5b0c7f2e-1d3a-4c5b-9e8f-0a1b2c3d4e65";
+    let (lib, editor, file) = trimmed_clip(&t, id);
+    let exporter = Exporter::new(Arc::clone(&lib));
+    // The 60 pictures of the synthetic clip become moving ones.
+    let moving = t.path().join("moving.mp4");
+    ffmpeg(&[
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=1920x1080:rate=30:duration=2",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-b:v",
+        "20M",
+        "-pix_fmt",
+        "yuv420p",
+        "-bf",
+        "0",
+        "-g",
+        "30",
+        "-video_track_timescale",
+        "30000",
+        "-use_editlist",
+        "0",
+        moving.to_str().unwrap(),
+    ]);
+    let mut whole = Vec::new();
+    yoink_mp4::replace_video(&file, &moving, 0.0, 2.0, &meta(id, &STD_TRACKS), &mut whole).unwrap();
+    std::fs::write(&file, &whole).unwrap();
+    lib.scan.forget(&file);
+    let source = t.path().join("source.mp4");
+    std::fs::write(&source, &whole).unwrap();
+    let cropped = frames(&source, "crop=608:1080:656:0,");
+    assert_eq!(cropped.len(), 60);
+
+    let caps = yoink_export::detect_ffmpeg(None).unwrap();
+    let edits = Edits {
+        trim: Some(LAST),
+        crop: Some(MIDDLE),
+    };
+    for as_new in [true, false] {
+        let mut seen = Vec::new();
+        let t0 = std::time::Instant::now();
+        let clip = editor
+            .save_clip(&exporter, Some(&caps), &file, edits, as_new, &mut |p| {
+                seen.push(p.fraction);
+            })
+            .unwrap();
+        println!("saved in {:?}, {} reports", t0.elapsed(), seen.len());
+        assert!(seen.is_sorted() && !seen.is_empty(), "{seen:?}");
+        assert_eq!((clip.width, clip.height), (608, 1080));
+        assert!((clip.duration_s - 0.6).abs() < 1e-3, "{}", clip.duration_s);
+        let path = Path::new(&clip.path);
+        let open = editor.open_blocking(path).unwrap();
+        assert!(open.can_save);
+        assert_eq!((open.edit.trim, open.edit.crop), (None, None));
+        assert_eq!(open.edit.tracks[1].gain_db, -6.0);
+        // The pictures from 1.2 s on, and not their neighbors.
+        let got = frames(path, "");
+        assert_eq!(got.len(), 18);
+        for (i, g) in got.iter().enumerate() {
+            let at = |k: usize| difference(g, &cropped[k]);
+            let right = at(36 + i);
+            assert!(right < 3.0, "picture {i}: {right}");
+            assert!(
+                right < at(35 + i) && (i == 17 || right < at(37 + i)),
+                "picture {i}"
+            );
+        }
+        // It can be edited and saved again.
+        let p = editor.save_plan(
+            path,
+            only_trim(Trim {
+                in_s: 0.0,
+                out_s: 0.5,
+            }),
+        );
+        assert!(p.unwrap().changes);
+    }
+    assert_eq!(lib.list().clips.len(), 2);
+    assert_eq!(parts_in(file.parent().unwrap()), 0);
+
+    // Canceled from the start: nothing changes.
+    let bytes = std::fs::read(&file).unwrap();
+    let e = editor
+        .save_clip(
+            &exporter,
+            Some(&caps),
+            &file,
+            Edits {
+                trim: None,
+                crop: Some(Crop {
+                    x: 0,
+                    y: 0,
+                    width: 320,
+                    height: 320,
+                }),
+            },
+            false,
+            &mut |p| exporter.cancel(p.job),
+        )
+        .unwrap_err();
+    assert_eq!(e.code, "canceled");
+    assert!(std::fs::read(&file).unwrap() == bytes);
+    assert_eq!(parts_in(file.parent().unwrap()), 0);
+}

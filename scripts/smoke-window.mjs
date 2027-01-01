@@ -17,7 +17,8 @@
 // read without playing anything), subscriptions, an update (below), and
 // a synthetic clip through the library, the editor (scrubbing in the timeline) and an export,
 // then it and a copy selected with their checks and exported together from the selection bar,
-// then a clip in Yoink's own form trimmed in the editor and saved as a new clip and in place;
+// then a clip in Yoink's own form trimmed in the editor and saved as a new clip and in place, and
+// cropped and saved in place;
 // closed with WM_CLOSE. Run B: the window starts the recorder itself (the first launch), comes
 // back at the size and place run A left, and is closed with the page's own Close button.
 //
@@ -1514,14 +1515,14 @@ async function batchExport(run, win, sel, ffmpegOk) {
  * Saving a trim into the file (ui-spec 6.3, D-65): a clip in Yoink's own form is trimmed with a
  * key, saved as a new clip (the clip itself must not change) and then in place (it must be
  * shorter, and the editor shows the new one). Its picture can start at a full second only, so a
- * trim from 2.5 s keeps the part from 2 s.
+ * trim from 2.5 s keeps the part from 2 s. Then it is cropped to a square with FFmpeg, in place.
  */
-async function saveTrim(run, win) {
+async function saveEdits(run, win) {
   const page = () => run.page;
   const dir = path.join(dataDir, 'clips', 'Desktop');
   const file = path.join(dir, 'Trim me.mp4');
   const copy = path.join(dir, 'Trim me (2).mp4');
-  const card = `[...document.querySelectorAll('dialog[open]')].find((d) => /^Save trim/.test(__smoke.text(d)))`;
+  const card = `[...document.querySelectorAll('dialog[open]')].find((d) => /^Save (trim|crop)/.test(__smoke.text(d)))`;
   const key = async (k, code, modifiers = 0) => {
     const ev = { key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: code, modifiers };
     await page().send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
@@ -1596,12 +1597,37 @@ async function saveTrim(run, win) {
     if (!disabled) throw new Error('the trim is still there');
     return { duration, bytes: `${was} -> ${statSync(file).size}` };
   });
-  await run.step('trim: the library lists both clips with their new lengths', async () => {
+  await run.step('crop: to a square, saved in place; the file and the editor have the square picture', async () => {
+    await key('c', 67);
+    const bar = `document.querySelector('section.editor [role="region"][aria-label="Crop"]')`;
+    await page().until(`(() => { const b = ${bar} && __smoke.button(${bar}, /^1:1$/); if (!b) return null; b.click(); return true; })()`, 5_000, 'crop mode did not open', win);
+    await page().until(`/360 × 360/.test(__smoke.text(${bar})) ? true : null`, 5_000, 'the frame is not a square', win);
+    await page().js(`__smoke.button(${bar}, /^Done$/).click()`);
+    const text = await openCard(() => key('s', 83, 2));
+    if (!/^Save crop/.test(text) || !/640 × 360.*360 × 360/.test(text)) throw new Error(`the card says: ${text}`);
+    await page().js(`__smoke.button(${card}, /^Save$/).click()`);
+    const picture = await page().until(
+      `(() => {
+        const e = ${card}?.querySelector('[role="alert"]');
+        if (e) throw new Error('the card says: ' + __smoke.text(e));
+        const v = document.querySelector('section.editor video');
+        return v && v.readyState >= 2 && v.videoWidth === 360 ? { width: v.videoWidth, height: v.videoHeight, duration: v.duration } : null;
+      })()`,
+      30_000,
+      'the editor does not show the cropped clip',
+      win,
+    );
+    if (picture.height !== 360 || Math.abs(picture.duration - 4.4) > 0.05) throw new Error(JSON.stringify(picture));
+    const left = readdirSync(dir).filter((n) => n.endsWith('.part'));
+    if (left.length > 0) throw new Error(`partial files left: ${left.join(', ')}`);
+    return picture;
+  });
+  await run.step('trim: the library lists both clips with their new lengths and pictures', async () => {
     await page().js(`__smoke.button(document.querySelector('header .header'), /^Clips/).click()`);
     await page().until(`document.querySelector('nav.tabs') ? true : null`, 10_000, 'the library did not come back', win);
     const clips = (await page().invoke('library_list')).clips.filter((c) => /^Trim me/.test(c.file_name));
-    const seen = clips.map((c) => ({ file: c.file_name, duration: c.duration_s, id: c.clip_id }));
-    if (seen.length !== 2 || seen.some((c) => Math.abs(c.duration - 4.4) > 0.05) || seen[0].id === seen[1].id) throw new Error(JSON.stringify(seen));
+    const seen = clips.map((c) => ({ file: c.file_name, duration: c.duration_s, width: c.width, id: c.clip_id }));
+    if (seen.length !== 2 || seen.some((c) => Math.abs(c.duration - 4.4) > 0.05) || seen[0].id === seen[1].id || seen.find((c) => c.file === 'Trim me.mp4')?.width !== 360 || seen.find((c) => c.file !== 'Trim me.mp4')?.width !== 640) throw new Error(JSON.stringify(seen));
     return seen;
   });
 }
@@ -1810,7 +1836,7 @@ async function runA() {
       );
     });
     await batchExport(run, win, sel, ffmpegOk);
-    await saveTrim(run, win);
+    await saveEdits(run, win);
   } else {
     for (const n of ['the library lists the clip', 'the clip has a thumbnail', 'open the clip in the editor', 'export'])
       report('skip', n, 'no synthetic clip (FFmpeg missing or failed)');

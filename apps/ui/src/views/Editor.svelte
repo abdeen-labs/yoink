@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright Abdeen Industries -->
-<!-- The clip editor (ui-spec 6): notices, the preview card and the timeline card (transport,
+<!-- The clip editor (ui-spec 6): notices, the preview card (the crop, or in crop mode the whole
+     picture with the crop's frame and bar) and the timeline card (transport,
      lanes, footer), the export panel's card at the right when it is open, and the bar of a share
      over the preview (5.6); its header lives in the top bar (EditorHeader). Owns the preview engine, whose frame callback writes the
      playhead, time and meters straight to the DOM. -->
@@ -13,13 +14,17 @@
   import { batchExport } from '../lib/stores/batch-export.svelte';
   import { exportPanel } from '../lib/stores/export.svelte';
   import { nav } from '../lib/stores/nav.svelte';
-  import { trimSave } from '../lib/stores/trim-save.svelte';
+  import { clipSave } from '../lib/stores/clip-save.svelte';
   import { FIX_ACTION, FROZEN_NOTICE } from '../lib/fullscreen';
   import { cards } from '../lib/stores/cards.svelte';
+  import { previewLayout, wholePicture, type Rect } from '../lib/crop';
+  import { tokenPx } from '../lib/ui/tokens';
   import { barOut } from './clips/bar-out';
   import FloatingBar from './clips/FloatingBar.svelte';
   import JobStatus from './clips/JobStatus.svelte';
   import NoticeBar from '../lib/ui/NoticeBar.svelte';
+  import CropBar from './editor/CropBar.svelte';
+  import CropLayer from './editor/CropLayer.svelte';
   import EditorFooter from './editor/EditorFooter.svelte';
   import ExportPanel from './editor/ExportPanel.svelte';
   import { PreviewEngine, type EngineLevels } from './editor/preview-engine';
@@ -33,6 +38,10 @@
   let engine: PreviewEngine | null = $state.raw(null);
   /** Last time shown, kept across an engine rebuild (rename). */
   let lastT = 0;
+  /** Size of the preview card, and of the crop bar in it. */
+  let boxW = $state(0);
+  let boxH = $state(0);
+  let barH = $state(0);
 
   // Open the clip the navigation asks for.
   $effect(() => {
@@ -58,6 +67,21 @@
     }
     return urls;
   });
+  const cropping = $derived(editor.cropping && open !== null);
+  /** Where the picture is drawn; null fills the card with the whole picture. */
+  const layout = $derived.by(() => {
+    const crop = editor.model.crop;
+    if (!open || boxW === 0 || !(cropping || crop)) return null;
+    const box = { width: boxW, height: boxH };
+    if (!cropping) return previewLayout(box, editor.size, crop ?? wholePicture(editor.size));
+    const pad = tokenPx('--ed-crop-pad');
+    return previewLayout(box, editor.size, wholePicture(editor.size), {
+      x: pad,
+      top: pad,
+      bottom: barH + 2 * tokenPx('--ed-crop-bar-gap'),
+    });
+  });
+  const rectStyle = (r: Rect) => `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
   const engineKey = $derived(videoUrl && audioUrls ? `${videoUrl}\n${audioUrls.join('\n')}` : null);
 
   function log(event: string, which: 'video' | number, detail: string) {
@@ -191,6 +215,33 @@
     else void previewEl?.requestFullscreen().catch(() => {});
   }
 
+  /** An arrow key is held in crop mode: what it does is one undo step. */
+  let nudging = false;
+  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+  /** Crop mode's keys; false for any other key. Ctrl resizes, Shift takes larger steps. */
+  function cropKey(e: KeyboardEvent): boolean {
+    const arrow = ARROWS[e.key];
+    if (arrow) {
+      const step = e.shiftKey ? 20 : 2;
+      nudging = true;
+      editor.begin();
+      editor.nudgeCrop(arrow[0] * step, arrow[1] * step, e.ctrlKey);
+      return true;
+    }
+    const onControl = e.target instanceof Element && e.target.closest('button, a, input') !== null;
+    if (e.key === 'Enter' && !onControl) {
+      editor.toggleCropping();
+      return true;
+    }
+    return false;
+  }
+
+  function endNudge() {
+    if (nudging) editor.end();
+    nudging = false;
+  }
+
   function nudgeGain(delta: number) {
     const lane = editor.model.lanes[editor.focusLane];
     if (lane) editor.setGain(editor.focusLane, lane.gain_db + delta);
@@ -236,8 +287,10 @@
     if (key === 'Escape') {
       e.preventDefault();
       if (document.fullscreenElement) return;
-      // While exporting: "Stop this export?"; else the panel closes, then the editor is left.
+      // While exporting: "Stop this export?"; else crop mode ends, then the panel closes, then the
+      // editor is left.
       if (exportPanel.phase === 'running') exportPanel.askStop();
+      else if (cropping) editor.toggleCropping();
       else if (editor.exportOpen) exportPanel.close();
       else nav.go('clips');
       return;
@@ -248,10 +301,10 @@
       if (editor.open && !editor.ffmpegMissing) exportPanel.toggle();
       return;
     }
-    // Ctrl+S opens the card that saves the trim (or the header says why it cannot).
+    // Ctrl+S opens the card that saves the trim and the crop (or the header says why it cannot).
     if (ctrl && lower === 's' && !e.shiftKey) {
       e.preventDefault();
-      if (!e.repeat) trimSave.ask();
+      if (!e.repeat) clipSave.ask();
       return;
     }
     // Ctrl+Z in the export file name undoes the typing, not an edit.
@@ -263,6 +316,10 @@
       return;
     }
     if (isTextField(e.target)) return;
+    if (cropping && cropKey(e)) {
+      e.preventDefault();
+      return;
+    }
     if (ctrl) {
       if (lower === 'y') {
         e.preventDefault();
@@ -305,6 +362,9 @@
         break;
       case 'x':
         editor.clearTrim();
+        break;
+      case 'c':
+        if (!e.repeat) editor.toggleCropping();
         break;
       case '1':
       case '2':
@@ -353,7 +413,7 @@
   const devMediaMissing = $derived(editor.error?.code === 'dev_media_missing');
 </script>
 
-<svelte:window {onkeydowncapture} {onkeydown} {onpointerup} />
+<svelte:window {onkeydowncapture} {onkeydown} onkeyup={endNudge} onblur={endNudge} {onpointerup} />
 
 <section class="editor" aria-label="Editor">
   <div class="main">
@@ -378,18 +438,35 @@
 
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions:
          Space and K do the same from the keyboard. -->
-    <div class="preview" bind:this={previewEl} onclick={() => engine?.toggle()}>
-      {#if videoUrl}
-        <video
-          bind:this={video}
-          src={videoUrl}
-          preload="auto"
-          muted
-          playsinline
-          disablepictureinpicture
-          onloadedmetadata={onVideoMeta}
-          onerror={onVideoError}
-        ></video>
+    <div
+      class="preview"
+      bind:this={previewEl}
+      bind:clientWidth={boxW}
+      bind:clientHeight={boxH}
+      onclick={() => {
+        if (!cropping) engine?.toggle();
+      }}
+    >
+      <div class="picture" style={layout ? rectStyle(layout.frame) : 'inset:0'}>
+        {#if videoUrl}
+          <video
+            bind:this={video}
+            src={videoUrl}
+            style={layout ? rectStyle(layout.video) : 'inset:0;width:100%;height:100%'}
+            preload="auto"
+            muted
+            playsinline
+            disablepictureinpicture
+            onloadedmetadata={onVideoMeta}
+            onerror={onVideoError}
+          ></video>
+        {/if}
+      </div>
+      {#if cropping && layout}
+        <CropLayer rect={layout.frame} />
+      {/if}
+      {#if cropping}
+        <div class="crop-slot" bind:clientHeight={barH}><CropBar /></div>
       {/if}
     </div>
 
@@ -407,7 +484,7 @@
     </div>
 
     {#if batchExport.kind === 'share' && batchExport.phase !== 'idle'}
-      <div class="share-slot" out:barOut>
+      <div class="share-slot" style:--crop-room={cropping ? `${barH}px` : '0px'} out:barOut>
         <FloatingBar label="Share"><JobStatus onfailures={() => cards.show('export-failures')} /></FloatingBar>
       </div>
     {/if}
@@ -444,7 +521,7 @@
     position: absolute;
     left: var(--s-16);
     right: var(--s-16);
-    bottom: calc(var(--ed-timeline-h) + var(--ed-card-gap) + var(--s-16));
+    bottom: calc(var(--ed-timeline-h) + var(--ed-card-gap) + var(--s-16) + var(--crop-room));
     display: flex;
     justify-content: center;
     pointer-events: none;
@@ -464,11 +541,25 @@
     overflow: hidden;
   }
 
+  /* What is shown of the video: its crop, or all of it. */
+  .picture {
+    position: absolute;
+    overflow: hidden;
+  }
+
+  /* The bar of crop mode, under the picture. */
+  .crop-slot {
+    position: absolute;
+    left: var(--ed-crop-pad);
+    right: var(--ed-crop-pad);
+    bottom: var(--ed-crop-bar-gap);
+    display: flex;
+    justify-content: center;
+    container: crop-slot / inline-size;
+  }
+
   video {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
     object-fit: contain;
     background: var(--bg-video);
   }

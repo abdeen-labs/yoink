@@ -4,15 +4,15 @@
 //! The clip editor's backend (ui-spec 6, architecture 14 and 14.1): opening a clip (its library
 //! entry, tracks and saved edit state), the per-track preview audio and the waveform peaks
 //! (cached under `cache\audio` and `cache\peaks`), saving the edit state, and saving a trim
-//! into the clip file.
+//! and a crop into the clip file.
 //!
 //! The FFmpeg jobs share the library's permit limit and FFmpeg detection; requests for a file
 //! that is already being made wait for that job.
 
 pub mod commands;
 mod edits;
+mod save;
 mod tracks;
-mod trim;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -34,8 +34,8 @@ use crate::library::scan::{ClipEntry, is_clip_name};
 use crate::library::upkeep::mark_used;
 use crate::library::{Library, code, err};
 
+pub use save::{Edits, SavePlan, SaveProgress};
 pub use tracks::TrackDto;
-pub use trim::TrimPlan;
 
 /// Buckets per second of the waveform peaks.
 pub const PEAKS_PER_SECOND: u32 = 100;
@@ -47,8 +47,8 @@ pub struct ClipOpen {
     pub clip: ClipEntry,
     /// The file is a clip of the library (rename is offered only then).
     pub in_library: bool,
-    /// A trim can be saved into the file: it is a clip of the library that Yoink recorded.
-    pub can_trim: bool,
+    /// Edits can be saved into the file: it is a clip of the library that Yoink recorded.
+    pub can_save: bool,
     /// Video duration in seconds.
     pub duration_s: f64,
     /// Video frame rate.
@@ -215,7 +215,7 @@ impl Editor {
         let in_library = self.in_library(path);
         Ok(ClipOpen {
             in_library,
-            can_trim: in_library && trim::is_yoink_clip(info),
+            can_save: in_library && save::is_yoink_clip(info),
             duration_s: clip.duration_s,
             fps: clip.fps,
             width: clip.width,

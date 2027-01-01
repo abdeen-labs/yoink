@@ -102,8 +102,21 @@ fn req(preset: Preset, trim: Option<(f64, f64)>, tracks: Vec<TrackMix>) -> Expor
         input: PathBuf::from(r"C:\clips\Game\clip.mp4"),
         output: PathBuf::from(r"C:\exports\clip 20MB.mp4"),
         trim: trim.map(|(in_s, out_s)| TrimRange { in_s, out_s }),
+        crop: None,
         tracks,
         preset,
+    }
+}
+
+fn cropped(r: ExportRequest, x: u32, y: u32, width: u32, height: u32) -> ExportRequest {
+    ExportRequest {
+        crop: Some(CropRect {
+            x,
+            y,
+            width,
+            height,
+        }),
+        ..r
     }
 }
 
@@ -1100,4 +1113,74 @@ fn kept_tracks_boosted_get_limiter() {
     assert!(has_pair(a, "-c:a:0", "aac"));
     assert!(has_pair(a, "-c:a:1", "aac"));
     assert!(has_pair(a, "-c:a:2", "copy"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Crop
+
+#[test]
+fn a_crop_is_encoded_at_full_quality() {
+    let full = Preset::FullQuality { keep_tracks: true };
+    let r = cropped(req(full, Some((3.3, 9.3)), all_tracks()), 656, 0, 608, 1080);
+    let plan = p(&source(), &r, &caps());
+    assert!(!plan.file_copy && !plan.video.copy);
+    assert_eq!((plan.video.width, plan.video.height), (608, 1080));
+    assert_eq!(plan.video.fps, 60.0);
+    // Less than the 20 Mbps of the whole picture, more than its share of the area.
+    let bps = plan.video.bitrate_bps as f64;
+    assert!(bps < 20e6 && bps > 20e6 * 608.0 / 1920.0, "{bps}");
+    // No keyframe to wait for.
+    assert_eq!((plan.in_s, plan.out_s), (3.3, 9.3));
+    // The sound is still copied, all three tracks.
+    assert!(plan.audio.copy);
+    assert_eq!(plan.audio.tracks, 3);
+    for args in &plan.passes {
+        assert_eq!(arg_after(args, "-vf"), Some("crop=608:1080:656:0"));
+        assert_eq!(arg_after(args, "-ss"), Some("3.300000"));
+    }
+}
+
+#[test]
+fn a_crop_comes_before_scaling() {
+    let r = cropped(req(size(5), None, all_tracks()), 420, 0, 1080, 1080);
+    let plan = p(&source(), &r, &caps());
+    assert_eq!(plan.video.width, plan.video.height);
+    assert!(plan.video.height < 1080);
+    let vf = arg_after(&plan.passes[0], "-vf").unwrap();
+    assert!(vf.starts_with("crop=1080:1080:420:0,"), "{vf}");
+    // A smaller picture keeps more of its lines in the same size.
+    let whole = p(&source(), &req(size(5), None, all_tracks()), &caps());
+    assert!(plan.video.height >= whole.video.height);
+    // A clip that fits as it is, is still encoded when it is cropped.
+    let small = clip(1920, 1080, 60.0, 5.0, 2_000_000);
+    let r = req(size(50), None, all_tracks());
+    assert!(p(&small, &r, &caps()).video.copy);
+    let plan = p(&small, &cropped(r, 0, 0, 960, 540), &caps());
+    assert!(!plan.video.copy);
+    assert_eq!((plan.video.width, plan.video.height), (960, 540));
+}
+
+#[test]
+fn crops_that_do_not_fit() {
+    let full = Preset::FullQuality { keep_tracks: true };
+    let r = req(full, None, all_tracks());
+    // The whole picture is no crop.
+    assert!(p(&source(), &cropped(r.clone(), 0, 0, 1920, 1080), &caps()).file_copy);
+    // Odd edges go to even ones.
+    let plan = p(&source(), &cropped(r.clone(), 101, 51, 801, 601), &caps());
+    assert_eq!(
+        arg_after(&plan.passes[0], "-vf"),
+        Some("crop=800:600:100:50")
+    );
+    for (x, y, w, h) in [
+        (0, 0, 1922, 1080),
+        (1000, 0, 1000, 1080),
+        (0, 1000, 400, 400),
+        (0, 0, 100, 1080),
+        (0, 0, 0, 0),
+        (u32::MAX - 1, 0, 400, 400),
+    ] {
+        let e = crate::plan(&source(), &cropped(r.clone(), x, y, w, h), &caps()).unwrap_err();
+        assert_eq!(e.code(), "invalid_request", "{w}x{h} at {x},{y}");
+    }
 }

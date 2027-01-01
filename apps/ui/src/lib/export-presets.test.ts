@@ -118,6 +118,7 @@ const lineTable: [Parameters<typeof planLine>, { text: string; warn: boolean }][
   [[plan({ copy: true, tracks: 3 }), 'full', true], { text: 'Original video · 3 separate tracks', warn: false }],
   [[plan({ copy: true, tracks: 1 }), 'full', true], { text: 'Original video · 1 track', warn: false }],
   [[plan({ copy: true, tracks: 1 }), 'full', false], { text: 'Original video · mixed audio', warn: false }],
+  [[plan({ copy: false, tracks: 3 }), 'full', true], { text: 'Cropped video · 3 separate tracks', warn: false }],
   [[{ ok: false, code: 'too_long', message: tooLong }, '10mb', true], { text: tooLong, warn: true }],
 ];
 for (const [args, expected] of lineTable) eq(planLine(...args), expected, `line ${JSON.stringify(args[0])}`);

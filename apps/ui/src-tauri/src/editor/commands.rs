@@ -6,10 +6,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::{AppHandle, Manager, State};
-use yoink_proto::{EditState, Trim};
+use tauri::{AppHandle, Emitter, Manager, State};
+use yoink_proto::{Crop, EditState, Trim};
 
-use super::{ClipOpen, Editor, PeaksDto, TrimPlan};
+use super::save::PROGRESS_EVENT;
+use super::{ClipOpen, Editor, Edits, PeaksDto, SavePlan, SaveProgress};
 use crate::daemon::IpcErrorDto;
 use crate::export::Exporter;
 use crate::library::scan::ClipEntry;
@@ -94,39 +95,51 @@ pub async fn edit_save(
         .map_err(|e| err(code::INTERNAL, format!("a worker thread failed: {e}")))?
 }
 
-/// What saving this trim into the file would keep.
+/// What saving this trim and this crop into the file would keep.
 #[tauri::command]
-pub async fn clip_trim_plan(
+pub async fn clip_save_plan(
     editor: State<'_, Arc<Editor>>,
     path: String,
-    in_s: f64,
-    out_s: f64,
-) -> Result<TrimPlan, IpcErrorDto> {
+    trim: Option<Trim>,
+    crop: Option<Crop>,
+) -> Result<SavePlan, IpcErrorDto> {
     let ed = Arc::clone(&editor);
-    tokio::task::spawn_blocking(move || ed.trim_plan(&PathBuf::from(path), Trim { in_s, out_s }))
+    tokio::task::spawn_blocking(move || ed.save_plan(&PathBuf::from(path), Edits { trim, crop }))
         .await
         .map_err(|e| err(code::INTERNAL, format!("a worker thread failed: {e}")))?
 }
 
-/// Saves this trim into the clip's file for good, or with `as_new` as a new clip beside it;
-/// returns the library entry of the trimmed clip.
+/// Saves this trim and this crop into the clip's file for good, or with `as_new` as a new clip
+/// beside it; returns the library entry of the saved clip. A crop reports its progress as
+/// `clip://save-progress`, and `export_cancel` stops it.
 #[tauri::command]
-pub async fn clip_trim_save(
+pub async fn clip_save(
+    app: AppHandle,
     editor: State<'_, Arc<Editor>>,
     exporter: State<'_, Arc<Exporter>>,
     path: String,
-    in_s: f64,
-    out_s: f64,
+    trim: Option<Trim>,
+    crop: Option<Crop>,
     as_new: bool,
 ) -> Result<ClipEntry, IpcErrorDto> {
     let ed = Arc::clone(&editor);
     let exporter = Arc::clone(&exporter);
+    let caps = match crop {
+        Some(_) => Some(ed.lib.ffmpeg().await?),
+        None => None,
+    };
     tokio::task::spawn_blocking(move || {
-        ed.trim_save(
+        ed.save_clip(
             &exporter,
+            caps.as_ref(),
             &PathBuf::from(path),
-            Trim { in_s, out_s },
+            Edits { trim, crop },
             as_new,
+            &mut |p: SaveProgress| {
+                if let Err(e) = app.emit(PROGRESS_EVENT, p) {
+                    log::debug!("could not emit {PROGRESS_EVENT}: {e}");
+                }
+            },
         )
     })
     .await

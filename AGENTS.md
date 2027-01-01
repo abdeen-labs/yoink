@@ -173,7 +173,7 @@ Drives the built `yoink.exe` against the built `yoinkd.exe` via the WebView2 deb
 - Executes two runs:
   - **Run A** (recorder pre-started): verifies frameless window chrome, window controls, status
     popover, Allo font loading, Settings, synthetic in-app updates, clip library, editor, single and
-    batch export, and lossless trim saving (new clip and overwrite).
+    batch export, and saving a trim (new clip and overwrite) and a crop.
   - **Run B** (window launches recorder): verifies cold launch, update-off behavior without test
     hooks, window state persistence, and closing via the custom Close button.
 - Updates are tested against a local `127.0.0.1` HTTP server serving synthetic version `99.0.0`
@@ -492,16 +492,21 @@ Keep these behaviors intact unless a change intentionally revises them (and upda
   Shared copies are pruned after 24 hours on the next share or cache upkeep pass.
 - Delete always uses the Recycle Bin and refuses if Windows would permanently delete the file.
 - Editing never modifies clip files directly; edits auto-save separately. Only **Save** inside the
-  **Save trim** dialog (`Save…` / `Ctrl+S`) mutates a clip file.
-- The **Save trim** dialog always warns that overwriting is permanent and places **Save as new
-  clip** first. Both perform lossless stream copy without FFmpeg and snap start time to the
-  preceding keyframe (up to 1 s early, disclosed when ≥ 0.05 s).
+  save dialog (`Save…` / `Ctrl+S`) mutates a clip file.
+- A crop is in even pixels of the clip's video, at least 160 px a side, and applies to the preview,
+  exports, and shares. Cropped exports always encode and start exactly at the in point.
+- The save dialog (**Save trim**, **Save crop**, or **Save trim and crop**) always warns that
+  overwriting is permanent and places **Save as new clip** first. A trim alone is a lossless stream
+  copy without FFmpeg and snaps its start to the preceding keyframe (up to 1 s early, disclosed when
+  ≥ 0.05 s). A crop encodes the pictures with FFmpeg, one for each picture it replaces and at the
+  same time, and copies the three audio tracks; it keeps exactly the trim, shows progress, and can
+  be canceled.
 - Overwriting writes to a `.part` sibling, verifies duration by reading it back, and atomically
-  renames over the original—leaving the original untouched on any error while keeping its name,
-  timestamp, game metadata, and volume edits. **Save as new clip** assigns a new clip ID and leaves
-  the original's trim intact.
-- Lossless trim saving is restricted to Yoink-recorded clips in the clips folder and blocked while
-  an export or share is active.
+  renames over the original—leaving the original untouched on any error or cancel while keeping its
+  name, timestamp, game metadata, and volume edits. **Save as new clip** assigns a new clip ID and
+  leaves the original's trim and crop intact.
+- Saving into clips is restricted to Yoink-recorded clips in the clips folder and blocked while an
+  export or share is active.
 - Clips and exports never overwrite existing files (` (2)`, ` (3)`, etc.).
 - Export size targets use decimal megabytes with a 3% safety margin. All presets except **Full
   quality** mix audio to one track, downscale FPS/resolution only as needed, and retry encoding up
@@ -587,7 +592,7 @@ tested until verified:
 - Uploading exported clips to Discord
 - Window dragging/resizing and native border/shadow/corner appearance
 - Uninstaller flow
-- **Only what's new** and lossless trim saving on real gameplay clips
+- **Only what's new** and saving a trim or a crop on real gameplay clips
 - End-to-end in-app updates (passive installer, recorder/window restart) and portable update prompts
 - Windows 11 N editions without the Media Feature Pack
 

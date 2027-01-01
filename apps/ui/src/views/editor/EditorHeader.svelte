@@ -15,8 +15,8 @@
   import { EXPORT_BUTTON_ID, exportPanel, shareOpenClip } from '../../lib/stores/export.svelte';
   import { library } from '../../lib/stores/library.svelte';
   import { nav } from '../../lib/stores/nav.svelte';
-  import { trimSave } from '../../lib/stores/trim-save.svelte';
-  import { SAVE_TIP } from '../../lib/trim-save';
+  import { clipSave } from '../../lib/stores/clip-save.svelte';
+  import { SAVE_TIP } from '../../lib/clip-save';
   import Button from '../../lib/ui/Button.svelte';
   import GameDot from '../../lib/ui/GameDot.svelte';
   import InlineStatus from '../../lib/ui/InlineStatus.svelte';
@@ -152,15 +152,15 @@
     <span class="status-slot"><InlineStatus message={editor.status} /></span>
     <Button icon="folder" label="Show in folder" disabled={!clip} onclick={reveal} />
     <span
-      class={['export-wrap', 'foldable', { missing: trimSave.blocked !== null }]}
-      {@attach tooltip(() => trimSave.blocked ?? { text: SAVE_TIP, shortcut: 'Ctrl+S' })}
+      class={['export-wrap', 'foldable', { missing: clipSave.blocked !== null }]}
+      {@attach tooltip(() => clipSave.blocked ?? { text: SAVE_TIP, shortcut: 'Ctrl+S' })}
     >
-      <Button icon="save" disabled={!open || trimSave.blocked !== null} onclick={() => trimSave.ask()}>Save…</Button>
+      <Button icon="save" disabled={!open || clipSave.blocked !== null} onclick={() => clipSave.ask()}>Save…</Button>
     </span>
     <span class={['export-wrap', 'foldable', { missing: editor.ffmpegMissing }]} {@attach tooltip(() => editor.ffmpegMissing ? 'FFmpeg not found' : SHARE_TIP)}>
       <Button
         icon="share"
-        disabled={!open || editor.ffmpegMissing || batchExport.busy || exportPanel.busy || editor.savingTrim}
+        disabled={!open || editor.ffmpegMissing || batchExport.busy || exportPanel.busy || editor.savingClip}
         onclick={shareOpenClip}
       >
         Share
@@ -254,7 +254,7 @@
     white-space: nowrap;
   }
 
-  /* A button that cannot be used (FFmpeg missing, nothing trimmed) lets the pointer through to the tooltip. */
+  /* A button that cannot be used (FFmpeg missing, nothing to save) lets the pointer through to the tooltip. */
   .export-wrap {
     display: inline-flex;
   }
