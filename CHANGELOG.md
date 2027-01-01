@@ -10,6 +10,10 @@ instructions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Sharing just the Yoink window in a Discord call now includes the sound of the clip you play.
+
 ## [0.9.0] - 2026-12-29
 
 ### Added

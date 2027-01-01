@@ -10,12 +10,6 @@
 /// The environment variable naming the debugging port.
 pub const PORT_VAR: &str = "YOINK_TEST_WEBVIEW_PORT";
 
-/// The browser arguments wry passes when the app sets none (wry 0.58, `webview2/mod.rs`):
-/// no mini menu, no SmartScreen, and autoplay without a gesture (Tauri's `autoplay` default).
-/// Setting our own arguments replaces these, so they are repeated here.
-const WRY_DEFAULT_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
-                                --autoplay-policy=no-user-gesture-required";
-
 /// What to do with the variable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Decision {
@@ -43,21 +37,16 @@ pub fn decide(profile: &str, value: Option<&str>) -> Decision {
     }
 }
 
-/// The additional browser arguments for `port`: wry's defaults plus the debugging port.
-pub fn browser_args(port: u16) -> String {
-    format!("{WRY_DEFAULT_ARGS} --remote-debugging-port={port}")
-}
-
-/// Reads the variable, logs the outcome when it is set, and returns the browser arguments to
-/// use instead of wry's defaults (`None`: keep the defaults).
-pub fn from_env(profile: &str) -> Option<String> {
+/// Reads the variable, logs the outcome when it is set, and returns the port to open (`None`: no
+/// debugging port).
+pub fn from_env(profile: &str) -> Option<u16> {
     let value = std::env::var_os(PORT_VAR)?;
     let value = value.to_string_lossy();
     match decide(profile, Some(&value)) {
         Decision::Off => None,
         Decision::Port(port) => {
             log::info!("test hook: WebView2 debugging port {port} on 127.0.0.1 ({PORT_VAR})");
-            Some(browser_args(port))
+            Some(port)
         }
         Decision::RefusedDefaultProfile => {
             log::warn!("{PORT_VAR} is ignored in the default profile; no debugging port");
@@ -108,13 +97,5 @@ mod tests {
                 "{v:?}"
             );
         }
-    }
-
-    #[test]
-    fn args_keep_the_defaults() {
-        let a = browser_args(9339);
-        assert!(a.starts_with("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection "));
-        assert!(a.contains(" --autoplay-policy=no-user-gesture-required "));
-        assert!(a.ends_with(" --remote-debugging-port=9339"));
     }
 }

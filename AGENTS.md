@@ -529,6 +529,9 @@ Keep these behaviors intact unless a change intentionally revises them (and upda
 - Suppresses browser behaviors: no default context menu outside text inputs, no reload/print
   shortcuts, no `Space` scrolling, and focus rings shown only during keyboard navigation
   (`apps/ui/src/lib/desktop-input.ts`).
+- Sharing only the Yoink window in a call carries its sound. Windows' per-app capture reaches only
+  direct children of `yoink.exe`, so WebView2 plays audio from its browser process instead of a
+  separate audio process (`apps/ui/src-tauri/src/webview_args.rs`).
 - Closing the window terminates `yoink.exe` completely while leaving `yoinkd.exe` running.
 - Without `yoinkd.exe`, Settings are read-only, while the library, editor, and export remain usable.
 

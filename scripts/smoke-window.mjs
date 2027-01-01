@@ -126,6 +126,24 @@ function listYoinkProcesses() {
       return { pid: Number(pid), exe: exe || '' };
     });
 }
+/**
+ * The utility processes ("audio.mojom.AudioService", ...) started by the WebView2 browser process
+ * of the window `pid`. They are grandchildren of yoink.exe.
+ */
+function webviewUtilities(pid) {
+  const ps = spawnSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `$w = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"); $b = @($w | Where-Object { $_.ParentProcessId -eq ${pid} } | ForEach-Object { $_.ProcessId }); $w | Where-Object { $b -contains $_.ParentProcessId -and $_.CommandLine -match '--utility-sub-type=(\\S+)' } | ForEach-Object { $Matches[1] }`,
+    ],
+    { encoding: 'utf8', windowsHide: true },
+  );
+  if (ps.status !== 0) throw new Error(`could not list processes: ${ps.stderr}`);
+  return ps.stdout.split(/\r?\n/).filter(Boolean);
+}
 const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 /** Processes started from `--dir`. */
 const ours = () => listYoinkProcesses().filter((p) => p.exe && (samePath(p.exe, UI_EXE) || samePath(p.exe, DAEMON_EXE)));
@@ -1704,6 +1722,24 @@ async function runA() {
       await page().js(`${q}.click()`);
       await page().until(`${q}.getAttribute('aria-pressed') === 'false'`, 3_000, 'not un-muted', win);
       return page().js(`${q}.getAttribute('aria-label')`);
+    });
+    // Windows' per-app capture, which a call uses for a shared window's sound, reaches only the
+    // direct children of yoink.exe: a WebView2 audio process would be out of its reach.
+    await run.step("a shared window carries the clip's sound: no separate audio process while it plays", async () => {
+      const space = async () => {
+        const key = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
+        await page().send('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...key });
+        await page().send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+      };
+      const v = `document.querySelector('section.editor video')`;
+      await space();
+      await page().until(`!${v}.paused && ${v}.currentTime > 0.5`, 5_000, 'the clip did not play', win);
+      const found = webviewUtilities(win.child.pid);
+      if (await page().js(`!${v}.paused`)) await space();
+      await page().until(`${v}.paused`, 3_000, 'the clip did not pause', win);
+      if (!found.length) throw new Error('no WebView2 utility process found; the check saw nothing');
+      if (found.some((t) => /AudioService/.test(t))) throw new Error(`sound plays from a separate process: ${found.join(', ')}`);
+      return found.join(', ');
     });
     await run.timelineScrub(CLIP_FPS);
     if (ffmpegOk === false) {

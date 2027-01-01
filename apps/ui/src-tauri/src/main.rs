@@ -17,6 +17,7 @@ mod logger;
 mod settings;
 mod test_port;
 mod update;
+mod webview_args;
 mod window_state;
 
 use std::sync::{Arc, OnceLock};
@@ -206,15 +207,13 @@ fn run(paths: Paths) -> anyhow::Result<i32> {
             let state = WindowState::load(&paths.local_dir);
             let monitors = app.available_monitors().unwrap_or_default();
             let geometry = state.initial(&monitors);
-            let mut builder = WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::default());
             // Test hook (non-default profiles only): the WebView2 debugging port.
-            if let Some(args) = test_port::from_env(&paths.profile) {
-                builder = builder.additional_browser_args(&args);
-            }
+            let debug_port = test_port::from_env(&paths.profile);
             // Frameless (D-49): the page's top bar is the title bar. The shadow keeps Windows'
             // own shadow, rounded corners and resizing edges; the title stays for the taskbar
             // and Alt+Tab.
-            let window = builder
+            let window = WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::default())
+                .additional_browser_args(&webview_args::browser_args(debug_port))
                 .title("Yoink")
                 .decorations(false)
                 .shadow(true)
