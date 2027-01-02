@@ -10,6 +10,8 @@ instructions.
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+
 ### Added
 
 - **Cropping:** Press `C` in the editor or click the crop button to crop the video freely or lock to
@@ -197,7 +199,8 @@ The first release.
 - Export to a file size, such as 10 MB for Discord.
 - An installer for the current user, and a portable zip. Both include FFmpeg.
 
-[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/abdeen-labs/yoink/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/abdeen-labs/yoink/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/abdeen-labs/yoink/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/abdeen-labs/yoink/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/abdeen-labs/yoink/compare/v0.7.1...v0.8.0
