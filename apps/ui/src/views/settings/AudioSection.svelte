@@ -179,7 +179,7 @@
     <span class="meter"><Meter bind:this={meters[role]} tone={role} label="{name} level" /></span>
     <Toggle
       checked={enabled(role)}
-      label="Record the {name} track"
+      label="Record {name} track"
       disabled={off}
       onchange={(on) => settingsStore.change((x) => (x.audio[role].enabled = on))}
     />

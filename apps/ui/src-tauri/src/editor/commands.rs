@@ -88,7 +88,7 @@ pub async fn edit_save(
     state: serde_json::Value,
 ) -> Result<EditState, IpcErrorDto> {
     let state: EditState = serde_json::from_value(state)
-        .map_err(|e| err("invalid_request", format!("Not an edit state: {e}")))?;
+        .map_err(|e| err("invalid_request", format!("Invalid edit state: {e}")))?;
     let ed = Arc::clone(&editor);
     tokio::task::spawn_blocking(move || ed.save_edit(&clip_id, state))
         .await

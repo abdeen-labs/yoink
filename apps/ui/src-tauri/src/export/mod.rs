@@ -672,10 +672,7 @@ impl Exporter {
             .name(format!("yoink-export-{id}"))
             .spawn(move || spec.run())
         {
-            return Err(err(
-                code::INTERNAL,
-                format!("The export could not start: {e}"),
-            ));
+            return Err(err(code::INTERNAL, format!("Could not start export: {e}")));
         }
         reserved.keep();
         Ok(Started {
@@ -740,10 +737,7 @@ impl Exporter {
             .name(format!("yoink-export-{id}"))
             .spawn(move || spec.run())
         {
-            return Err(err(
-                code::INTERNAL,
-                format!("The export could not start: {e}"),
-            ));
+            return Err(err(code::INTERNAL, format!("Could not start export: {e}")));
         }
         reserved.keep();
         Ok(BatchStarted { job: id, items })

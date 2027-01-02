@@ -1597,7 +1597,7 @@ async function saveEdits(run, win) {
     if (!disabled) throw new Error('the trim is still there');
     return { duration, bytes: `${was} -> ${statSync(file).size}` };
   });
-  await run.step('crop: to a square, saved in place; the file and the editor have the square picture', async () => {
+  await run.step('crop: to a square, saved in place; the file and the editor show the square video', async () => {
     await key('c', 67);
     const bar = `document.querySelector('section.editor [role="region"][aria-label="Crop"]')`;
     await page().until(`(() => { const b = ${bar} && __smoke.button(${bar}, /^1:1$/); if (!b) return null; b.click(); return true; })()`, 5_000, 'crop mode did not open', win);
@@ -1622,7 +1622,7 @@ async function saveEdits(run, win) {
     if (left.length > 0) throw new Error(`partial files left: ${left.join(', ')}`);
     return picture;
   });
-  await run.step('trim: the library lists both clips with their new lengths and pictures', async () => {
+  await run.step('trim: the library lists both clips with their new lengths and dimensions', async () => {
     await page().js(`__smoke.button(document.querySelector('header .header'), /^Clips/).click()`);
     await page().until(`document.querySelector('nav.tabs') ? true : null`, 10_000, 'the library did not come back', win);
     const clips = (await page().invoke('library_list')).clips.filter((c) => /^Trim me/.test(c.file_name));
@@ -1751,7 +1751,7 @@ async function runA() {
     });
     // Windows' per-app capture, which a call uses for a shared window's sound, reaches only the
     // direct children of yoink.exe: a WebView2 audio process would be out of its reach.
-    await run.step("a shared window carries the clip's sound: no separate audio process while it plays", async () => {
+    await run.step('a shared window includes clip audio: no separate audio process while playing', async () => {
       const space = async () => {
         const key = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
         await page().send('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...key });
@@ -1764,7 +1764,7 @@ async function runA() {
       if (await page().js(`!${v}.paused`)) await space();
       await page().until(`${v}.paused`, 3_000, 'the clip did not pause', win);
       if (!found.length) throw new Error('no WebView2 utility process found; the check saw nothing');
-      if (found.some((t) => /AudioService/.test(t))) throw new Error(`sound plays from a separate process: ${found.join(', ')}`);
+      if (found.some((t) => /AudioService/.test(t))) throw new Error(`audio plays from a separate process: ${found.join(', ')}`);
       return found.join(', ');
     });
     await run.timelineScrub(CLIP_FPS);

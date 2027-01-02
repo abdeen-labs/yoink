@@ -342,7 +342,7 @@ pub(crate) fn fit_crop(v: &TrackInfo, crop: CropRect) -> Result<Option<CropRect>
     };
     if !inside(c.x, c.width, w) || !inside(c.y, c.height, h) {
         return Err(invalid(format!(
-            "the crop {}x{} at {},{} does not fit the {}x{} picture",
+            "crop {}x{} at ({}, {}) exceeds video dimensions ({}x{})",
             crop.width, crop.height, crop.x, crop.y, v.width, v.height
         )));
     }
@@ -377,7 +377,7 @@ fn validate<'a>(info: &'a ClipInfo, req: &ExportRequest) -> Result<Ctx<'a>, Expo
         .tracks
         .iter()
         .find(|t| t.kind == TrackKind::Video && t.sample_count > 0)
-        .ok_or_else(|| invalid("the clip has no video track"))?;
+        .ok_or_else(|| invalid("clip has no video track"))?;
     let dur = info.duration_s;
     if !(dur.is_finite() && dur > 0.0) {
         return Err(invalid("the clip has no duration"));
@@ -619,7 +619,7 @@ fn copy_in(cx: &Ctx) -> (f64, Option<f64>) {
 fn pick_encoder(caps: &FfmpegCaps, opts: &PlanOptions) -> Result<Encoder, ExportError> {
     opts.encoder
         .or_else(|| Encoder::preferred(caps))
-        .ok_or_else(|| ExportError::FfmpegUnusable("this FFmpeg has no H.264 encoder".into()))
+        .ok_or_else(|| ExportError::FfmpegUnusable("no H.264 encoder available".into()))
 }
 
 /// Encoder arguments for an average of `bps`.

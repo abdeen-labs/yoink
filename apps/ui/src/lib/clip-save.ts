@@ -35,7 +35,7 @@ export function saveBlocked(s: SaveState): string | null {
   if (!s.canSave) return 'Only clips recorded by Yoink can be saved here. Use Export instead.';
   if (s.busy) return 'Wait for the current operation to finish.';
   if (!s.edits.trim && !s.edits.crop) return 'Trim or crop the clip first.';
-  if (s.edits.crop && !s.ffmpeg) return 'Saving a crop needs FFmpeg.';
+  if (s.edits.crop && !s.ffmpeg) return 'Saving a crop requires FFmpeg.';
   return null;
 }
 
@@ -48,8 +48,8 @@ export function saveTitle(e: SaveEdits): string {
 /** What each way to save does, for these edits. */
 export function wayTexts(e: SaveEdits): { keep: string; lost: string } {
   if (!e.crop) return { keep: 'Saves the trimmed section', lost: 'Trimmed sections are deleted' };
-  if (!e.trim) return { keep: 'Saves the cropped picture', lost: 'Everything outside the crop is deleted' };
-  return { keep: 'Saves the trimmed and cropped part', lost: 'Trimmed sections and everything outside the crop are deleted' };
+  if (!e.trim) return { keep: 'Saves the cropped video', lost: 'Areas outside the crop are deleted' };
+  return { keep: 'Saves the trimmed and cropped video', lost: 'Trimmed sections and areas outside the crop are deleted' };
 }
 
 /** A value of the clip now and after the save. */
@@ -76,10 +76,10 @@ export function planText(plan: SavePlan, edits: SaveEdits, size: Size): PlanText
     };
   }
   if (plan.encodes) {
-    const picture = { name: 'Picture', before: sizeText(size), after: sizeText(plan) };
+    const resolution = { name: 'Resolution', before: sizeText(size), after: sizeText(plan) };
     return {
-      changes: edits.trim ? [length, picture] : [picture],
-      note: 'Cropping encodes the video again, so this can take a moment.',
+      changes: edits.trim ? [length, resolution] : [resolution],
+      note: 'Cropping re-encodes the video.',
     };
   }
   const early = (edits.trim?.in_s ?? 0) - plan.in_s;

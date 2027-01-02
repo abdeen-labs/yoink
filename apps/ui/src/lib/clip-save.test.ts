@@ -43,8 +43,8 @@ const cropped = { ...plan, in_s: 3.42, width: 608, encodes: true };
 const both = planText(cropped, { trim, crop }, hd);
 eq(both.changes, [
   { name: 'Clip length', before: '0:30.60', after: '0:10.08' },
-  { name: 'Picture', before: '1920 × 1080', after: '608 × 1080' },
+  { name: 'Resolution', before: '1920 × 1080', after: '608 × 1080' },
 ], 'a trim and a crop');
-eq(planText({ ...cropped, in_s: 0, out_s: 30.6 }, { trim: null, crop }, hd).changes.map((c) => c.name), ['Picture'], 'a crop alone leaves the length');
+eq(planText({ ...cropped, in_s: 0, out_s: 30.6 }, { trim: null, crop }, hd).changes.map((c) => c.name), ['Resolution'], 'a crop alone leaves the length');
 
 console.log(`clip-save: ${checks} checks passed`);

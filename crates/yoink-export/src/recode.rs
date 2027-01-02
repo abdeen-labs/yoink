@@ -34,7 +34,7 @@ fn video_track(info: &ClipInfo) -> Result<&TrackInfo, ExportError> {
     info.tracks
         .iter()
         .find(|t| t.kind == TrackKind::Video && t.sample_count > 0)
-        .ok_or_else(|| ExportError::InvalidRequest("the clip has no video track".into()))
+        .ok_or_else(|| ExportError::InvalidRequest("clip has no video track".into()))
 }
 
 /// The crop as it is made, with even edges; `None` when it keeps the whole picture.
@@ -107,9 +107,8 @@ pub fn crop_video(
     let mut rep = Reporter::new(on_progress);
     let mut encoder = Encoder::preferred(caps);
     loop {
-        let enc = encoder.ok_or_else(|| {
-            ExportError::FfmpegUnusable("this FFmpeg has no H.264 encoder".into())
-        })?;
+        let enc = encoder
+            .ok_or_else(|| ExportError::FfmpegUnusable("no H.264 encoder available".into()))?;
         let built = built(info, req, enc, bps, &work.path.join("x264"))?;
         match execute(&built, caps, false, None, &mut rep, cancel) {
             Ok(()) => break,

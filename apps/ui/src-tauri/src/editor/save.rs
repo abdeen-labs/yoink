@@ -244,10 +244,14 @@ fn write_part(
     drop(file);
 
     let info = yoink_mp4::read_clip_info(part).map_err(io_err)?;
-    if picture_size(&info) != (plan.width, plan.height) {
+    let actual = picture_size(&info);
+    if actual != (plan.width, plan.height) {
         return Err(err(
             code::INTERNAL,
-            "The saved clip's picture is not the expected size.",
+            format!(
+                "Saved clip dimensions ({}x{}) did not match expected ({}x{}).",
+                actual.0, actual.1, plan.width, plan.height
+            ),
         ));
     }
     if (info.duration_s - (plan.out_s - plan.in_s)).abs() > LENGTH_TOLERANCE_S {
@@ -362,7 +366,7 @@ impl Editor {
         if !plan.changes {
             return Err(err(
                 "invalid_request",
-                "These edits keep the entire clip; nothing to save.",
+                "These edits leave the clip unchanged; nothing to save.",
             ));
         }
         let mut meta: serde_json::Value =
@@ -387,7 +391,8 @@ impl Editor {
         };
         let pictures = match &recode {
             Some(Recode { crop, frames }) => {
-                let caps = caps.ok_or_else(|| err(code::INTERNAL, "FFmpeg was not looked up"))?;
+                let caps =
+                    caps.ok_or_else(|| err(code::INTERNAL, "FFmpeg capabilities unavailable."))?;
                 let pictures = beside(".picture.mp4.part");
                 meta["video"]["width"] = crop.width.into();
                 meta["video"]["height"] = crop.height.into();

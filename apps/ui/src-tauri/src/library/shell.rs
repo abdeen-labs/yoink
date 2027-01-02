@@ -322,7 +322,7 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     // SAFETY: `name` is NUL-terminated and outlives the call.
     let pidl = unsafe { ILCreateFromPathW(PCWSTR(name.as_ptr())) };
     if pidl.is_null() {
-        return Err(format!("{} cannot be shown.", path.display()));
+        return Err(format!("Could not show {}.", path.display()));
     }
     // SAFETY: `pidl` is a valid absolute item id list; with no children the shell opens its
     // parent folder and selects it.
@@ -341,7 +341,7 @@ impl Pidl {
         // SAFETY: `name` is NUL-terminated and outlives the call.
         let pidl = unsafe { ILCreateFromPathW(PCWSTR(name.as_ptr())) };
         if pidl.is_null() {
-            Err(format!("{} cannot be shown.", path.display()))
+            Err(format!("Could not show {}.", path.display()))
         } else {
             Ok(Pidl(pidl))
         }
@@ -391,7 +391,7 @@ pub fn open_folder(dir: &Path) -> Result<(), String> {
     if h.0 as isize > 32 {
         Ok(())
     } else {
-        Err(format!("{} cannot be opened.", dir.display()))
+        Err(format!("Could not open {}.", dir.display()))
     }
 }
 

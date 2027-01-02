@@ -470,7 +470,7 @@ class Editor {
         () => {},
         (e: unknown) => {
           const err = BackendError.from(e);
-          this.status = { text: `Edits not saved: ${err.message}`, tone: 'err' };
+          this.status = { text: `Could not save edits: ${err.message}`, tone: 'err' };
           backend.uiLog('error', `edit_save failed: ${err.code}: ${err.message}`);
         },
       ),

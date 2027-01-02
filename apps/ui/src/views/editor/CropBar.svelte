@@ -13,7 +13,7 @@
 </script>
 
 <FloatingBar label="Crop">
-  <Segmented label="Crop shape" {options} value={editor.aspect} onchange={(a: Aspect) => editor.setAspect(a)} />
+  <Segmented label="Aspect ratio" {options} value={editor.aspect} onchange={(a: Aspect) => editor.setAspect(a)} />
   <span class="num size" aria-live="polite">{sizeText(editor.frame)}</span>
   <Button variant="ghost" disabled={editor.model.crop === null} onclick={() => editor.clearCrop()}>Reset</Button>
   <Button variant="primary" onclick={() => editor.toggleCropping()}>Done</Button>

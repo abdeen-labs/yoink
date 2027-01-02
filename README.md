@@ -160,9 +160,9 @@ Click any clip in the library to open the editor. Each audio track has its own w
 gain slider, mute (`M`), and solo (`S`). Click the timeline to scrub and drag the handles on the
 video strip to trim.
 
-To crop the picture, press `C` or click the crop button beside Loop. Drag inside the frame to move it
-and drag its edges or corners to resize it, or pick a shape: **16:9**, **9:16**, **1:1**, or **4:5**.
-**Done** shows the clip as it will look; **Reset** brings the whole picture back.
+To crop the video, press `C` or click the crop button beside Loop. Drag inside the crop box to move
+it, drag its edges or corners to resize it, or select an aspect ratio: **16:9**, **9:16**, **1:1**,
+or **4:5**. Click **Done** to apply the crop or **Reset** to restore the full frame.
 
 ![Yoink clip editor showing video preview, trimmed timeline, and waveforms for Game, Comms, and Mic tracks](.github/screenshots/editor.png)
 
@@ -173,31 +173,31 @@ and drag its edges or corners to resize it, or pick a shape: **16:9**, **9:16**,
 | `J` / `L` | Seek 5 s backward / forward |
 | `I` / `O` | Set trim in / out point at playhead |
 | `X` | Clear trim |
-| `C` | Crop; press again, or `Enter` or `Escape`, when done |
-| Arrow keys while cropping | Move the frame (`Ctrl`: resize, `Shift`: larger steps) |
+| `C` | Toggle crop mode (`Enter` or `Escape` to finish) |
+| Arrow keys (crop mode) | Move crop box (`Ctrl`: resize, `Shift`: larger steps) |
 | `1` / `2` / `3`, then `M` / `S` | Focus Game / Comms / Mic lane, then mute / solo |
-| `Ctrl+S` | Save trim and crop (new clip or overwrite original) |
+| `Ctrl+S` | Save trim or crop (new clip or overwrite original) |
 | `Ctrl+E` | Toggle export panel |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
 | `Escape` | Close export panel, or return to Clips |
 
 ### Saving a trim or crop
 
-Trimming and cropping in the editor are non-destructive—they are saved separately and applied when
-you share or export. To change the clip file itself, click **Save…** (or press `Ctrl+S`):
+Trimming and cropping in the editor are non-destructive: they are saved separately and applied when
+you share or export. To write edits directly to a clip file, click **Save…** (or press `Ctrl+S`):
 
-- **Save as new clip:** Writes the trimmed and cropped part as a new clip alongside the original.
-- **Overwrite original clip:** Permanently replaces the original clip file with that part. Deleted
-  footage does not go to the Recycle Bin and cannot be recovered.
+- **Save as new clip:** Writes the edited clip as a new file alongside the original.
+- **Overwrite original clip:** Permanently replaces the original clip file. Removed footage does not
+  go to the Recycle Bin and cannot be recovered.
 
-Both options keep your audio volume edits and all three audio tracks.
+Both options preserve your audio volume edits and all three audio tracks.
 
-A trim on its own is a lossless stream copy (no FFmpeg required). Because H.264 stream cuts must
-start on a keyframe (roughly once per second), the saved clip may start up to a second before your
-trim point; Yoink shows the exact duration before you confirm.
+Saving a trim alone performs a lossless stream copy (no FFmpeg required). Because H.264 stream cuts
+must start on a keyframe (roughly once per second), the saved clip may start up to a second before
+your trim point; Yoink shows the exact duration before you confirm.
 
-A crop encodes the video again at high quality, so it needs FFmpeg and takes a moment; the sound is
-copied as it is. With a crop, the clip starts exactly at your trim point.
+Saving a crop requires FFmpeg to re-encode the video at high quality, while the audio tracks are
+copied without re-encoding. Cropped saves start exactly at your trim point.
 
 ### Sharing clips
 
@@ -211,7 +211,8 @@ temporary cache (not your exports folder) and cleaned up automatically after 24 
 
 ### Exporting for Discord
 
-1. Open a clip, trim it, and adjust track volumes (mute Mic if you want to exclude your voice).
+1. Open a clip, trim or crop it, and adjust track volumes (mute Mic if you want to exclude your
+   voice).
 2. Click **Export…** (or press `Ctrl+E`) and choose a target size. Each tile previews the output
    format, such as `720p30`.
 3. Click **Export**, then paste the file into Discord or click **Show in folder**.
@@ -222,9 +223,9 @@ As of August 2026, **20 MB** fits Discord's free upload limit and **50 MB** fits
 ![Yoink export panel open beside the editor with the 10 MB preset selected and output resolution, frame rate, and bitrate previewed](.github/screenshots/export.png)
 
 All size-targeted presets mix audio down to a single stereo track for compatibility with Discord and
-web players. **Full quality** copies the original video stream (a cropped clip is encoded at high
-quality instead) and preserves all three separate audio tracks by default. Exports never overwrite
-existing files.
+web players. **Full quality** copies the original video stream (or re-encodes at high quality if
+cropped) and preserves all three separate audio tracks by default. Exports never overwrite existing
+files.
 
 ### Multi-select and batch actions
 
@@ -415,7 +416,8 @@ first):
   video until they exit fullscreen (see [Troubleshooting](#troubleshooting)).
 - Saved clips may be up to 1 second longer than the configured replay length (and with **Only what's
   new**, may include up to 1 second of overlap from the previous clip).
-- Saving a trim or crop into a clip works only on clips recorded by Yoink inside the clips folder.
+- Saving trims or crops directly to clip files works only on clips recorded by Yoink inside the
+  clips folder.
 - Recording pauses while the PC is locked and resets after sleep.
 - Size-targeted exports mix audio into a single track.
 - Changing settings requires the recorder to be running.

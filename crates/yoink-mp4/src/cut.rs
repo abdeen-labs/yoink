@@ -118,7 +118,7 @@ fn replace_from<R: Read + Seek, W: Write>(
     let count: usize = gops.iter().map(|g| g.samples.len()).sum();
     if count != times.len() {
         return Err(Mp4Error::InvalidSnapshot(format!(
-            "{count} pictures to replace {}",
+            "expected {} video frames, got {count}",
             times.len()
         )));
     }
@@ -535,9 +535,7 @@ impl<'a> Track<'a> {
             return Err(unsupported("the video is not H.264"));
         }
         if !self.edits.is_empty() || self.ctts.iter().any(|&(_, o)| o != 0) {
-            return Err(unsupported(
-                "the video has an edit list or reordered pictures",
-            ));
+            return Err(unsupported("video has an edit list or reordered frames"));
         }
         if !self.timescale.is_multiple_of(VIDEO_FRAME_TICKS) {
             return Err(unsupported(format!("video timescale {}", self.timescale)));
